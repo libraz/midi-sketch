@@ -103,7 +103,9 @@ export function formatReview(result, baseline) {
   out.push(metricTable('Pop craft', pop, bands), '');
   if (fit) {
     out.push('## Target fit', '');
-    out.push(`Structure fit ${fmt(fit.structureFit)}, layout fit ${fmt(fit.layoutFit)}`);
+    out.push(
+      `Structure fit ${fmt(fit.structureFit)}, layout fit ${fmt(fit.layoutFit)}, vocal pulse fit ${fmt(fit.vocalPulseFit)}`,
+    );
     out.push(
       `Hook likeness to the target's closest passage ${fmt(fit.hookCopyLikeness)}, motif surface similarity ${fmt(fit.surfaceSimilarity)}` +
         (fit.copyRisk ? ' — **likely copy**' : ''),

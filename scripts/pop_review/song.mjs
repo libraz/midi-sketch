@@ -93,7 +93,7 @@ const byTime = (a, b) => a.startBeat - b.startBeat || a.pitch - b.pitch;
 export function secondsAt(song, beat) {
   let seconds = 0;
   let from = 0;
-  let bpm = song.tempos[0]?.bpm ?? song.bpm;
+  let bpm = song.bpm ?? 120;
   for (const change of song.tempos) {
     if (change.beat >= beat) {
       break;
@@ -103,6 +103,37 @@ export function secondsAt(song, beat) {
     bpm = change.bpm;
   }
   return seconds + ((beat - from) * 60) / bpm;
+}
+
+/** Normalize tempo changes, inserting the MIDI default tempo where needed. */
+export function normalizeTempoMap(changes, defaultBpm = 120) {
+  const events = [
+    { beat: 0, bpm: defaultBpm, order: -1 },
+    ...changes.map((change, order) => ({ ...change, order })),
+  ]
+    .filter(
+      ({ beat, bpm }) => Number.isFinite(beat) && beat >= 0 && Number.isFinite(bpm) && bpm > 0,
+    )
+    .sort((a, b) => a.beat - b.beat || a.order - b.order);
+  const normalized = [];
+  for (const { beat, bpm } of events) {
+    const previous = normalized[normalized.length - 1];
+    if (previous?.beat === beat) {
+      previous.bpm = bpm;
+    } else {
+      normalized.push({ beat, bpm });
+    }
+  }
+  return normalized;
+}
+
+/** A constant tempo with the same duration as the song's variable tempo map. */
+export function durationEquivalentBpm(song) {
+  if (!song.totalBeats) {
+    return song.tempos.find((change) => change.beat === 0)?.bpm ?? song.bpm ?? 120;
+  }
+  const duration = secondsAt(song, song.totalBeats);
+  return duration > 0 ? (60 * song.totalBeats) / duration : (song.bpm ?? 120);
 }
 
 /**
@@ -205,10 +236,10 @@ export function loadGenerated(path) {
       source: 'generated',
       label: `bp${meta.blueprint ?? '?'} seed${meta.seed ?? '?'}`,
       bpm: raw.bpm,
-      tempos: [
-        { beat: 0, bpm: raw.bpm },
-        ...(raw.tempo_map ?? []).map((t) => ({ beat: t.tick / ppq, bpm: t.bpm })),
-      ],
+      tempos: normalizeTempoMap(
+        (raw.tempo_map ?? []).map((t) => ({ beat: t.tick / ppq, bpm: t.bpm })),
+        raw.bpm,
+      ),
       totalBeats: raw.duration_ticks ? raw.duration_ticks / ppq : undefined,
       sections: (raw.sections ?? []).map((s) => ({
         type: s.type,
@@ -267,19 +298,23 @@ export function loadReference(path, rolesPath = join(dirname(path), 'track_roles
     }
     return { name: `trk${part.track}ch${part.channel}:${label?.role ?? '?'}`, role, notes };
   });
-  const firstTempo = smf.tempos[0]?.usPerBeat ?? 500000;
-  return assemble(
+  const tempoMap = normalizeTempoMap(
+    smf.tempos.map((t) => ({ beat: t.tick / smf.ppq, bpm: 60_000_000 / t.usPerBeat })),
+  );
+  const song = assemble(
     {
       source: 'reference',
       label: file.replace(/\.mid$/i, ''),
-      bpm: Math.round((60_000_000 / firstTempo) * 10) / 10,
-      tempos: smf.tempos.map((t) => ({ beat: t.tick / smf.ppq, bpm: 60_000_000 / t.usPerBeat })),
+      bpm: 120,
+      tempos: tempoMap,
       sections: labelledSections(labels._sections),
       blueprint: null,
       declared: null,
     },
     parts,
   );
+  song.bpm = Math.round(durationEquivalentBpm(song) * 10) / 10;
+  return song;
 }
 
 /** Hand-labelled sections in beats, or null when the file carries none. */

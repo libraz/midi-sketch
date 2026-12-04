@@ -50,6 +50,36 @@ function layoutFit(candidate, target) {
   return fit;
 }
 
+// Midpoints between a sixteenth, eighth, dotted eighth, quarter, dotted
+// quarter and half note, measured in beats independently of the tempo map.
+const ONSET_GAP_BOUNDARIES = [0.375, 0.625, 0.875, 1.25, 1.75];
+
+function vocalPulseDistribution(notes) {
+  const counts = Array(ONSET_GAP_BOUNDARIES.length + 1).fill(0);
+  let previous;
+  let intervals = 0;
+  for (const { startBeat } of notes) {
+    if (previous !== undefined) {
+      const gap = startBeat - previous;
+      if (gap <= 0) {
+        continue; // Doubled pitches at one onset are one syllable.
+      }
+      const bin = ONSET_GAP_BOUNDARIES.findIndex((boundary) => gap < boundary);
+      counts[bin < 0 ? counts.length - 1 : bin] += 1;
+      intervals += 1;
+    }
+    previous = startBeat;
+  }
+  return intervals >= 8 ? counts.map((count) => count / intervals) : null;
+}
+
+/** Shared fraction of the two vocal onset-interval distributions. */
+export function vocalPulseFit(candidate, target) {
+  const c = vocalPulseDistribution(candidate);
+  const t = vocalPulseDistribution(target);
+  return c && t ? c.reduce((sum, share, i) => sum + Math.min(share, t[i]), 0) : null;
+}
+
 /** The likeness of the candidate's hook to the closest passage of the target melody. */
 function hookCopyLikeness(candidateReading, targetReading) {
   const hook = candidateReading.hook;
@@ -78,7 +108,7 @@ const meanOf = (values) => {
  * Compare a candidate with its target.
  *
  * @returns {{ structure: object, layout: Record<string, number>, structureFit: number | null,
- *   layoutFit: number | null, hookCopyLikeness: number | null, surfaceSimilarity: number | null,
+ *   vocalPulseFit: number | null, layoutFit: number | null, hookCopyLikeness: number | null, surfaceSimilarity: number | null,
  *   copyRisk: boolean }}
  */
 export function targetFit(candidateReading, candidatePop, targetReading, targetPop) {
@@ -100,6 +130,7 @@ export function targetFit(candidateReading, candidatePop, targetReading, targetP
     layout,
     structureFit: meanOf(structural),
     layoutFit: meanOf(Object.values(layout)),
+    vocalPulseFit: vocalPulseFit(candidateReading.song.melody, targetReading.song.melody),
     hookCopyLikeness: copy,
     surfaceSimilarity: structure.melody.surfaceSimilarity,
     copyRisk: copy !== null && copy >= COPY_LIKENESS,

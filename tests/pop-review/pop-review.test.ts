@@ -19,9 +19,33 @@ import { popOf } from '../../scripts/pop_review/pop.mjs';
 // @ts-expect-error -- plain ESM tooling module without type declarations
 import { bandsOf } from '../../scripts/pop_review/report.mjs';
 // @ts-expect-error -- plain ESM tooling module without type declarations
+import {
+  candidateChord,
+  candidateIntroBars,
+  candidateShortRefrainReturn,
+  chordOverride,
+  hasBlueprintOverride,
+  hasExplicitForm,
+  hasExplicitIntroOrForm,
+  hasShortRefrainOverride,
+  inferChordPreset,
+  inferIntroBars,
+  inferShortRefrainReturn,
+  normalizeCliArgs,
+} from '../../scripts/pop_review/search_support.mjs';
+// @ts-expect-error -- plain ESM tooling module without type declarations
 import { readSmf } from '../../scripts/pop_review/smf.mjs';
 // @ts-expect-error -- plain ESM tooling module without type declarations
-import { loadGenerated, loadReference } from '../../scripts/pop_review/song.mjs';
+import {
+  durationEquivalentBpm,
+  loadGenerated,
+  loadReference,
+  normalizeTempoMap,
+  secondsAt,
+} from '../../scripts/pop_review/song.mjs';
+
+// @ts-expect-error -- plain ESM tooling module without type declarations
+import { vocalPulseFit } from '../../scripts/pop_review/target.mjs';
 
 interface Note {
   pitch: number;
@@ -512,6 +536,198 @@ describe('loaders', () => {
   });
 });
 
+describe('reference tempo maps', () => {
+  it('uses the default before the first change and the last event at a shared tick', () => {
+    const song = {
+      bpm: 120,
+      totalBeats: 4,
+      tempos: normalizeTempoMap([
+        { beat: 1, bpm: 60 },
+        { beat: 1, bpm: 90 },
+        { beat: 3, bpm: 120 },
+        { beat: 4, bpm: 40 },
+      ]),
+    };
+    expect(song.tempos).toEqual([
+      { beat: 0, bpm: 120 },
+      { beat: 1, bpm: 90 },
+      { beat: 3, bpm: 120 },
+      { beat: 4, bpm: 40 },
+    ]);
+    expect(secondsAt(song, 1)).toBeCloseTo(0.5, 10);
+    expect(secondsAt(song, 4)).toBeCloseTo(2 + 1 / 3, 10);
+    expect(durationEquivalentBpm(song)).toBeCloseTo(102.857142, 5);
+    expect(durationEquivalentBpm({ bpm: 120, totalBeats: 0, tempos: [] })).toBe(120);
+  });
+
+  it('uses an empty reference’s opening tempo, or the MIDI default when absent', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pop-review-empty-midi-'));
+    try {
+      const writeEmptyMidi = (filename: string, tempo: number | null) => {
+        const track = [
+          ...(tempo === null
+            ? []
+            : [0x00, 0xff, 0x51, 0x03, (tempo >> 16) & 0xff, (tempo >> 8) & 0xff, tempo & 0xff]),
+          0x00,
+          0xff,
+          0x2f,
+          0x00,
+        ];
+        const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0];
+        const chunk = [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, track.length, ...track];
+        const path = join(dir, filename);
+        writeFileSync(path, Buffer.from([...header, ...chunk]));
+        return path;
+      };
+      writeFileSync(
+        join(dir, 'track_roles.json'),
+        JSON.stringify({ 'slow.mid': {}, 'default.mid': {} }),
+      );
+      const slow = loadReference(writeEmptyMidi('slow.mid', 1_000_000));
+      const defaultTempo = loadReference(writeEmptyMidi('default.mid', null));
+      expect(slow.totalBeats).toBe(0);
+      expect(slow.bpm).toBe(60);
+      expect(defaultTempo.bpm).toBe(120);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('reference-targeted chord presets', () => {
+  it('uses the most repeated supported progression for a single seed', () => {
+    const inferred = inferChordPreset({ axis: 24, axisMinor: 25, justTheTwo: 50 }, true);
+    expect(inferred).toEqual({ name: 'axisMinor', chord: 'Axis', count: 25 });
+    expect(candidateChord(inferred, 0)).toBe('Axis');
+  });
+
+  it('requires repeated and unambiguous evidence from a supported progression', () => {
+    expect(inferChordPreset({ axis: 1 }, true)).toBeNull();
+    expect(inferChordPreset({ justTheTwo: 20 }, true)).toBeNull();
+    expect(inferChordPreset({ axis: 5, axisMinor: 5 }, true)).toBeNull();
+    expect(inferChordPreset({ axis: 5 }, false)).toBeNull();
+  });
+
+  it('keeps default-chord candidates across multiple seeds and detects explicit overrides', () => {
+    const inferred = inferChordPreset({ komuro: 4 }, true);
+    expect(candidateChord(inferred, 0)).toBe('Minor2');
+    expect(candidateChord(inferred, 1)).toBeNull();
+    expect(chordOverride(['--chord', '0'])).toBe('0');
+    expect(chordOverride(normalizeCliArgs(['--chord=0']))).toBe('0');
+    expect(chordOverride(normalizeCliArgs(['--chord', '2', '--chord=0']))).toBe('0');
+    expect(normalizeCliArgs(['--blueprint', '1', '--chord=0'])).toEqual([
+      '--blueprint',
+      '1',
+      '--chord',
+      '0',
+    ]);
+    expect(chordOverride(['--enable-9th'])).toBeNull();
+  });
+});
+
+describe('reference-targeted RhythmLock intro', () => {
+  it('rounds a late labeled vocal entrance to four bars, within 16–24 bars', () => {
+    expect(inferIntroBars([note(72, 68)])).toEqual({ bars: 16, firstVocalBar: 17 });
+    expect(inferIntroBars([note(72, 72)])).toEqual({ bars: 20, firstVocalBar: 18 });
+    expect(inferIntroBars([note(72, 92), note(74, 72)])).toEqual({ bars: 20, firstVocalBar: 18 });
+    expect(inferIntroBars([note(72, 92)])).toEqual({ bars: 24, firstVocalBar: 23 });
+    expect(inferIntroBars([note(72, 112)])).toEqual({ bars: 24, firstVocalBar: 28 });
+  });
+
+  it('ignores missing or early vocal lines and limits the inferred value to BP1', () => {
+    const inferred = inferIntroBars([note(72, 64)]);
+    expect(inferIntroBars(undefined as unknown as Note[])).toBeNull();
+    expect(inferIntroBars([])).toBeNull();
+    expect(inferIntroBars([note(72, 63)])).toEqual({ bars: 16, firstVocalBar: 15.75 });
+    expect(inferIntroBars([note(72, 62.99)])).toBeNull();
+    expect(candidateIntroBars(1, inferred, false)).toBe(16);
+    expect(candidateIntroBars(0, inferred, false)).toBeNull();
+    expect(candidateIntroBars(2, inferred, false)).toBeNull();
+    expect(candidateIntroBars(1, inferred, true)).toBeNull();
+  });
+
+  it('recognizes separated and inline structure overrides', () => {
+    expect(hasExplicitIntroOrForm([])).toBe(false);
+    expect(hasExplicitIntroOrForm(['--form', 'IABAC'])).toBe(true);
+    expect(hasExplicitIntroOrForm(['--intro-bars', '8'])).toBe(true);
+    expect(hasExplicitIntroOrForm(['--form=IABAC'])).toBe(true);
+    expect(hasExplicitIntroOrForm(['--intro-bars=8'])).toBe(true);
+    expect(hasExplicitForm(['--intro-bars', '8'])).toBe(false);
+    expect(hasExplicitForm(['--form', 'IABAC'])).toBe(true);
+    expect(hasExplicitForm(['--form=IABAC'])).toBe(true);
+    expect(normalizeCliArgs(['--form=IABAC', '--intro-bars=8'])).toEqual([
+      '--form',
+      'IABAC',
+      '--intro-bars',
+      '8',
+    ]);
+  });
+});
+
+describe('reference-targeted RhythmLock refrain return', () => {
+  const daybreakRuns = [
+    { startBeat: 160, endBeat: 192 },
+    { startBeat: 304, endBeat: 320 },
+    { startBeat: 352, endBeat: 432 },
+  ];
+
+  it('recognizes a separated 4-bar refrain before a longer final return', () => {
+    expect(inferShortRefrainReturn(daybreakRuns)).toBe(true);
+  });
+
+  it('accepts an 8-bar middle chorus matching the first when the final return is longer', () => {
+    expect(
+      inferShortRefrainReturn([
+        { startBeat: 160, endBeat: 192 },
+        { startBeat: 304, endBeat: 336 },
+        { startBeat: 368, endBeat: 432 },
+      ]),
+    ).toBe(true);
+  });
+
+  it('requires three separated runs with a compact middle chorus and a longer final return', () => {
+    expect(inferShortRefrainReturn(daybreakRuns.slice(0, 2))).toBe(false);
+    expect(inferShortRefrainReturn([{ startBeat: 160 }, ...daybreakRuns.slice(1)])).toBe(false);
+    expect(
+      inferShortRefrainReturn([
+        { startBeat: 160, endBeat: 192 },
+        { startBeat: 193, endBeat: 225 },
+        { startBeat: 240, endBeat: 320 },
+      ]),
+    ).toBe(false);
+    expect(
+      inferShortRefrainReturn([
+        { startBeat: 160, endBeat: 192 },
+        { startBeat: 304, endBeat: 344 },
+        { startBeat: 376, endBeat: 400 },
+      ]),
+    ).toBe(false);
+  });
+
+  it('limits inference to implicit BP1 candidates and respects CLI overrides', () => {
+    expect(candidateShortRefrainReturn(1, true, false, false)).toBe(true);
+    expect(
+      candidateShortRefrainReturn(1, true, hasExplicitForm(['--intro-bars', '24']), false),
+    ).toBe(true);
+    expect(candidateShortRefrainReturn(0, true, false, false)).toBeNull();
+    expect(candidateShortRefrainReturn(2, true, false, false)).toBeNull();
+    expect(candidateShortRefrainReturn(1, true, true, false)).toBeNull();
+    expect(candidateShortRefrainReturn(1, true, false, true)).toBeNull();
+    expect(hasBlueprintOverride(['--blueprint', '2'])).toBe(true);
+    expect(hasBlueprintOverride(['--blueprint=2'])).toBe(true);
+    expect(hasBlueprintOverride([])).toBe(false);
+    expect(hasShortRefrainOverride(['--short-refrain-return', '0'])).toBe(true);
+    expect(hasShortRefrainOverride(['--short-refrain-return=1'])).toBe(true);
+    expect(hasShortRefrainOverride([])).toBe(false);
+    expect(normalizeCliArgs(['--blueprint=2', '--short-refrain-return=1'])).toEqual([
+      '--blueprint',
+      '2',
+      '--short-refrain-return',
+      '1',
+    ]);
+  });
+});
+
 describe('declared vocal range', () => {
   it('bounds the sounding pitch on both sides of a modulation', () => {
     const song = buildSong();
@@ -636,5 +852,33 @@ describe('chorus vocal density', () => {
     // Verse: sung notes over the 16 beats it is sung across; chorus: over its 32.
     const expected = sungChorus / 32 / (verseSung / 16);
     expect(popOf(readSong(song)).chorusVocalDensityRatio).toBeCloseTo(expected, 5);
+  });
+});
+
+describe('vocal pulse fit', () => {
+  const line = (gaps: number[], pitch = 60) => {
+    let beat = 0;
+    const notes = [note(pitch, 0)];
+    for (const gap of gaps) {
+      beat += gap;
+      notes.push(note(pitch, beat));
+    }
+    return notes;
+  };
+  it('distinguishes rhythms with the same total duration and attack count', () => {
+    const mixed = line([0.5, 1.5, 0.5, 1.5, 0.5, 1.5, 0.5, 1.5]);
+    expect(vocalPulseFit(mixed, line(Array(8).fill(1)))).toBe(0);
+    expect(vocalPulseFit(mixed, line([1.5, 0.5, 1.5, 0.5, 1.5, 0.5, 1.5, 0.5], 72))).toBe(1);
+  });
+  it('counts simultaneous attacks once and omits short samples', () => {
+    const pulse = line(Array(8).fill(0.5));
+    expect(
+      vocalPulseFit(
+        pulse.flatMap((n) => [n, n]),
+        pulse,
+      ),
+    ).toBe(1);
+    expect(vocalPulseFit(pulse, pulse.slice(1))).toBeNull();
+    expect(vocalPulseFit([], pulse)).toBeNull();
   });
 });

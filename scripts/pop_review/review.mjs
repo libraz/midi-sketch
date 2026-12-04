@@ -50,6 +50,7 @@ export function summarize(result) {
     fit: fit && {
       structureFit: fit.structureFit,
       layoutFit: fit.layoutFit,
+      vocalPulseFit: fit.vocalPulseFit,
       hookCopyLikeness: fit.hookCopyLikeness,
       surfaceSimilarity: fit.surfaceSimilarity,
       copyRisk: fit.copyRisk,

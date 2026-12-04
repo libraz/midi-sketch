@@ -150,6 +150,37 @@ node scripts/pop_review/corpus.mjs --baseline <corpus>/pop_baseline.json songs/*
 node scripts/pop_review/search.mjs --target <corpus>/song.mid --blueprints 0,2,4 --seeds 8 --out picks
 ```
 
+Target search reads the reference tempo map and uses a duration-equivalent BPM for
+generation, preserving the reference's approximate bar count when the generator's length
+limits allow it. When it recognizes one supported four-chord progression at least twice,
+it conditions one candidate in each pair of seeds on that chord preset. A single-seed
+search uses the recognized preset. Extra CLI arguments after `--` take precedence, so an
+explicit `--chord` remains in control. The ranking also compares how often vocal
+attacks are a sixteenth, eighth, dotted eighth, quarter, dotted quarter or half note
+(or longer) apart. It reports the overlap as “vocal pulse” when both songs have at
+least eight intervals. Simultaneous notes count as one attack.
+
+For BP1 (RhythmLock) candidates, search can also infer `--intro-bars` from the target's
+first labeled vocal attack. It does so when the line enters within one beat of the 16-bar
+mark or later, rounds the entrance to the nearest four bars, then clamps the hint to
+16–24 bars. A target without a labeled vocal line or with an earlier entrance gets no
+hint. An explicit `--form` or `--intro-bars` after `--` suppresses this inference and
+remains in control; inline forms such as `--form=...` and `--intro-bars=...` work too.
+The hint applies only to BP1. Its intro can grow only into the available opening A/B
+sections, so it cannot add length beyond what those sections can give up or reshape the
+later form. The native option extends the opening in whole four-bar phrases and keeps an
+explicit opening chant in place.
+
+When a reference has three separated chorus runs, search recognizes a compact middle
+refrain of about four to eight bars when the last return is longer. It opts BP1 candidates
+into `--short-refrain-return 1`, which places a short refrain between the middle verse and
+the last chorus. The detector follows the reference's relative chorus pattern; a generated
+chorus may use a full eight-bar phrase. An explicit `--form`, `--blueprint`, or
+`--short-refrain-return` after `--` keeps the caller's choice, including inline `=` syntax.
+An explicit `--intro-bars` setting only controls the intro and leaves refrain inference active.
+The timed flow needs at least 80 bars from its first chorus to the end for this arrangement.
+An active opening chant or MIX takes precedence.
+
 A metric is flagged only when it falls outside the reference band, and the band's sample
 count is printed beside it: a band drawn from one or two songs is a fingerprint, not a norm.
 
