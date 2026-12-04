@@ -212,6 +212,8 @@ const char* songConfigErrorName(midisketch::SongConfigError error) {
       return "Invalid mood";
     case midisketch::SongConfigError::InvalidTargetDuration:
       return "Target duration cannot be built at the resolved tempo";
+    case midisketch::SongConfigError::InvalidIntroBars:
+      return "Target opening instrumental length must be 0-24 bars";
   }
   return "Unknown config error";
 }

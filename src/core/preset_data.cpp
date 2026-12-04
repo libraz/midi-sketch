@@ -1267,7 +1267,7 @@ SongConfig createDefaultSongConfig(uint8_t style_id) {
 
 // Every SongConfig field reaches the generator through this check, so a field
 // added to visitFields needs its range decided below before the count moves.
-static_assert(json::fieldCount<SongConfig>() == 65,
+static_assert(json::fieldCount<SongConfig>() == 67,
               "a new SongConfig field needs its range check in validateSongConfig");
 
 SongConfigError validateSongConfig(const SongConfig& config) {
@@ -1292,6 +1292,10 @@ SongConfigError validateSongConfig(const SongConfig& config) {
   // Validate form
   if (static_cast<uint8_t>(config.form) >= STRUCTURE_COUNT) {
     return SongConfigError::InvalidForm;
+  }
+
+  if (config.intro_bars > 24) {
+    return SongConfigError::InvalidIntroBars;
   }
 
   // Validate vocal attitude against allowed attitudes; the range check comes

@@ -269,7 +269,8 @@ enum class SongConfigError : uint8_t {
   // Kept at 34 to preserve the C API's existing INVALID_JSON value (33).
   InvalidMood = 34,        // Mood preset ID out of range (0-MOOD_COUNT-1)
   InvalidTargetDuration =  // Target duration cannot be built at the resolved tempo
-  35
+  35,
+  InvalidIntroBars = 36  // Intro bars out of range (0-24)
 };
 
 // Validates a SongConfig.

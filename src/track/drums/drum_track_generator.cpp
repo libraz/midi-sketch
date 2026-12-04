@@ -566,6 +566,14 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
     }
 
     bool is_last_section = (sec_idx == all_sections.size() - 1);
+    // Four-on-the-floor grooves keep their offbeat open hats through the bridge.
+    const bool is_long_bridge_before_drop =
+        params.paradigm == GenerationParadigm::RhythmSync && section.type == SectionType::Bridge &&
+        section.bars >= 16 && ctx.use_ride && ctx.style != DrumStyle::FourOnFloor &&
+        section.getEffectiveDrumRole() == DrumRole::Full &&
+        !hasTrack(section.track_mask, TrackMask::Vocal) && sec_idx + 1 < all_sections.size() &&
+        all_sections[sec_idx + 1].type == SectionType::Chorus &&
+        all_sections[sec_idx + 1].drop_style == ChorusDropStyle::DrumHit;
 
     // Add crash cymbal accent at start of Chorus
     const bool answers_break = (sec_idx > 0) && (sec_idx - 1 == break_section_index);
@@ -584,6 +592,10 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
     KickPattern section_kick_pattern{};
 
     for (uint8_t bar = 0; bar < section.bars; ++bar) {
+      DrumSectionContext bar_context = ctx;
+      if (is_long_bridge_before_drop) {
+        bar_context.hh_level = bar < section.bars / 2 ? HiHatLevel::Quarter : HiHatLevel::Eighth;
+      }
       Tick bar_start = section.start_tick + bar * TICKS_PER_BAR;
       Tick bar_end = bar_start + TICKS_PER_BAR;
       bool is_section_last_bar = (bar == section.bars - 1);
@@ -769,7 +781,8 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
         bool use_groove_snare = use_euclidean && (groove_template == GrooveTemplate::HalfTime ||
                                                   groove_template == GrooveTemplate::Trap);
         bool bridge_crossstick_timekeeping =
-            ctx.use_ride && shouldUseBridgeCrossStick(section.type, beat);
+            ctx.use_ride && shouldUseBridgeCrossStick(section.type, beat) &&
+            !(is_long_bridge_before_drop && bar >= section.bars - 4);
         SnareBeatParams snare_params{ctx.style,
                                      section.getEffectiveDrumRole(),
                                      snare_prob,
@@ -787,9 +800,13 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
         }
 
         // Hi-hat
-        HiHatBeatParams hh_params{section.getEffectiveDrumRole(), ctx.density_mult, bar_has_open_hh,
-                                  open_hh_beat, peak_open_hh_24};
-        generateHiHatForBeat(track, beat_ctx, ctx, hh_params);
+        HiHatBeatParams hh_params{section.getEffectiveDrumRole(),
+                                  ctx.density_mult,
+                                  bar_has_open_hh,
+                                  open_hh_beat,
+                                  peak_open_hh_24,
+                                  bridge_crossstick_timekeeping};
+        generateHiHatForBeat(track, beat_ctx, bar_context, hh_params);
       }
 
       // Foot hi-hat (independent pedal timekeeping)

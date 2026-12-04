@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "core/generator.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
 
@@ -243,9 +244,74 @@ const SectionSlot* firstSlotOfType(const ProductionBlueprint& blueprint, Section
   return nullptr;
 }
 
+const SectionSlot* secondSlotOfType(const ProductionBlueprint& blueprint, SectionType type) {
+  bool found_first = false;
+  for (uint8_t i = 0; i < blueprint.section_count; ++i) {
+    if (blueprint.section_flow[i].type != type) continue;
+    if (found_first) return &blueprint.section_flow[i];
+    found_first = true;
+  }
+  return nullptr;
+}
+
+bool opensWithShortChorusBeforeAnyVerse(const std::vector<Section>& sections,
+                                        uint8_t maximum_bars) {
+  for (const auto& section : sections) {
+    if (section.type == SectionType::A || section.type == SectionType::B) return false;
+    if (section.type == SectionType::Chorus) return section.bars <= maximum_bars;
+  }
+  return false;
+}
+
+void expectSectionLayoutsEqual(const std::vector<Section>& actual,
+                               const std::vector<Section>& expected) {
+  ASSERT_EQ(actual.size(), expected.size());
+  for (size_t i = 0; i < actual.size(); ++i) {
+    SCOPED_TRACE(i);
+    const Section& a = actual[i];
+    const Section& e = expected[i];
+    EXPECT_EQ(a.type, e.type);
+    EXPECT_EQ(a.name, e.name);
+    EXPECT_EQ(a.bars, e.bars);
+    EXPECT_EQ(a.start_bar, e.start_bar);
+    EXPECT_EQ(a.start_tick, e.start_tick);
+    EXPECT_EQ(a.vocal_density, e.vocal_density);
+    EXPECT_EQ(a.backing_density, e.backing_density);
+    EXPECT_EQ(a.track_mask, e.track_mask);
+    EXPECT_EQ(a.entry_pattern, e.entry_pattern);
+    EXPECT_EQ(a.exit_pattern, e.exit_pattern);
+    EXPECT_EQ(a.fill_before, e.fill_before);
+    EXPECT_EQ(a.energy, e.energy);
+    EXPECT_EQ(a.peak_level, e.peak_level);
+    EXPECT_EQ(a.drum_role, e.drum_role);
+    EXPECT_EQ(a.base_velocity, e.base_velocity);
+    EXPECT_EQ(a.density_percent, e.density_percent);
+    EXPECT_EQ(a.swing_amount, e.swing_amount);
+    EXPECT_EQ(a.time_feel, e.time_feel);
+    EXPECT_EQ(a.harmonic_rhythm, e.harmonic_rhythm);
+    EXPECT_EQ(a.modifier, e.modifier);
+    EXPECT_EQ(a.modifier_intensity, e.modifier_intensity);
+    EXPECT_EQ(a.drop_style, e.drop_style);
+    ASSERT_EQ(a.layer_events.size(), e.layer_events.size());
+    for (size_t event = 0; event < a.layer_events.size(); ++event) {
+      EXPECT_EQ(a.layer_events[event].bar_offset, e.layer_events[event].bar_offset);
+      EXPECT_EQ(a.layer_events[event].tracks_add_mask, e.layer_events[event].tracks_add_mask);
+      EXPECT_EQ(a.layer_events[event].tracks_remove_mask, e.layer_events[event].tracks_remove_mask);
+    }
+    EXPECT_EQ(a.guitar_style_hint, e.guitar_style_hint);
+    EXPECT_EQ(a.phrase_tail_rest, e.phrase_tail_rest);
+    EXPECT_EQ(a.max_moving_voices, e.max_moving_voices);
+    EXPECT_EQ(a.motif_motion_hint, e.motif_motion_hint);
+    EXPECT_EQ(a.guide_tone_rate, e.guide_tone_rate);
+    EXPECT_EQ(a.vocal_range_span, e.vocal_range_span);
+    EXPECT_EQ(a.bass_style_hint, e.bass_style_hint);
+  }
+}
+
 TEST(StructureTest, DurationOverlayReservesFinalChorusSlotForActualEnding) {
   const auto& blueprint = getProductionBlueprint(1);  // RhythmLock has a terminal FinalHit chorus.
   StructureRequest request;
+  request.form_explicit = true;
   request.target_duration_seconds = 180;
   request.bpm = blueprint.tempo_default;
   request.blueprint = &blueprint;
@@ -264,6 +330,430 @@ TEST(StructureTest, DurationOverlayReservesFinalChorusSlotForActualEnding) {
   }
 }
 
+TEST(StructureTest, LongImplicitRhythmLockUsesExpandedFlowAtTheDurationLimit) {
+  const auto& blueprint = getProductionBlueprint(1);
+  StructureRequest request;
+  request.pattern = StructurePattern::DirectChorus;
+  request.target_duration_seconds = 233;
+  request.bpm = 158;
+  request.blueprint = &blueprint;
+  std::vector<std::string> warnings;
+
+  const auto sections = planSongStructure(request, warnings);
+  const std::vector<uint8_t> expected_bars = {8, 16, 16, 16, 12, 16, 16, 16, 4, 16, 8};
+  ASSERT_EQ(sections.size(), expected_bars.size());
+  EXPECT_EQ(calculateTotalBars(sections), kMaxStructureBars);
+  for (size_t i = 0; i < sections.size(); ++i) {
+    EXPECT_EQ(sections[i].bars, expected_bars[i]) << "section " << i;
+  }
+  EXPECT_EQ(sections[3].start_bar, 40);
+  EXPECT_EQ(sections[7].type, SectionType::Bridge);
+  EXPECT_EQ(sections[7].name, "Bridge");
+  EXPECT_EQ(sections[7].track_mask,
+            TrackMask::Drums | TrackMask::Bass | TrackMask::Chord | TrackMask::Motif);
+  EXPECT_EQ(sections[7].vocal_density, VocalDensity::None);
+  EXPECT_EQ(sections[7].entry_pattern, EntryPattern::Immediate);
+  EXPECT_EQ(sections[8].drop_style, ChorusDropStyle::DrumHit);
+  EXPECT_EQ(sections[8].type, SectionType::Chorus);
+  EXPECT_EQ(sections[8].exit_pattern, ExitPattern::CutOff);
+  EXPECT_EQ(sections[9].peak_level, PeakLevel::Max);
+  EXPECT_EQ(sections[9].exit_pattern, ExitPattern::FinalHit);
+  ASSERT_EQ(warnings.size(), 1u);
+  EXPECT_NE(warnings.front().find("Duration adjusted"), std::string::npos);
+
+  GeneratorParams implicit;
+  implicit.blueprint_id = 1;
+  implicit.bpm = 158;
+  implicit.structure = StructurePattern::DirectChorus;
+  implicit.target_duration_seconds = 233;
+  EXPECT_EQ(resolveBuiltForm(implicit).flow, &blueprint);
+
+  implicit.form_explicit = true;
+  EXPECT_EQ(resolveBuiltForm(implicit).flow, nullptr);
+
+  request.form_explicit = true;
+  const auto explicit_sections = planSongStructure(request, warnings);
+  EXPECT_TRUE(
+      std::none_of(explicit_sections.begin(), explicit_sections.end(),
+                   [](const Section& section) { return section.type == SectionType::Bridge; }));
+}
+
+TEST(StructureTest, RequestedRhythmLockIntroPreservesTheChorusAndTail) {
+  const auto& blueprint = getProductionBlueprint(1);
+  StructureRequest request;
+  request.pattern = StructurePattern::DirectChorus;
+  request.target_duration_seconds = 212;  // 120 bars at 136 BPM
+  request.bpm = 136;
+  request.blueprint = &blueprint;
+  std::vector<std::string> warnings;
+  const auto baseline = planSongStructure(request, warnings);
+
+  request.intro_bars = 24;
+  warnings.clear();
+  const auto sections = planSongStructure(request, warnings);
+  const std::vector<uint8_t> expected_bars = {8, 16, 8, 8, 16, 8, 12, 12, 12, 4, 12, 4};
+  ASSERT_EQ(sections.size(), expected_bars.size());
+  ASSERT_EQ(calculateTotalBars(sections), 120);
+  EXPECT_EQ(calculateTotalTicks(sections), 120 * TICKS_PER_BAR);
+  EXPECT_TRUE(warnings.empty());
+  for (size_t i = 0; i < sections.size(); ++i) {
+    EXPECT_EQ(sections[i].bars, expected_bars[i]) << "section " << i;
+  }
+
+  EXPECT_EQ(sections[0].type, SectionType::Intro);
+  EXPECT_EQ(sections[0].track_mask, TrackMask::Chord);
+  EXPECT_EQ(sections[0].entry_pattern, EntryPattern::Immediate);
+  EXPECT_TRUE(sections[0].layer_events.empty());
+
+  const Section& opening_interlude = sections[1];
+  const TrackMask opening_bed =
+      TrackMask::Drums | TrackMask::Bass | TrackMask::Chord | TrackMask::Motif;
+  EXPECT_EQ(opening_interlude.type, SectionType::Interlude);
+  EXPECT_EQ(opening_interlude.start_bar, 8);
+  EXPECT_EQ(opening_interlude.track_mask, opening_bed | TrackMask::Aux);
+  EXPECT_EQ(opening_interlude.entry_pattern, EntryPattern::Immediate);
+  EXPECT_EQ(opening_interlude.drum_role, DrumRole::Full);
+  ASSERT_EQ(opening_interlude.layer_events.size(), 2u);
+  EXPECT_EQ(opening_interlude.layer_events[0].bar_offset, 0);
+  EXPECT_EQ(opening_interlude.layer_events[0].tracks_add_mask, opening_bed);
+  EXPECT_EQ(opening_interlude.layer_events[0].tracks_remove_mask, TrackMask::None);
+  EXPECT_EQ(opening_interlude.layer_events[1].bar_offset, 8);
+  EXPECT_EQ(opening_interlude.layer_events[1].tracks_add_mask, TrackMask::Aux);
+  EXPECT_EQ(opening_interlude.layer_events[1].tracks_remove_mask, TrackMask::None);
+  EXPECT_EQ(opening_interlude.activeTracksAtBar(0), opening_bed);
+  EXPECT_EQ(opening_interlude.activeTracksAtBar(7), opening_bed);
+  EXPECT_EQ(opening_interlude.activeTracksAtBar(8), opening_bed | TrackMask::Aux);
+  EXPECT_EQ(opening_interlude.soundingTracksAtBar(0, TrackMask::All), opening_bed);
+  EXPECT_EQ(opening_interlude.soundingTracksAtBar(8, TrackMask::All), opening_bed | TrackMask::Aux);
+
+  EXPECT_EQ(sections[2].type, SectionType::A);
+  EXPECT_EQ(sections[2].bars, 8);
+  EXPECT_EQ(sections[3].type, SectionType::B);
+  EXPECT_EQ(sections[3].bars, 8);
+  ASSERT_EQ(sections[4].type, SectionType::Chorus);
+  EXPECT_EQ(sections[4].start_bar, 40);
+
+  const auto baseline_first_chorus =
+      std::find_if(baseline.begin(), baseline.end(),
+                   [](const Section& section) { return section.type == SectionType::Chorus; });
+  ASSERT_NE(baseline_first_chorus, baseline.end());
+  std::vector<Section> baseline_tail(baseline_first_chorus, baseline.end());
+  std::vector<Section> generated_tail(sections.begin() + 4, sections.end());
+  expectSectionLayoutsEqual(generated_tail, baseline_tail);
+}
+
+TEST(StructureTest, ShortRhythmLockRefrainReturnKeepsTheFirstChorusAndBuildsAnInstrumentalBridge) {
+  const auto& blueprint = getProductionBlueprint(1);
+  StructureRequest request;
+  request.pattern = StructurePattern::DirectChorus;
+  request.target_duration_seconds = 212;
+  request.bpm = 136;
+  request.blueprint = &blueprint;
+  request.intro_bars = 24;
+  std::vector<std::string> warnings;
+
+  const auto staged_only = planSongStructure(request, warnings);
+  request.short_refrain_return = true;
+  warnings.clear();
+  const auto returned = planSongStructure(request, warnings);
+  const std::vector<uint8_t> expected_bars = {8, 16, 8, 8, 8, 8, 8, 8, 8, 8, 8, 16, 8};
+  const std::vector<SectionType> expected_types = {
+      SectionType::Intro,  SectionType::Interlude, SectionType::A,      SectionType::B,
+      SectionType::Chorus, SectionType::Interlude, SectionType::A,      SectionType::B,
+      SectionType::Chorus, SectionType::Bridge,    SectionType::Chorus, SectionType::Chorus,
+      SectionType::Outro};
+  ASSERT_EQ(returned.size(), expected_bars.size());
+  ASSERT_EQ(returned.size(), expected_types.size());
+  EXPECT_EQ(calculateTotalBars(returned), 120);
+  EXPECT_TRUE(warnings.empty());
+  for (size_t i = 0; i < returned.size(); ++i) {
+    EXPECT_EQ(returned[i].type, expected_types[i]) << "section " << i;
+    EXPECT_EQ(returned[i].bars, expected_bars[i]) << "section " << i;
+  }
+
+  std::vector<Section> actual_prefix(returned.begin(), returned.begin() + 4);
+  std::vector<Section> expected_prefix(staged_only.begin(), staged_only.begin() + 4);
+  expectSectionLayoutsEqual(actual_prefix, expected_prefix);
+  EXPECT_EQ(returned[4].start_bar, 40);
+  EXPECT_EQ(returned[8].start_bar, 72);
+  EXPECT_EQ(returned[9].start_bar, 80);
+  EXPECT_EQ(returned[10].start_bar, 88);
+  EXPECT_EQ(returned[11].start_bar, 96);
+  EXPECT_EQ(returned[11].peak_level, PeakLevel::Max);
+  EXPECT_EQ(returned[11].exit_pattern, ExitPattern::FinalHit);
+  EXPECT_EQ(returned[9].vocal_density, VocalDensity::None);
+  EXPECT_TRUE(hasTrack(returned[9].track_mask, TrackMask::Chord));
+  EXPECT_TRUE(hasTrack(returned[9].track_mask, TrackMask::Drums));
+  EXPECT_TRUE(hasTrack(returned[12].track_mask, TrackMask::Chord));
+  EXPECT_TRUE(hasTrack(returned[12].track_mask, TrackMask::Bass));
+  EXPECT_TRUE(hasTrack(returned[12].track_mask, TrackMask::Drums));
+  EXPECT_EQ(returned[12].exit_pattern, ExitPattern::Fadeout);
+}
+
+TEST(StructureTest, ShortRhythmLockRefrainReturnSpendsLongTailInFourBarPhrases) {
+  const auto& blueprint = getProductionBlueprint(1);
+  StructureRequest request;
+  request.pattern = StructurePattern::DirectChorus;
+  request.target_duration_seconds = 233;
+  request.bpm = 158;
+  request.blueprint = &blueprint;
+  request.intro_bars = 24;
+  request.short_refrain_return = true;
+  std::vector<std::string> warnings;
+
+  const auto sections = planSongStructure(request, warnings);
+  ASSERT_EQ(calculateTotalBars(sections), kMaxStructureBars);
+  const auto bridge = std::find_if(sections.begin(), sections.end(), [](const Section& section) {
+    return section.type == SectionType::Bridge;
+  });
+  ASSERT_NE(bridge, sections.end());
+  EXPECT_GE(bridge->bars, 8);
+  EXPECT_LE(bridge->bars, 16);
+  const auto final_chorus =
+      std::find_if(sections.begin(), sections.end(), [](const Section& section) {
+        return section.type == SectionType::Chorus && section.peak_level == PeakLevel::Max;
+      });
+  ASSERT_NE(final_chorus, sections.end());
+  EXPECT_EQ(final_chorus->bars, 16);
+  const auto first_chorus =
+      std::find_if(sections.begin(), sections.end(),
+                   [](const Section& section) { return section.type == SectionType::Chorus; });
+  ASSERT_NE(first_chorus, sections.end());
+  EXPECT_EQ(first_chorus->start_bar, 40);
+  EXPECT_TRUE(hasTrack(sections.back().track_mask, TrackMask::Chord));
+}
+
+TEST(StructureTest, ShortRhythmLockRefrainReturnLeavesIneligibleFormsAndCallsAlone) {
+  const auto& rhythm_lock = getProductionBlueprint(1);
+  StructureRequest request;
+  request.pattern = StructurePattern::DirectChorus;
+  request.target_duration_seconds = 212;
+  request.bpm = 136;
+  request.blueprint = &rhythm_lock;
+  request.intro_bars = 24;
+  auto expect_unchanged = [](StructureRequest control) {
+    std::vector<std::string> warnings;
+    const auto baseline = planSongStructure(control, warnings);
+    control.short_refrain_return = true;
+    std::vector<std::string> return_warnings;
+    expectSectionLayoutsEqual(planSongStructure(control, return_warnings), baseline);
+    EXPECT_EQ(return_warnings, warnings);
+  };
+
+  request.target_duration_seconds = 198;
+  expect_unchanged(request);
+  request.target_duration_seconds = 212;
+  request.call_enabled = true;
+  request.mix_pattern = MixPattern::Standard;
+  expect_unchanged(request);
+  request.mix_pattern = MixPattern::None;
+  request.intro_chant = IntroChant::Shouting;
+  expect_unchanged(request);
+  request.intro_chant = IntroChant::None;
+  request.call_enabled = false;
+  request.form_explicit = true;
+  expect_unchanged(request);
+  request.form_explicit = false;
+  request.blueprint = &getProductionBlueprint(2);
+  expect_unchanged(request);
+}
+
+TEST(StructureTest, RequestedRhythmLockIntroRoundsDownAndLeavesIneligibleFlowsUntouched) {
+  const auto& blueprint = getProductionBlueprint(1);
+  StructureRequest request;
+  request.pattern = StructurePattern::DirectChorus;
+  request.target_duration_seconds = 212;
+  request.bpm = 136;
+  request.blueprint = &blueprint;
+  std::vector<std::string> warnings;
+  request.intro_bars = 23;
+
+  const auto rounded = planSongStructure(request, warnings);
+  ASSERT_EQ(rounded[1].type, SectionType::Interlude);
+  EXPECT_EQ(rounded[1].bars, 12);
+  ASSERT_EQ(rounded[4].type, SectionType::Chorus);
+  EXPECT_EQ(rounded[4].start_bar, 40);
+  EXPECT_EQ(rounded[1].layer_events[1].bar_offset, 6);
+  EXPECT_EQ(rounded[2].bars, 8);
+  EXPECT_EQ(rounded[3].bars, 12);
+  EXPECT_EQ(calculateTotalBars(rounded), 120);
+
+  request.intro_bars = 0;
+  warnings.clear();
+  const auto baseline = planSongStructure(request, warnings);
+  const std::vector<std::string> baseline_warnings = warnings;
+  for (const uint8_t too_small : {static_cast<uint8_t>(1), static_cast<uint8_t>(7)}) {
+    request.intro_bars = too_small;
+    warnings.clear();
+    const auto unchanged = planSongStructure(request, warnings);
+    expectSectionLayoutsEqual(unchanged, baseline);
+    EXPECT_EQ(warnings, baseline_warnings);
+  }
+
+  request.target_duration_seconds = 127;  // Native 72-bar flow; A/B have no surplus.
+  request.intro_bars = 24;
+  warnings.clear();
+  const auto no_headroom = planSongStructure(request, warnings);
+  request.intro_bars = 0;
+  warnings.clear();
+  const auto short_baseline = planSongStructure(request, warnings);
+  expectSectionLayoutsEqual(no_headroom, short_baseline);
+}
+
+TEST(StructureTest, RequestedRhythmLockIntroRespectsChantAndExplicitFormButAllowsMixOnly) {
+  const auto& blueprint = getProductionBlueprint(1);
+  StructureRequest request;
+  request.pattern = StructurePattern::DirectChorus;
+  request.target_duration_seconds = 212;
+  request.bpm = 136;
+  request.blueprint = &blueprint;
+  request.call_enabled = true;
+  request.intro_chant = IntroChant::Shouting;
+  request.mix_pattern = MixPattern::Standard;
+  std::vector<std::string> warnings;
+  const auto chanted_baseline = planSongStructure(request, warnings);
+  request.intro_bars = 24;
+  warnings.clear();
+  const auto chanted = planSongStructure(request, warnings);
+  expectSectionLayoutsEqual(chanted, chanted_baseline);
+  ASSERT_GE(chanted.size(), 2u);
+  EXPECT_EQ(chanted[0].type, SectionType::Intro);
+  EXPECT_EQ(chanted[1].type, SectionType::Chant);
+
+  request.intro_bars = 0;
+  request.call_enabled = false;
+  request.intro_chant = IntroChant::None;
+  request.mix_pattern = MixPattern::None;
+  request.form_explicit = true;
+  const auto explicit_baseline = planSongStructure(request, warnings);
+  request.intro_bars = 24;
+  const auto explicit_form = planSongStructure(request, warnings);
+  expectSectionLayoutsEqual(explicit_form, explicit_baseline);
+
+  request.form_explicit = false;
+  request.call_enabled = true;
+  request.mix_pattern = MixPattern::Standard;
+  request.intro_bars = 0;
+  warnings.clear();
+  const auto mix_baseline = planSongStructure(request, warnings);
+  request.intro_bars = 24;
+  warnings.clear();
+  const auto mix_only = planSongStructure(request, warnings);
+  ASSERT_GT(mix_only.size(), 11u);
+  EXPECT_EQ(mix_only[0].type, SectionType::Intro);
+  EXPECT_EQ(mix_only[1].type, SectionType::Interlude);
+  EXPECT_EQ(calculateTotalBars(mix_only), calculateTotalBars(mix_baseline));
+  const auto mix_first_chorus =
+      std::find_if(mix_only.begin(), mix_only.end(),
+                   [](const Section& section) { return section.type == SectionType::Chorus; });
+  const auto baseline_first_chorus =
+      std::find_if(mix_baseline.begin(), mix_baseline.end(),
+                   [](const Section& section) { return section.type == SectionType::Chorus; });
+  ASSERT_NE(mix_first_chorus, mix_only.end());
+  ASSERT_NE(baseline_first_chorus, mix_baseline.end());
+  EXPECT_EQ(mix_first_chorus->start_bar, baseline_first_chorus->start_bar);
+  EXPECT_EQ(mix_first_chorus->start_bar, 40);
+  std::vector<Section> mix_tail(mix_first_chorus, mix_only.end());
+  std::vector<Section> baseline_mix_tail(baseline_first_chorus, mix_baseline.end());
+  expectSectionLayoutsEqual(mix_tail, baseline_mix_tail);
+  EXPECT_TRUE(std::any_of(mix_only.begin(), mix_only.end(), [](const Section& section) {
+    return section.type == SectionType::MixBreak;
+  }));
+}
+
+TEST(StructureTest, RhythmLockCodaBridgeWaitsUntilTheRegularChorusReachesSixteenBars) {
+  const auto& blueprint = getProductionBlueprint(1);
+  StructureRequest request;
+  request.pattern = StructurePattern::DirectChorus;
+  request.target_duration_seconds = 194;
+  request.bpm = 158;
+  request.blueprint = &blueprint;
+  std::vector<std::string> warnings;
+
+  const auto sections = planSongStructure(request, warnings);
+  ASSERT_EQ(calculateTotalBars(sections), 128);
+  EXPECT_EQ(sections[7].type, SectionType::Chorus);
+  EXPECT_EQ(sections[7].bars, 12);
+  EXPECT_EQ(sections[8].type, SectionType::Chorus);
+  EXPECT_EQ(sections[8].drop_style, ChorusDropStyle::DrumHit);
+  EXPECT_TRUE(std::none_of(sections.begin(), sections.end(), [](const Section& section) {
+    return section.type == SectionType::Bridge;
+  }));
+}
+
+TEST(StructureTest, RhythmLockExpandedCodaBridgeKeepsTheRhythmBedWithoutVocals) {
+  Generator generator;
+  GeneratorParams params;
+  params.blueprint_id = 1;
+  params.bpm = 158;
+  params.seed = 2;
+  params.target_duration_seconds = 233;
+  generator.generate(params);
+
+  const Song& song = generator.getSong();
+  const auto& sections = song.arrangement().sections();
+  const auto bridge = std::find_if(sections.begin(), sections.end(), [](const Section& section) {
+    return section.type == SectionType::Bridge;
+  });
+  ASSERT_NE(bridge, sections.end());
+  const Tick bridge_start = bridge->start_tick;
+  const Tick bridge_end = bridge->endTick();
+
+  auto notes_in_bridge = [bridge_start, bridge_end](const MidiTrack& track) {
+    return std::count_if(track.notes().begin(), track.notes().end(), [&](const NoteEvent& note) {
+      return note.start_tick >= bridge_start && note.start_tick < bridge_end;
+    });
+  };
+
+  EXPECT_EQ(notes_in_bridge(song.vocal()), 0);
+  EXPECT_GT(notes_in_bridge(song.drums()), 0);
+  EXPECT_GT(notes_in_bridge(song.bass()), 0);
+  EXPECT_GT(notes_in_bridge(song.chord()), 0);
+  EXPECT_GT(notes_in_bridge(song.motif()), 0);
+  EXPECT_EQ(notes_in_bridge(song.guitar()), 0);
+}
+
+TEST(StructureTest, RhythmLockTimedFlowRequiresEnoughBarsAfterCallSections) {
+  const auto& blueprint = getProductionBlueprint(1);
+  StructureRequest request;
+  request.pattern = StructurePattern::DirectChorus;
+  request.target_duration_seconds = 109;
+  request.bpm = 158;
+  request.blueprint = &blueprint;
+
+  std::vector<std::string> warnings;
+  const auto without_calls = planSongStructure(request, warnings);
+  EXPECT_EQ(without_calls.front().type, SectionType::Intro);
+
+  request.call_enabled = true;
+  request.intro_chant = IntroChant::Shouting;
+  request.mix_pattern = MixPattern::Standard;
+  const auto with_calls = planSongStructure(request, warnings);
+  ASSERT_EQ(with_calls.front().type, SectionType::Chant);
+  const auto first_form_section =
+      std::find_if(with_calls.begin(), with_calls.end(), [](const Section& section) {
+        return section.type != SectionType::Chant && section.type != SectionType::MixBreak;
+      });
+  ASSERT_NE(first_form_section, with_calls.end());
+  EXPECT_EQ(first_form_section->type, SectionType::A)
+      << "The 72-bar RhythmLock flow cannot fit after reserving the chant and MIX bars";
+  EXPECT_TRUE(std::any_of(with_calls.begin(), with_calls.end(), [](const Section& section) {
+    return section.type == SectionType::Chant;
+  }));
+  EXPECT_TRUE(std::any_of(with_calls.begin(), with_calls.end(), [](const Section& section) {
+    return section.type == SectionType::MixBreak;
+  }));
+
+  GeneratorParams params;
+  params.blueprint_id = 1;
+  params.bpm = 158;
+  params.target_duration_seconds = 109;
+  params.call_enabled = true;
+  params.intro_chant = IntroChant::Shouting;
+  params.mix_pattern = MixPattern::Standard;
+  EXPECT_EQ(resolveBuiltForm(params).flow, nullptr);
+}
+
 TEST(StructureTest, OverlayGivesTheFirstChorusTheFirstSlotAndPlaysEachOneShotChorusOnce) {
   // A blueprint's ochisabi or drop chorus belongs to one place near the end of
   // the song; the first chorus is the song's first statement of the hook.
@@ -280,6 +770,7 @@ TEST(StructureTest, OverlayGivesTheFirstChorusTheFirstSlotAndPlaysEachOneShotCho
       for (uint16_t bars = 24; bars <= kMaxStructureBars; bars += 12) {
         StructureRequest request;
         request.pattern = pattern;
+        request.form_explicit = true;
         request.target_duration_seconds = secondsForBarsAt120(bars);
         request.bpm = 120;
         request.blueprint = &blueprint;
@@ -290,14 +781,32 @@ TEST(StructureTest, OverlayGivesTheFirstChorusTheFirstSlotAndPlaysEachOneShotCho
         if (chorus_list.size() < 2) continue;
         ++checked;
 
+        const SectionSlot* expected_first_chorus_slot = first_chorus_slot;
+        if (id == 5 && first_chorus_slot->bars <= 4 &&
+            !opensWithShortChorusBeforeAnyVerse(sections, first_chorus_slot->bars)) {
+          expected_first_chorus_slot = secondSlotOfType(blueprint, SectionType::Chorus);
+          ASSERT_NE(expected_first_chorus_slot, nullptr);
+        }
+
         const Section& first = *chorus_list.front();
-        EXPECT_EQ(first.track_mask, first_chorus_slot->enabled_tracks)
+        EXPECT_EQ(first.track_mask, expected_first_chorus_slot->enabled_tracks)
             << blueprint.name << " " << bars << " bars: first chorus must take the first slot";
-        EXPECT_EQ(first.modifier, first_chorus_slot->modifier) << blueprint.name;
+        EXPECT_EQ(first.modifier, expected_first_chorus_slot->modifier) << blueprint.name;
         EXPECT_FALSE(isOneShotChorus(first)) << blueprint.name << " " << bars << " bars";
 
         size_t one_shots = 0;
-        for (const Section* chorus : chorus_list) one_shots += isOneShotChorus(*chorus) ? 1 : 0;
+        for (const Section* chorus : chorus_list) {
+          one_shots += isOneShotChorus(*chorus) ? 1 : 0;
+          if (id != 5 || chorus->modifier != SectionModifier::Ochisabi) continue;
+          const size_t index = static_cast<size_t>(chorus - sections.data());
+          const size_t final_chorus_index =
+              static_cast<size_t>(chorus_list.back() - sections.data());
+          ASSERT_LT(index + 1, sections.size());
+          EXPECT_EQ(index + 1, final_chorus_index)
+              << blueprint.name << " " << bars
+              << " bars: an ochisabi must lead directly into the final chorus";
+          EXPECT_EQ(sections[index + 1].type, SectionType::Chorus);
+        }
         EXPECT_LE(one_shots, 1u) << blueprint.name << " " << bars
                                  << " bars: an ochisabi or drop chorus repeated";
         if (one_shots > 0) ++one_shot_songs;
@@ -306,6 +815,41 @@ TEST(StructureTest, OverlayGivesTheFirstChorusTheFirstSlotAndPlaysEachOneShotCho
   }
   ASSERT_GT(checked, 0u);
   ASSERT_GT(one_shot_songs, 0u) << "No overlaid song placed an ochisabi or drop chorus at all";
+}
+
+TEST(StructureTest, IdolHyperShortDurationDoesNotApplyTeaserOrOchisabiOutOfPosition) {
+  const auto& blueprint = getProductionBlueprint(5);
+  StructureRequest sized;
+  sized.pattern = StructurePattern::DirectChorus;
+  sized.target_duration_seconds = 90;
+  sized.bpm = 168;
+  sized.blueprint = &blueprint;
+
+  std::vector<std::string> warnings;
+  const auto sized_sections = planSongStructure(sized, warnings);
+  const auto sized_choruses = choruses(sized_sections);
+  ASSERT_EQ(sized_choruses.size(), 3u);
+  for (const Section* chorus : sized_choruses) {
+    EXPECT_FALSE(isOneShotChorus(*chorus));
+    EXPECT_TRUE(hasTrack(chorus->track_mask, TrackMask::Bass));
+    EXPECT_TRUE(hasTrack(chorus->track_mask, TrackMask::Drums));
+    EXPECT_TRUE(hasTrack(chorus->track_mask, TrackMask::Guitar));
+  }
+
+  StructureRequest explicit_form;
+  explicit_form.pattern = StructurePattern::FullPop;
+  explicit_form.form_explicit = true;
+  explicit_form.bpm = 168;
+  explicit_form.blueprint = &blueprint;
+  const auto explicit_sections = planSongStructure(explicit_form, warnings);
+  const auto explicit_choruses = choruses(explicit_sections);
+  ASSERT_EQ(explicit_choruses.size(), 2u);
+  for (const Section* chorus : explicit_choruses) {
+    EXPECT_FALSE(isOneShotChorus(*chorus));
+    EXPECT_TRUE(hasTrack(chorus->track_mask, TrackMask::Bass));
+    EXPECT_TRUE(hasTrack(chorus->track_mask, TrackMask::Drums));
+    EXPECT_TRUE(hasTrack(chorus->track_mask, TrackMask::Guitar));
+  }
 }
 
 TEST(StructureTest, ExplicitFormTakesTheBlueprintSlotsTheDurationPathGives) {

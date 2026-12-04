@@ -616,6 +616,21 @@ export class SongConfigBuilder {
   }
 
   /**
+   * Set the target opening instrumental length for an implicit timed RhythmLock flow.
+   * @param bars Target length in bars (0-24; 0 keeps the default)
+   */
+  setIntroBars(bars: number): this {
+    this.setField('introBars', bars, 'basic');
+    return this;
+  }
+
+  /** Add a short refrain repeat before the final chorus in implicit timed RhythmLock. */
+  setShortRefrainReturn(enabled: boolean): this {
+    this.setField('shortRefrainReturn', enabled, 'basic');
+    return this;
+  }
+
+  /**
    * Skip vocal generation
    * @param skip Whether to skip vocal generation
    */

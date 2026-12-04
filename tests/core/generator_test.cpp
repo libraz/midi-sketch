@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -933,6 +934,84 @@ TEST(GeneratorTest, ExplicitFormKeepsTheBlueprintSlots) {
   EXPECT_EQ(sections.front().track_mask, intro_mask);
   EXPECT_EQ(sections.size(), buildStructure(StructurePattern::FullPop).size())
       << "the explicit form, not the blueprint flow, decides the section list";
+}
+
+TEST(GeneratorTest, LongRhythmLockOpeningStagesAudibleTracksBeforeVerse) {
+  SongConfig config = createDefaultSongConfig(0);
+  config.blueprint_id = 1;
+  config.seed = 2;
+  config.bpm = 136;
+  config.target_duration_seconds = 212;
+  config.intro_bars = 24;
+  Generator generator;
+  generator.generateFromConfig(config);
+  const auto& song = generator.getSong();
+
+  // Check actual note attacks: section masks alone cannot catch post-processing
+  // muting the opening chord or a rhythm generator leaking into the opening.
+  auto expect_first_bar = [](const MidiTrack& track, Tick bar) {
+    ASSERT_FALSE(track.notes().empty());
+    Tick first = track.notes().front().start_tick;
+    for (const auto& note : track.notes()) first = std::min(first, note.start_tick);
+    EXPECT_EQ(first / TICKS_PER_BAR, bar);
+  };
+  expect_first_bar(song.chord(), 0);
+  expect_first_bar(song.motif(), 8);
+  expect_first_bar(song.drums(), 8);
+  expect_first_bar(song.aux(), 16);
+  expect_first_bar(song.vocal(), 24);
+}
+
+TEST(GeneratorTest, ShortRefrainReturnsOverASoundingInstrumentalBridge) {
+  SongConfig config = createDefaultSongConfig(0);
+  config.blueprint_id = 1;
+  config.seed = 2;
+  config.bpm = 136;
+  config.target_duration_seconds = 212;
+  config.intro_bars = 24;
+  config.short_refrain_return = true;
+  Generator generator;
+  generator.generateFromConfig(config);
+  const auto& song = generator.getSong();
+
+  auto attacks = [](const MidiTrack& track, Tick first_bar, Tick end_bar) {
+    return std::count_if(track.notes().begin(), track.notes().end(), [&](const NoteEvent& note) {
+      return note.start_tick >= first_bar * TICKS_PER_BAR &&
+             note.start_tick < end_bar * TICKS_PER_BAR;
+    });
+  };
+  const auto first_count = attacks(song.vocal(), 40, 48);
+  const auto middle_count = attacks(song.vocal(), 72, 80);
+  EXPECT_GT(middle_count, 0);
+  EXPECT_LT(middle_count, first_count);
+  EXPECT_EQ(attacks(song.vocal(), 72, 74), attacks(song.vocal(), 40, 42));
+  EXPECT_EQ(attacks(song.vocal(), 88, 96), first_count);
+  EXPECT_EQ(attacks(song.vocal(), 80, 88), 2);
+  const Tick pickup_start = 88 * TICKS_PER_BAR - TICK_EIGHTH;
+  for (Tick tick : {pickup_start, pickup_start + TICK_SIXTEENTH}) {
+    const auto& notes = song.vocal().notes();
+    const auto pickup = std::find_if(notes.begin(), notes.end(), [tick](const NoteEvent& note) {
+      return note.start_tick == tick;
+    });
+    ASSERT_NE(pickup, notes.end());
+    EXPECT_LE(pickup->duration, TICK_SIXTEENTH);
+  }
+  for (Tick bar = 80; bar < 88; ++bar) {
+    EXPECT_GT(attacks(song.drums(), bar, bar + 1), 0) << bar;
+    EXPECT_GT(attacks(song.motif(), bar, bar + 1), 0) << bar;
+  }
+  constexpr Tick final_entry = 88 * TICKS_PER_BAR;
+  EXPECT_TRUE(std::any_of(
+      song.drums().notes().begin(), song.drums().notes().end(), [](const NoteEvent& note) {
+        return note.start_tick >= final_entry - TICKS_PER_BEAT && note.start_tick < final_entry;
+      }));
+  EXPECT_GT(attacks(song.vocal(), 88, 89), 0);
+  EXPECT_EQ(attacks(song.vocal(), 112, 120), 0);
+
+  config.melody_use_leading_tone = 1;
+  Generator without_pickup;
+  without_pickup.generateFromConfig(config);
+  EXPECT_EQ(attacks(without_pickup.getSong().vocal(), 80, 88), 0);
 }
 
 TEST(GeneratorTest, IdolBlueprintsCarryTheirCallsWhenCallsAreOn) {

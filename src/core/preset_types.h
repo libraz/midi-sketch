@@ -225,7 +225,11 @@ struct SongConfig {
 
   /// Layer 3: Structure
   StructurePattern form = StructurePattern::StandardPop;
-  bool form_explicit = false;            ///< True if form was explicitly set by user
+  bool form_explicit = false;  ///< True if form was explicitly set by user
+  /// Target opening instrumental length in bars for implicit timed RhythmLock (0=default).
+  uint8_t intro_bars = 0;
+  /// Add a short chorus return in the refrain slot of a long implicit RhythmLock flow.
+  bool short_refrain_return = false;
   uint16_t target_duration_seconds = 0;  ///< 0 = use form pattern, >0 = auto-generate structure
 
   /// Layer 5: Expression
@@ -341,6 +345,8 @@ struct SongConfig {
     v("chord_progression_id", self.chord_progression_id);
     v("form", self.form);
     v("form_explicit", self.form_explicit);
+    v("intro_bars", self.intro_bars);
+    v("short_refrain_return", self.short_refrain_return);
     v("target_duration_seconds", self.target_duration_seconds);
     v("vocal_attitude", self.vocal_attitude);
     v("vocal_style", self.vocal_style);
@@ -447,6 +453,9 @@ struct GeneratorParams {
   uint16_t bpm = 0;                      ///< Tempo (0 = implicit, see resolveTempo)
   uint32_t seed = 0;                     ///< Random seed (0 = auto)
   uint16_t target_duration_seconds = 0;  ///< 0 = use structure pattern, >0 = auto-generate
+  /// Target opening instrumental length in bars for implicit timed RhythmLock (0=default).
+  uint8_t intro_bars = 0;
+  bool short_refrain_return = false;
 
   /// Composition style
   CompositionStyle composition_style = CompositionStyle::MelodyLead;
@@ -569,6 +578,8 @@ struct GeneratorParams {
         .write("vocal_low", static_cast<int>(vocal_low))
         .write("vocal_high", static_cast<int>(vocal_high))
         .write("target_duration", target_duration_seconds)
+        .write("intro_bars", static_cast<int>(intro_bars))
+        .write("short_refrain_return", short_refrain_return)
         .write("composition_style", static_cast<int>(composition_style))
         .write("arrangement_growth", static_cast<int>(arrangement_growth))
         .write("arpeggio_enabled", arpeggio_enabled)
@@ -643,6 +654,8 @@ struct GeneratorParams {
     vocal_low = static_cast<uint8_t>(p.getInt("vocal_low", 60));
     vocal_high = static_cast<uint8_t>(p.getInt("vocal_high", 79));
     target_duration_seconds = static_cast<uint16_t>(p.getInt("target_duration", 0));
+    p.readInteger("intro_bars", intro_bars);
+    short_refrain_return = p.getBool("short_refrain_return", false);
     composition_style = static_cast<CompositionStyle>(p.getInt("composition_style", 0));
     arrangement_growth = static_cast<ArrangementGrowth>(p.getInt("arrangement_growth", 0));
     arpeggio_enabled = p.getBool("arpeggio_enabled", false);

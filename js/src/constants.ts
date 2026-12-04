@@ -46,6 +46,7 @@ export const ConfigError = {
   InvalidJson: 33,
   InvalidMood: 34,
   InvalidTargetDuration: 35,
+  InvalidIntroBars: 36,
 } as const;
 
 export type ConfigErrorCode = (typeof ConfigError)[keyof typeof ConfigError];

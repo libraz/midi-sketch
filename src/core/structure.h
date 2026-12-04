@@ -74,6 +74,8 @@ struct StructureRequest {
   StructurePattern pattern = StructurePattern::FullPop;  ///< Form used when no flow applies
   bool form_explicit = false;            ///< The caller chose the form; it replaces the flow
   uint16_t target_duration_seconds = 0;  ///< 0 = the form's or flow's own length
+  uint8_t intro_bars = 0;                ///< Opt-in instrumental opening, capped at 24 bars
+  bool short_refrain_return = false;     ///< Add a short return before the final chorus
   uint16_t bpm = 0;                      ///< Resolved tempo
   bool call_enabled = false;             ///< Insert the chant and MIX sections
   IntroChant intro_chant = IntroChant::None;
@@ -87,11 +89,13 @@ struct StructureRequest {
  * @brief Build a song's section list; every edit to the list is made here, once.
  *
  * Order: the base list (the blueprint flow, or the form when a duration or an
- * explicit form asks for one), sized to the target with the call sections'
- * bars reserved, the call sections inserted, the blueprint's slots overlaid
- * onto a form-built list, exit patterns and the climax marked, then the
- * addictive exits and the energy curve. Marking comes after every edit, so
- * exactly one chorus - the last - carries the climax.
+ * explicit form selects it), sized to the target with the call sections' bars
+ * reserved, the call sections inserted, the blueprint's slots overlaid onto a
+ * form-built list, exit patterns and the climax marked, then the addictive
+ * exits and the energy curve. Long implicit RhythmLock durations keep and
+ * expand that blueprint's flow when it fits after the call bars are reserved.
+ * Marking comes after every edit, so exactly one chorus - the last - carries
+ * the climax.
  *
  * @param request What the song asks for
  * @param warnings Receives a note, stating the length built, when the duration is adjusted
@@ -110,9 +114,10 @@ struct BuiltForm {
 /**
  * @brief Where planSongStructure() takes the sections of a song with @p params from.
  *
- * A blueprint's flow replaces the form unless a duration or an explicit form asks
- * for one, and the form the parameters name is then only a label. Every consumer
- * that cares which form plays asks here rather than reading params.structure.
+ * A blueprint's flow replaces the form unless an explicit form or a duration-built
+ * form selects it. Long implicit RhythmLock durations use an expanded blueprint
+ * flow when its base fits after call bars are reserved. Every consumer that cares
+ * which form plays asks here rather than reading params.structure.
  *
  * @param params Resolved generation parameters (blueprint_id already drawn)
  * @return The form, and the blueprint whose flow replaced it when one did

@@ -636,6 +636,8 @@ void Coordinator::buildArrangement() {
   request.pattern = params_.structure;
   request.form_explicit = params_.form_explicit;
   request.target_duration_seconds = params_.target_duration_seconds;
+  request.intro_bars = params_.intro_bars;
+  request.short_refrain_return = params_.short_refrain_return;
   request.bpm = bpm_;
   request.call_enabled = params_.call_enabled;
   request.intro_chant = params_.intro_chant;

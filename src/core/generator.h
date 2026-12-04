@@ -419,7 +419,8 @@ class Generator {
   void clearAccompanimentTracks();
 
   /** @brief Build song structure from params and blueprint.
-   *  Priority: target_duration > form_explicit > blueprint > pattern.
+   *  An explicit form selects its pattern; a long implicit RhythmLock duration
+   *  keeps its sized blueprint flow when the call-reserved bar budget holds it.
    *  @param bpm Resolved BPM value
    *  @return Vector of sections */
   std::vector<Section> buildSongStructure(uint16_t bpm);

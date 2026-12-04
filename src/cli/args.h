@@ -37,6 +37,8 @@ struct ParsedArgs {
   uint16_t bpm = 0;
   bool bpm_explicit = false;
   uint16_t duration = 0;
+  int intro_bars = -1;
+  int short_refrain_return = -1;
   int form_id = -1;
   int key_id = -1;
   int vocal_attitude = -1;

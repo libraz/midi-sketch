@@ -34,6 +34,10 @@ float computeGateRatio(SectionType section_type);
 /// At fast tempos, cadential notes need more ticks to feel "sustained" (~500ms).
 Tick computePhraseEndMinDuration(SectionType section_type, uint16_t bpm);
 
+/// @brief Apply source articulation to a weak onset inside a vocal subdivision run.
+Tick applySourceArticulation(Tick duration, Tick source_duration, Tick available_span,
+                             bool weak_subdivision_in_run);
+
 /// @brief Update melodic direction inertia and same-pitch streak after a note.
 void updateMelodicState(LockedRhythmMelodicState& state, uint8_t new_pitch);
 

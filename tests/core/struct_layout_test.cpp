@@ -267,6 +267,8 @@ SongConfig makeFullyNonDefaultConfig() {
   config.form = StructurePattern::BuildUp;
   config.form_explicit = true;
   config.target_duration_seconds = 210;
+  config.intro_bars = 24;
+  config.short_refrain_return = true;
   config.vocal_attitude = VocalAttitude::Expressive;
   config.vocal_style = VocalStylePreset::Vocaloid;
   config.drive_feel = 80;
@@ -493,6 +495,8 @@ TEST(SongConfigJsonTest, RoundtripNonDefaultValues) {
   EXPECT_EQ(restored.form, StructurePattern::BuildUp);
   EXPECT_TRUE(restored.form_explicit);
   EXPECT_EQ(restored.target_duration_seconds, 210);
+  EXPECT_EQ(restored.intro_bars, 24);
+  EXPECT_TRUE(restored.short_refrain_return);
   EXPECT_EQ(restored.vocal_attitude, VocalAttitude::Expressive);
   EXPECT_EQ(restored.vocal_style, VocalStylePreset::Vocaloid);
   EXPECT_EQ(restored.drive_feel, 80);

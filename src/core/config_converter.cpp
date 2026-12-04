@@ -437,6 +437,8 @@ GeneratorParams ConfigConverter::convert(const SongConfig& config) {
 
   // Dynamic duration (0 = use form pattern)
   params.target_duration_seconds = config.target_duration_seconds;
+  params.intro_bars = config.intro_bars;
+  params.short_refrain_return = config.short_refrain_return;
 
   // Skip vocal for BGM-first workflow
   params.skip_vocal = config.skip_vocal;

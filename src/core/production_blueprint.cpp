@@ -26,7 +26,8 @@ constexpr TrackMask RHYTHMLOCK_DENSE_SYNTH_BED =
     TrackMask::Aux | TrackMask::Drums | TrackMask::Guitar | TrackMask::SE;
 
 // RhythmLock-style section flow: rhythm-synced, staggered intro build
-// Uses Pushed time_feel for tight rhythm sync, Dramatic drops for EDM-like impact
+// Uses Pushed time_feel for tight rhythm sync, with the native drop chorus as the
+// deliberate full-stop accent.
 // New field legend (appended after ChorusDropStyle when non-default):
 // stagger_bars, custom_layer_schedule, layer_add_at_mid, layer_remove_at_end,
 // guitar_style_hint(GT), phrase_tail_rest(PT), max_moving_voices(MV),
@@ -60,13 +61,13 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      TrackMask::None,
      TrackMask::None,
      4,
-     true,
+     false,
      2,
      6,
      50,
      0},
 
-    // B melody: full rhythm bed, PedalTone, voice limit=3, guide tone 60%, phrase tail rest
+    // B melody: full rhythm bed, PedalTone, voice limit=3, guide tone 60%; sustains into the hook
     {SectionType::B,
      8,
      RHYTHMLOCK_DENSE_SYNTH_BED,
@@ -79,16 +80,16 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      -1.0f,
      SectionModifier::None,
      100,
-     ExitPattern::CutOff,
+     ExitPattern::Sustain,
      TimeFeel::Pushed,
      0.5f,
-     ChorusDropStyle::Dramatic,
+     ChorusDropStyle::Continuous,
      0,
      false,
      TrackMask::None,
      TrackMask::None,
      4,
-     true,
+     false,
      3,
      0,
      60,
@@ -151,13 +152,13 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      TrackMask::None,
      TrackMask::None,
      4,
-     true,
+     false,
      2,
      6,
      50,
      0},
 
-    // 2nd B melody: full rhythm bed, PedalTone, voice limit=3, guide tone 60%, phrase tail rest
+    // 2nd B melody: full rhythm bed, PedalTone, voice limit=3, guide tone 60%; sustains into hook
     {SectionType::B,
      8,
      RHYTHMLOCK_DENSE_SYNTH_BED,
@@ -170,16 +171,16 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      -1.0f,
      SectionModifier::None,
      100,
-     ExitPattern::CutOff,
+     ExitPattern::Sustain,
      TimeFeel::Pushed,
      0.5f,
-     ChorusDropStyle::Dramatic,
+     ChorusDropStyle::Continuous,
      0,
      false,
      TrackMask::None,
      TrackMask::None,
      4,
-     true,
+     false,
      3,
      0,
      60,
@@ -960,214 +961,157 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      100, ExitPattern::Fadeout, TimeFeel::LaidBack, 2.0f, ChorusDropStyle::None},
 };
 
-// IdolHyper: High-energy idol pop - chorus-first, high BPM, dense arrangement
-// Structure: Intro(2) -> Chorus(8) -> A(4) -> Chorus(8) -> B(4) -> Chorus(8)
-//            -> MixBreak(4) -> LastChorus(16) = 54 bars
-// Strong swing (0.5f) for high energy shuffle feel
-// Uses Pushed time_feel for driving energy, Dramatic drop before chorus
+// IdolHyper's repeated sections grow from a short chorus teaser into two full
+// refrains, an instrumental break, an ochisabi reprise, and a final peak.
+constexpr SectionSlot makeIdolHyperSlot(SectionType type, uint8_t bars, TrackMask tracks,
+                                        EntryPattern entry, SectionEnergy energy,
+                                        uint8_t base_velocity, uint8_t density, PeakLevel peak,
+                                        DrumRole drums) {
+  SectionSlot slot{};
+  slot.type = type;
+  slot.bars = bars;
+  slot.enabled_tracks = tracks;
+  slot.entry_pattern = entry;
+  slot.energy = energy;
+  slot.base_velocity = base_velocity;
+  slot.density_percent = density;
+  slot.peak_level = peak;
+  slot.drum_role = drums;
+  slot.swing_amount = 0.5f;
+  slot.time_feel = TimeFeel::Pushed;
+  // Keep the same harmonic pace under the teaser and every return of its melody.
+  slot.harmonic_rhythm = 0.5f;
+  return slot;
+}
+
+constexpr SectionSlot IDOL_HYPER_INTRO = [] {
+  auto slot = makeIdolHyperSlot(SectionType::Intro, 2, TrackMask::All, EntryPattern::DropIn,
+                                SectionEnergy::High, 85, 90, PeakLevel::None, DrumRole::Full);
+  slot.guitar_style_hint = 5;  // RhythmChord
+  return slot;
+}();
+
+constexpr SectionSlot IDOL_HYPER_TEASER = [] {
+  auto slot = makeIdolHyperSlot(
+      SectionType::Chorus, 4,
+      TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass | TrackMask::Motif | TrackMask::Drums |
+          TrackMask::SE | TrackMask::Arpeggio,
+      EntryPattern::DropIn, SectionEnergy::High, 78, 76, PeakLevel::None, DrumRole::Minimal);
+  slot.swing_amount = 0.35f;
+  slot.max_moving_voices = 3;
+  slot.guide_tone_rate = 55;
+  return slot;
+}();
+
+constexpr SectionSlot IDOL_HYPER_VERSE_ONE = [] {
+  auto slot = makeIdolHyperSlot(SectionType::A, 8,
+                                TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass |
+                                    TrackMask::Motif | TrackMask::Drums | TrackMask::SE,
+                                EntryPattern::Immediate, SectionEnergy::Medium, 68, 68,
+                                PeakLevel::None, DrumRole::Minimal);
+  slot.swing_amount = 0.0f;
+  slot.time_feel = TimeFeel::OnBeat;
+  slot.phrase_tail_rest = true;
+  slot.max_moving_voices = 2;
+  slot.guide_tone_rate = 50;
+  slot.harmonic_rhythm = 1.0f;
+  return slot;
+}();
+
+constexpr SectionSlot IDOL_HYPER_PRECHORUS_ONE = [] {
+  auto slot = makeIdolHyperSlot(SectionType::B, 4, TrackMask::All & ~TrackMask::Aux,
+                                EntryPattern::GradualBuild, SectionEnergy::High, 84, 90,
+                                PeakLevel::None, DrumRole::Full);
+  slot.swing_amount = 0.45f;
+  slot.exit_pattern = ExitPattern::Sustain;
+  slot.drop_style = ChorusDropStyle::Continuous;
+  slot.phrase_tail_rest = false;
+  slot.max_moving_voices = 3;
+  slot.guide_tone_rate = 60;
+  return slot;
+}();
+
+constexpr SectionSlot IDOL_HYPER_FULL_CHORUS_ONE = [] {
+  auto slot = makeIdolHyperSlot(SectionType::Chorus, 8, TrackMask::All, EntryPattern::DropIn,
+                                SectionEnergy::Peak, 90, 100, PeakLevel::None, DrumRole::Full);
+  slot.max_moving_voices = 3;
+  slot.guitar_style_hint = 5;  // RhythmChord
+  slot.guide_tone_rate = 55;
+  return slot;
+}();
+
+constexpr SectionSlot IDOL_HYPER_VERSE_TWO = [] {
+  auto slot = makeIdolHyperSlot(
+      SectionType::A, 8,
+      TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass | TrackMask::Motif | TrackMask::Aux |
+          TrackMask::Drums | TrackMask::Guitar | TrackMask::SE,
+      EntryPattern::Immediate, SectionEnergy::High, 74, 78, PeakLevel::None, DrumRole::Full);
+  slot.swing_amount = 0.2f;
+  slot.time_feel = TimeFeel::Pushed;
+  slot.guitar_style_hint = 5;  // RhythmChord enters in the second verse
+  slot.phrase_tail_rest = true;
+  slot.max_moving_voices = 3;
+  slot.guide_tone_rate = 52;
+  slot.harmonic_rhythm = 1.0f;
+  return slot;
+}();
+
+constexpr SectionSlot IDOL_HYPER_PRECHORUS_TWO = [] {
+  auto slot = IDOL_HYPER_PRECHORUS_ONE;
+  slot.base_velocity = 88;
+  slot.density_percent = 94;
+  slot.enabled_tracks = TrackMask::All;
+  slot.drop_style = ChorusDropStyle::Brief;
+  return slot;
+}();
+
+constexpr SectionSlot IDOL_HYPER_FULL_CHORUS_TWO = [] {
+  auto slot = IDOL_HYPER_FULL_CHORUS_ONE;
+  slot.base_velocity = 93;
+  slot.peak_level = PeakLevel::Medium;
+  return slot;
+}();
+
+constexpr SectionSlot IDOL_HYPER_MIX_BREAK = [] {
+  auto slot = makeIdolHyperSlot(
+      SectionType::MixBreak, 4,
+      TrackMask::Chord | TrackMask::Bass | TrackMask::Motif | TrackMask::Drums | TrackMask::SE,
+      EntryPattern::Immediate, SectionEnergy::High, 80, 82, PeakLevel::None, DrumRole::Full);
+  slot.swing_amount = 0.3f;
+  slot.time_feel = TimeFeel::OnBeat;
+  slot.exit_pattern = ExitPattern::CutOff;
+  slot.harmonic_rhythm = 1.0f;
+  return slot;
+}();
+
+constexpr SectionSlot IDOL_HYPER_OCHISABI = [] {
+  auto slot = makeIdolHyperSlot(
+      SectionType::Chorus, 4, TrackMask::Vocal | TrackMask::Chord | TrackMask::SE,
+      EntryPattern::DropIn, SectionEnergy::High, 66, 62, PeakLevel::None, DrumRole::FXOnly);
+  slot.modifier = SectionModifier::Ochisabi;
+  slot.swing_amount = 0.0f;
+  slot.time_feel = TimeFeel::OnBeat;
+  slot.max_moving_voices = 2;
+  slot.guide_tone_rate = 55;
+  return slot;
+}();
+
+constexpr SectionSlot IDOL_HYPER_FINAL_CHORUS = [] {
+  auto slot = makeIdolHyperSlot(SectionType::Chorus, 12, TrackMask::All, EntryPattern::DropIn,
+                                SectionEnergy::Peak, 98, 100, PeakLevel::Max, DrumRole::Full);
+  slot.modifier = SectionModifier::Climactic;
+  slot.exit_pattern = ExitPattern::FinalHit;
+  slot.guitar_style_hint = 6;  // TremoloPick
+  slot.bass_style_hint = 17;   // FastRun
+  slot.guide_tone_rate = 55;
+  return slot;
+}();
+
 constexpr SectionSlot IDOL_HYPER_FLOW[] = {
-    // Intro: RhythmChord, immediate high energy
-    {SectionType::Intro,
-     2,
-     TrackMask::All,
-     EntryPattern::DropIn,
-     SectionEnergy::High,
-     85,
-     90,
-     PeakLevel::None,
-     DrumRole::Full,
-     0.5f,
-     SectionModifier::None,
-     100,
-     ExitPattern::None,
-     TimeFeel::Pushed,
-     0.5f,
-     ChorusDropStyle::None,
-     0,
-     false,
-     TrackMask::None,
-     TrackMask::None,
-     5,
-     false,
-     0,
-     0,
-     0,
-     0},
-
-    // First Chorus: RhythmChord, guide tone 55%
-    {SectionType::Chorus,
-     8,
-     TrackMask::All,
-     EntryPattern::Immediate,
-     SectionEnergy::Peak,
-     90,
-     100,
-     PeakLevel::None,
-     DrumRole::Full,
-     0.5f,
-     SectionModifier::None,
-     100,
-     ExitPattern::None,
-     TimeFeel::Pushed,
-     0.5f,
-     ChorusDropStyle::None,
-     0,
-     false,
-     TrackMask::None,
-     TrackMask::None,
-     5,
-     false,
-     0,
-     0,
-     55,
-     0},
-
-    // A melody: PedalTone, voice limit=3, guide tone 50%
-    {SectionType::A,
-     4,
-     TrackMask::All,
-     EntryPattern::Immediate,
-     SectionEnergy::High,
-     82,
-     85,
-     PeakLevel::None,
-     DrumRole::Full,
-     0.45f,
-     SectionModifier::None,
-     100,
-     ExitPattern::None,
-     TimeFeel::Pushed,
-     0.5f,
-     ChorusDropStyle::None,
-     0,
-     false,
-     TrackMask::None,
-     TrackMask::None,
-     4,
-     false,
-     3,
-     0,
-     50,
-     0},
-
-    // 2nd Chorus: RhythmChord, guide tone 55%
-    {SectionType::Chorus,
-     8,
-     TrackMask::All,
-     EntryPattern::DropIn,
-     SectionEnergy::Peak,
-     92,
-     100,
-     PeakLevel::None,
-     DrumRole::Full,
-     0.5f,
-     SectionModifier::None,
-     100,
-     ExitPattern::None,
-     TimeFeel::Pushed,
-     0.5f,
-     ChorusDropStyle::None,
-     0,
-     false,
-     TrackMask::None,
-     TrackMask::None,
-     5,
-     false,
-     0,
-     0,
-     55,
-     0},
-
-    // B melody: PedalTone, voice limit=3, guide tone 60%, phrase tail rest
-    {SectionType::B,
-     4,
-     TrackMask::All,
-     EntryPattern::GradualBuild,
-     SectionEnergy::High,
-     85,
-     90,
-     PeakLevel::None,
-     DrumRole::Full,
-     0.45f,
-     SectionModifier::None,
-     100,
-     ExitPattern::CutOff,
-     TimeFeel::Pushed,
-     0.5f,
-     ChorusDropStyle::Dramatic,
-     0,
-     false,
-     TrackMask::None,
-     TrackMask::None,
-     4,
-     true,
-     3,
-     0,
-     60,
-     0},
-
-    // 3rd Chorus: RhythmChord, guide tone 55%
-    {SectionType::Chorus,
-     8,
-     TrackMask::All,
-     EntryPattern::DropIn,
-     SectionEnergy::Peak,
-     93,
-     100,
-     PeakLevel::Medium,
-     DrumRole::Full,
-     0.55f,
-     SectionModifier::None,
-     100,
-     ExitPattern::None,
-     TimeFeel::Pushed,
-     0.5f,
-     ChorusDropStyle::None,
-     0,
-     false,
-     TrackMask::None,
-     TrackMask::None,
-     5,
-     false,
-     0,
-     0,
-     55,
-     0},
-
-    // MixBreak (all defaults)
-    {SectionType::MixBreak, 4, TrackMask::Vocal | TrackMask::Drums | TrackMask::SE,
-     EntryPattern::Immediate, SectionEnergy::High, 80, 70, PeakLevel::None, DrumRole::Ambient, 0.3f,
-     SectionModifier::None, 100, ExitPattern::CutOff, TimeFeel::OnBeat, 1.0f,
-     ChorusDropStyle::DrumHit},
-
-    // Last Chorus: TremoloPick, FastRun bass, guide tone 55%
-    {SectionType::Chorus,
-     16,
-     TrackMask::All,
-     EntryPattern::DropIn,
-     SectionEnergy::Peak,
-     95,
-     100,
-     PeakLevel::Max,
-     DrumRole::Full,
-     0.55f,
-     SectionModifier::Climactic,
-     100,
-     ExitPattern::FinalHit,
-     TimeFeel::Pushed,
-     0.5f,
-     ChorusDropStyle::None,
-     0,
-     false,
-     TrackMask::None,
-     TrackMask::None,
-     6,
-     false,
-     0,
-     0,
-     55,
-     0,
-     17},
+    IDOL_HYPER_INTRO,         IDOL_HYPER_TEASER,          IDOL_HYPER_VERSE_ONE,
+    IDOL_HYPER_PRECHORUS_ONE, IDOL_HYPER_FULL_CHORUS_ONE, IDOL_HYPER_VERSE_TWO,
+    IDOL_HYPER_PRECHORUS_TWO, IDOL_HYPER_FULL_CHORUS_TWO, IDOL_HYPER_MIX_BREAK,
+    IDOL_HYPER_OCHISABI,      IDOL_HYPER_FINAL_CHORUS,
 };
 
 // IdolKawaii: Sweet, bouncy idol pop - restrained dynamics, cute vibe

@@ -145,6 +145,8 @@ bool optionRequiresValue(const char* option) {
                                    "--vocal-style",
                                    "--bpm",
                                    "--duration",
+                                   "--intro-bars",
+                                   "--short-refrain-return",
                                    "--form",
                                    "--key",
                                    "--vocal-attitude",
@@ -204,6 +206,8 @@ bool isGenerationOption(const char* option) {
       "--vocal-style",
       "--bpm",
       "--duration",
+      "--intro-bars",
+      "--short-refrain-return",
       "--form",
       "--key",
       "--skip-vocal",
@@ -415,6 +419,10 @@ void printUsage(const char* program) {
   std::cout << "                    depends on the tempo. A value no tempo could build is\n";
   std::cout << "                    rejected; one this tempo cannot build is adjusted to the\n";
   std::cout << "                    nearest it can, and the adjustment is reported.\n";
+  std::cout << "  --intro-bars N    Opening length for implicit timed RhythmLock (0=default, 1-24 "
+               "bars).\n";
+  std::cout << "  --short-refrain-return N  Add a short chorus return in an implicit RhythmLock "
+               "flow (0=off, 1=on).\n";
   std::cout << "  --form N          Set form/structure pattern (0-17 or name like StandardPop)\n";
   std::cout << "  --key N           Set key (0-11: C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B)\n";
   std::cout << "  --input FILE      Analyze existing SMF1 MIDI file for dissonance\n";
@@ -575,6 +583,16 @@ ParsedArgs parseArgs(int argc, char* argv[]) {
     } else if (std::strcmp(argv[i], "--duration") == 0 && i + 1 < argc) {
       if (!parseUint16InRange("--duration", argv[++i], 0, std::numeric_limits<uint16_t>::max(),
                               args.duration)) {
+        args.parse_error = true;
+        return args;
+      }
+    } else if (std::strcmp(argv[i], "--intro-bars") == 0 && i + 1 < argc) {
+      if (!parseIntInRange("--intro-bars", argv[++i], 0, 24, args.intro_bars)) {
+        args.parse_error = true;
+        return args;
+      }
+    } else if (std::strcmp(argv[i], "--short-refrain-return") == 0 && i + 1 < argc) {
+      if (!parseIntInRange("--short-refrain-return", argv[++i], 0, 1, args.short_refrain_return)) {
         args.parse_error = true;
         return args;
       }

@@ -24,10 +24,18 @@
 #include "test_support/test_helpers.h"
 #include "track/generators/motif.h"
 #include "track/motif/motif_rhythm.h"
+#include "track/vocal/locked_rhythm_generator.h"
 #include "track/vocal/vocal_recitation.h"
 
 namespace midisketch {
 namespace {
+
+TEST(LockedRhythmArticulationTest, FloorsShortSourceAndPreservesLongerContextualNotes) {
+  EXPECT_EQ(applySourceArticulation(216, 119, 240, true), 120);
+  EXPECT_EQ(applySourceArticulation(216, 0, 240, true), 216);
+  EXPECT_EQ(applySourceArticulation(216, 119, 240, false), 216);
+  EXPECT_EQ(applySourceArticulation(216, 119, 119, true), 216);
+}
 
 /// The vocal's same-pitch runs, split the way its run guards split them.
 struct VocalRuns {

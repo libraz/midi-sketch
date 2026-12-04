@@ -771,6 +771,22 @@ TEST(CApiTest, TargetDurationIsRejectedOnlyWhenNoTempoCouldBuildIt) {
   EXPECT_EQ(midisketch_validate_config_json(unset.c_str(), unset.size()), MIDISKETCH_CONFIG_OK);
 }
 
+TEST(CApiTest, IntroBarsAcceptsTheAdvertisedRangeAndRefusesBeyondIt) {
+  auto configFor = [](int bars) {
+    return std::string(R"({"style_preset_id":0,"intro_bars":)") + std::to_string(bars) + "}";
+  };
+  for (int bars : {0, 24}) {
+    const std::string json = configFor(bars);
+    EXPECT_EQ(midisketch_validate_config_json(json.c_str(), json.size()), MIDISKETCH_CONFIG_OK)
+        << "intro_bars=" << bars;
+  }
+  const std::string beyond = configFor(25);
+  EXPECT_EQ(midisketch_validate_config_json(beyond.c_str(), beyond.size()),
+            MIDISKETCH_CONFIG_INVALID_INTRO_BARS);
+  EXPECT_STREQ(midisketch_config_error_string(MIDISKETCH_CONFIG_INVALID_INTRO_BARS),
+               "Target opening instrumental length must be 0-24 bars");
+}
+
 TEST(CApiTest, NestedFloatFieldRejectsUnrepresentableToken) {
   const char* json = R"({"style_preset_id":0,"chord_extension":{"sus_probability":null}})";
   EXPECT_EQ(midisketch_validate_config_json(json, strlen(json)), MIDISKETCH_CONFIG_INVALID_JSON);

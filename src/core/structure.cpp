@@ -6,6 +6,7 @@
 #include "core/structure.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -824,10 +825,44 @@ bool hasSectionFlow(const ProductionBlueprint* blueprint) {
   return blueprint != nullptr && blueprint->section_flow != nullptr && blueprint->section_count > 0;
 }
 
+/// @brief Whether @p blueprint is the RhythmLock flow whose longer timed form is extended below.
+bool isRhythmLockFlow(const ProductionBlueprint* blueprint) {
+  return hasSectionFlow(blueprint) &&
+         blueprint->section_flow == getProductionBlueprint(1).section_flow;
+}
+
+uint16_t callBarsForRequest(const StructureRequest& request) {
+  if (!request.call_enabled) return 0;
+  return static_cast<uint16_t>(calcIntroChantBars(request.intro_chant, request.bpm) +
+                               calcMixPatternBars(request.mix_pattern, request.bpm));
+}
+
+uint16_t formBarsForDuration(const StructureRequest& request) {
+  const uint16_t requested_bars = barsForDuration(request.target_duration_seconds, request.bpm);
+  const uint16_t buildable_bars = std::clamp(requested_bars, kMinStructureBars, kMaxStructureBars);
+  const int form_bars = static_cast<int>(buildable_bars) - callBarsForRequest(request);
+  return static_cast<uint16_t>(std::max(form_bars, static_cast<int>(kMinStructureBars)));
+}
+
+uint16_t blueprintFlowBars(const ProductionBlueprint& blueprint) {
+  uint16_t bars = 0;
+  for (uint8_t i = 0; i < blueprint.section_count; ++i) {
+    bars += blueprint.section_flow[i].bars;
+  }
+  return bars;
+}
+
+/// @brief Keep the long RhythmLock form in its own section flow when its base fits.
+bool usesSizedRhythmLockFlow(const StructureRequest& request) {
+  return !request.form_explicit && request.target_duration_seconds > 0 && request.bpm > 0 &&
+         isRhythmLockFlow(request.blueprint) &&
+         formBarsForDuration(request) >= blueprintFlowBars(*request.blueprint);
+}
+
 /// @brief Whether @p request lays out the blueprint's flow rather than its form.
 bool followsBlueprintFlow(const StructureRequest& request) {
-  return request.target_duration_seconds == 0 && !request.form_explicit &&
-         hasSectionFlow(request.blueprint);
+  return !request.form_explicit && hasSectionFlow(request.blueprint) &&
+         (request.target_duration_seconds == 0 || usesSizedRhythmLockFlow(request));
 }
 
 /// @brief Sections a blueprint flow lays out, with no derived exit patterns yet.
@@ -969,6 +1004,42 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
     slot_map[blueprint.section_flow[i].type].push_back(&blueprint.section_flow[i]);
   }
 
+  // IdolHyper's teaser and ochisabi describe specific positions in its native
+  // flow. Duration-built and explicitly chosen forms can put those slots in a
+  // different part of the song, so only expose them when the form has the same
+  // surrounding sections.
+  if (blueprint.section_flow == getProductionBlueprint(5).section_flow) {
+    auto& chorus_slots = slot_map[SectionType::Chorus];
+    if (!chorus_slots.empty() && chorus_slots.front()->bars <= 4) {
+      bool opens_with_teaser = false;
+      for (const auto& section : sections) {
+        if (section.type == SectionType::A || section.type == SectionType::B) break;
+        if (section.type == SectionType::Chorus) {
+          opens_with_teaser = section.bars <= chorus_slots.front()->bars;
+          break;
+        }
+      }
+      if (!opens_with_teaser) chorus_slots.erase(chorus_slots.begin());
+    }
+
+    size_t penultimate_chorus = sections.size();
+    size_t final_chorus = sections.size();
+    for (size_t i = 0; i < sections.size(); ++i) {
+      if (sections[i].type != SectionType::Chorus) continue;
+      penultimate_chorus = final_chorus;
+      final_chorus = i;
+    }
+    const bool ochisabi_leads_into_final =
+        penultimate_chorus < sections.size() && penultimate_chorus + 1 == final_chorus;
+    if (!ochisabi_leads_into_final) {
+      chorus_slots.erase(std::remove_if(chorus_slots.begin(), chorus_slots.end(),
+                                        [](const SectionSlot* slot) {
+                                          return slot->modifier == SectionModifier::Ochisabi;
+                                        }),
+                         chorus_slots.end());
+    }
+  }
+
   // Count occurrences first: duration-built forms add and remove whole blocks,
   // so a slot is chosen by position within its type, not by index alone.
   std::map<SectionType, size_t> generated_count;
@@ -1039,6 +1110,230 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
   }
 }
 
+namespace {
+
+/// The RhythmLock bridge keeps the instrumental bed of its interlude at full drum strength.
+Section rhythmLockBridge(Section interlude) {
+  interlude.type = SectionType::Bridge;
+  interlude.name = getSectionTypeName(SectionType::Bridge);
+  interlude.energy = SectionEnergy::Medium;
+  interlude.base_velocity = 78;
+  interlude.drum_role = DrumRole::Full;
+  interlude.density_percent = 85;
+  return interlude;
+}
+
+bool applyShortRhythmLockRefrainReturn(std::vector<Section>& sections,
+                                       const ProductionBlueprint& blueprint) {
+  // The caller has selected the native RhythmLock slots. The first three slots are
+  // the opening, verse and pre-chorus, whose combined length anchors the first chorus.
+  constexpr size_t first_chorus = 3, interlude = 4, verse = 5, pre_chorus = 6;
+  constexpr size_t refrain = 7, drop = 8, final_chorus = 9, outro = 10;
+  if (sections.size() != outro + 1 || sections[drop].drop_style != ChorusDropStyle::DrumHit ||
+      sections[final_chorus].exit_pattern != ExitPattern::FinalHit) {
+    return false;
+  }
+
+  // Eight bars each for two refrains, interlude, verse, pre-chorus, bridge and outro,
+  // plus a 24-bar closing chorus. Longer forms spend whole phrases in the bridge
+  // and the second verse/pre-chorus pair.
+  constexpr int base_tail_bars = 7 * 8 + 24;
+  const int extra_bars = static_cast<int>(calculateTotalBars(sections)) -
+                         static_cast<int>(sections[first_chorus].start_bar) - base_tail_bars;
+  if (extra_bars < 0 || extra_bars > 24 || extra_bars % 4 != 0) return false;
+  const int extra_phrases = extra_bars / 4;
+  const int bridge_phrases = std::min(extra_phrases, 2);
+  const int verse_phrases = extra_phrases - bridge_phrases;
+
+  auto resize_slot = [&](size_t index, uint8_t bars) {
+    Section& section = sections[index];
+    section.bars = bars;
+    section.layer_events.clear();
+    applySlotLayerSchedule(section, blueprint.section_flow[index]);
+  };
+  resize_slot(first_chorus, 8);
+  resize_slot(interlude, 8);
+  resize_slot(verse, static_cast<uint8_t>(8 + 4 * ((verse_phrases + 1) / 2)));
+  resize_slot(pre_chorus, static_cast<uint8_t>(8 + 4 * (verse_phrases / 2)));
+  resize_slot(refrain, 8);
+  resize_slot(final_chorus, 16);
+  resize_slot(outro, 8);
+  sections[outro].track_mask = sections[outro].track_mask | TrackMask::Chord;
+  sections[outro].backing_density = trackMaskToBackingDensity(sections[outro].track_mask);
+
+  Section bridge = rhythmLockBridge(sections[interlude]);
+  bridge.bars = static_cast<uint8_t>(8 + 4 * bridge_phrases);
+  bridge.drop_style = ChorusDropStyle::Continuous;
+  bridge.layer_events.clear();
+  applySlotLayerSchedule(bridge, blueprint.section_flow[interlude]);
+  sections[drop] = std::move(bridge);
+
+  // Sing the familiar refrain once before the final, higher-energy statement.
+  Section final_entry = sections[refrain];
+  sections.insert(sections.begin() + final_chorus, std::move(final_entry));
+  recalculateSectionTicks(sections);
+  return true;
+}
+
+/// @brief Expand the fixed RhythmLock flow with phrases while keeping its one-shot drop in place.
+void sizeRhythmLockFlow(std::vector<Section>& sections, const ProductionBlueprint& blueprint,
+                        uint16_t target_bars, uint16_t maximum_bars, bool short_refrain_return) {
+  // The four-bar drum-hit chorus remains a fixed arrangement cue. Other
+  // sections get one phrase first, then regular A/B/Chorus sections get a
+  // second phrase before the interlude and outro do.
+  const int base_bars = calculateTotalBars(sections);
+  const int wanted_extra = static_cast<int>(target_bars) - base_bars;
+  const int available_extra = static_cast<int>(maximum_bars) - base_bars;
+  const int rounded_steps = std::max(0, (wanted_extra + 2) / 4);
+  const int maximum_steps = std::max(0, available_extra / 4);
+  int remaining_steps = std::min(rounded_steps, maximum_steps);
+  auto grow = [&remaining_steps](Section& section) {
+    if (remaining_steps == 0) return;
+    section.bars = static_cast<uint8_t>(section.bars + 4);
+    --remaining_steps;
+  };
+
+  for (auto& section : sections) {
+    if (section.type == SectionType::Outro ||
+        (section.type == SectionType::Chorus && section.drop_style == ChorusDropStyle::DrumHit)) {
+      continue;
+    }
+    grow(section);
+  }
+  for (auto& section : sections) {
+    if (section.type == SectionType::A || section.type == SectionType::B ||
+        (section.type == SectionType::Chorus && section.drop_style != ChorusDropStyle::DrumHit)) {
+      grow(section);
+    }
+  }
+  for (auto& section : sections) {
+    if (section.type == SectionType::Interlude || section.type == SectionType::Outro) {
+      grow(section);
+    }
+  }
+
+  recalculateSectionTicks(sections);
+  for (uint8_t i = 0; i < blueprint.section_count; ++i) {
+    sections[i].layer_events.clear();
+    applySlotLayerSchedule(sections[i], blueprint.section_flow[i]);
+  }
+
+  if (short_refrain_return && applyShortRhythmLockRefrainReturn(sections, blueprint)) return;
+
+  size_t final_chorus_index = sections.size();
+  for (size_t i = sections.size(); i > 0; --i) {
+    const Section& section = sections[i - 1];
+    if (section.type == SectionType::Chorus && section.peak_level == PeakLevel::Max &&
+        section.exit_pattern == ExitPattern::FinalHit) {
+      final_chorus_index = i - 1;
+      break;
+    }
+  }
+  if (final_chorus_index == sections.size() || final_chorus_index < 2) return;
+
+  Section& drop = sections[final_chorus_index - 1];
+  Section& bridge = sections[final_chorus_index - 2];
+  if (drop.type != SectionType::Chorus || drop.drop_style != ChorusDropStyle::DrumHit ||
+      drop.bars != 4 || bridge.type != SectionType::Chorus || bridge.bars < 16 ||
+      bridge.drop_style != ChorusDropStyle::None) {
+    return;
+  }
+
+  const auto interlude = std::find_if(sections.begin(), sections.end(), [](const Section& section) {
+    return section.type == SectionType::Interlude;
+  });
+  if (interlude == sections.end()) return;
+
+  const Tick bridge_start_bar = bridge.start_bar;
+  const Tick bridge_start_tick = bridge.start_tick;
+  const uint8_t bridge_bars = bridge.bars;
+  bridge = rhythmLockBridge(*interlude);
+  bridge.start_bar = bridge_start_bar;
+  bridge.start_tick = bridge_start_tick;
+  bridge.bars = bridge_bars;
+}
+
+/// @brief Insert a chord-led instrumental opening, paying for it from the first A/B pair.
+void applyRequestedRhythmLockIntro(std::vector<Section>& sections,
+                                   const ProductionBlueprint& blueprint,
+                                   uint8_t requested_intro_bars) {
+  const uint8_t requested =
+      static_cast<uint8_t>(std::min<uint8_t>(requested_intro_bars, 24) / 4 * 4);
+  if (requested == 0) return;
+
+  const auto intro = std::find_if(sections.begin(), sections.end(), [](const Section& section) {
+    return section.type == SectionType::Intro;
+  });
+  if (intro == sections.end() || requested <= intro->bars) return;
+
+  const auto first_interlude =
+      std::find_if(sections.begin(), sections.end(),
+                   [](const Section& section) { return section.type == SectionType::Interlude; });
+  if (first_interlude == sections.end()) return;
+
+  auto first_a = std::find_if(intro + 1, sections.end(), [](const Section& section) {
+    return section.type == SectionType::A;
+  });
+  auto first_b = std::find_if(intro + 1, sections.end(), [](const Section& section) {
+    return section.type == SectionType::B;
+  });
+  if (first_a == sections.end() || first_b == sections.end()) return;
+
+  auto first_native_slot = [&blueprint](SectionType type) -> const SectionSlot* {
+    for (uint8_t i = 0; i < blueprint.section_count; ++i) {
+      if (blueprint.section_flow[i].type == type) return &blueprint.section_flow[i];
+    }
+    return nullptr;
+  };
+  const SectionSlot* slot_a = first_native_slot(SectionType::A);
+  const SectionSlot* slot_b = first_native_slot(SectionType::B);
+  if (slot_a == nullptr || slot_b == nullptr) return;
+  const uint8_t minimum_a = slot_a->bars;
+  const uint8_t minimum_b = slot_b->bars;
+
+  const int available_a = std::max(0, static_cast<int>(first_a->bars) - minimum_a) / 4;
+  const int available_b = std::max(0, static_cast<int>(first_b->bars) - minimum_b) / 4;
+  const int requested_growth = static_cast<int>(requested) - intro->bars;
+  const int transfer_steps = std::min(requested_growth / 4, available_a + available_b);
+  if (transfer_steps == 0) return;
+  const int a_steps =
+      std::clamp((transfer_steps + 1) / 2, std::max(0, transfer_steps - available_b), available_a);
+  const int b_steps = transfer_steps - a_steps;
+  first_a->bars = static_cast<uint8_t>(first_a->bars - a_steps * 4);
+  first_b->bars = static_cast<uint8_t>(first_b->bars - b_steps * 4);
+  const uint8_t transferred_bars = static_cast<uint8_t>(transfer_steps * 4);
+
+  first_a->layer_events.clear();
+  applySlotLayerSchedule(*first_a, *slot_a);
+  first_b->layer_events.clear();
+  applySlotLayerSchedule(*first_b, *slot_b);
+
+  intro->track_mask = TrackMask::Chord;
+  intro->vocal_density = trackMaskToVocalDensity(intro->track_mask);
+  intro->backing_density = trackMaskToBackingDensity(intro->track_mask);
+  intro->entry_pattern = EntryPattern::Immediate;
+  intro->layer_events.clear();
+
+  Section opening_interlude = *first_interlude;
+  opening_interlude.bars = transferred_bars;
+  opening_interlude.track_mask =
+      TrackMask::Drums | TrackMask::Bass | TrackMask::Chord | TrackMask::Motif | TrackMask::Aux;
+  opening_interlude.vocal_density = trackMaskToVocalDensity(opening_interlude.track_mask);
+  opening_interlude.backing_density = trackMaskToBackingDensity(opening_interlude.track_mask);
+  opening_interlude.entry_pattern = EntryPattern::Immediate;
+  opening_interlude.drum_role = DrumRole::Full;
+  opening_interlude.layer_events.clear();
+  opening_interlude.layer_events.emplace_back(
+      0, TrackMask::Drums | TrackMask::Bass | TrackMask::Chord | TrackMask::Motif, TrackMask::None);
+  opening_interlude.layer_events.emplace_back(transferred_bars / 2, TrackMask::Aux,
+                                              TrackMask::None);
+
+  sections.insert(intro + 1, std::move(opening_interlude));
+  recalculateSectionTicks(sections);
+}
+
+}  // namespace
+
 // ============================================================================
 // Song Structure Planning
 // ============================================================================
@@ -1058,14 +1353,25 @@ std::vector<Section> planSongStructure(const StructureRequest& request,
 
     // The call sections are part of the song's length, so their bars are
     // reserved before the form is sized rather than added on top of it.
-    int call_bars = 0;
-    if (request.call_enabled) {
-      call_bars = calcIntroChantBars(request.intro_chant, request.bpm) +
-                  calcMixPatternBars(request.mix_pattern, request.bpm);
+    const int call_bars = callBarsForRequest(request);
+    const uint16_t form_bars = formBarsForDuration(request);
+    if (from_flow) {
+      const int maximum_form_bars = static_cast<int>(kMaxStructureBars) - call_bars;
+      const bool has_active_calls =
+          request.call_enabled &&
+          (request.intro_chant != IntroChant::None || request.mix_pattern != MixPattern::None);
+      const bool use_short_refrain_return =
+          usesSizedRhythmLockFlow(request) && !has_active_calls && request.short_refrain_return;
+      sizeRhythmLockFlow(sections, *request.blueprint, form_bars,
+                         static_cast<uint16_t>(std::max(maximum_form_bars, 0)),
+                         use_short_refrain_return);
+      const bool has_intro_chant = request.call_enabled && request.intro_chant != IntroChant::None;
+      if (usesSizedRhythmLockFlow(request) && !has_intro_chant && request.intro_bars > 0) {
+        applyRequestedRhythmLockIntro(sections, *request.blueprint, request.intro_bars);
+      }
+    } else {
+      fitSectionsToBars(sections, form_bars);
     }
-    const int form_bars =
-        std::max(static_cast<int>(buildable_bars) - call_bars, static_cast<int>(kMinStructureBars));
-    fitSectionsToBars(sections, static_cast<uint16_t>(form_bars));
   }
 
   if (request.call_enabled) {
@@ -1115,6 +1421,10 @@ BuiltForm resolveBuiltForm(const GeneratorParams& params) {
   if (params.blueprint_id < getProductionBlueprintCount()) {
     request.blueprint = &getProductionBlueprint(params.blueprint_id);
   }
+  request.bpm = params.bpm;
+  request.call_enabled = params.call_enabled;
+  request.intro_chant = params.intro_chant;
+  request.mix_pattern = params.mix_pattern;
   BuiltForm form;
   form.pattern = request.pattern;
   form.flow = followsBlueprintFlow(request) ? request.blueprint : nullptr;

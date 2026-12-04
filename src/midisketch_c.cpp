@@ -200,6 +200,8 @@ const char* midisketch_config_error_string(MidiSketchConfigError error) {
       return "Invalid mood ID";
     case MIDISKETCH_CONFIG_INVALID_TARGET_DURATION:
       return "Target duration cannot be built at this tempo (too short or too long)";
+    case MIDISKETCH_CONFIG_INVALID_INTRO_BARS:
+      return "Target opening instrumental length must be 0-24 bars";
     default:
       return "Unknown config error";
   }
@@ -610,6 +612,9 @@ MidiSketchConfigError mapConfigError(midisketch::SongConfigError error) {
       "Enum value mismatch: InvalidMood");
   static_assert(static_cast<int>(midisketch::SongConfigError::InvalidTargetDuration) ==
                     MIDISKETCH_CONFIG_INVALID_TARGET_DURATION,
+                "Enum value mismatch: target duration");
+  static_assert(static_cast<int>(midisketch::SongConfigError::InvalidIntroBars) ==
+                    MIDISKETCH_CONFIG_INVALID_INTRO_BARS,
                 "Enum value mismatch: last entry");
   return static_cast<MidiSketchConfigError>(error);
 }

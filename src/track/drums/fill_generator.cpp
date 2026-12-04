@@ -42,6 +42,10 @@ size_t preChorusBreakSectionIndex(const std::vector<Section>& sections) {
 
   // When the approach cannot carry a hold, the song simply keeps its fills.
   const Section& lead_in = sections[entry - 1];
+  // An instrumental bridge marked continuous carries the beat into the sung return.
+  if (lead_in.type == SectionType::Bridge && lead_in.drop_style == ChorusDropStyle::Continuous) {
+    return sections.size();
+  }
   if (lead_in.bars < 2) return sections.size();
   if (!hasTrack(lead_in.track_mask, TrackMask::Drums)) return sections.size();
   if (!hasTrack(sections[entry].track_mask, TrackMask::Drums)) return sections.size();

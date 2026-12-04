@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <set>
 #include <string>
 #include <vector>
@@ -93,6 +94,73 @@ TEST(SectionDynamicsTest, EnergyAloneChangesSoundingVelocity) {
   EXPECT_LT(soundingMeanFor(low), soundingMeanFor(medium));
   EXPECT_LT(soundingMeanFor(medium), soundingMeanFor(high));
   EXPECT_LT(soundingMeanFor(high), soundingMeanFor(peak));
+}
+
+TEST(SectionDynamicsTest, ExplicitEnergyReplacesGeneratedSectionTypeVelocity) {
+  Section verse = neutralSection(SectionType::A, 0);
+  verse.energy = SectionEnergy::Medium;
+  Section chorus = neutralSection(SectionType::Chorus, TICKS_PER_BAR);
+  chorus.energy = SectionEnergy::Peak;
+
+  MidiTrack track;
+  track.addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT, 60,
+                                         calculateVelocity(verse.type, 0, Mood::StraightPop)));
+  track.addNote(NoteEventBuilder::create(TICKS_PER_BAR, TICKS_PER_BEAT, 60,
+                                         calculateVelocity(chorus.type, 0, Mood::StraightPop)));
+  std::vector<MidiTrack*> tracks = {&track};
+
+  applySectionDynamics(tracks, {verse, chorus}, 1, true);
+
+  ASSERT_EQ(track.notes().size(), 2u);
+  const int expected_verse = static_cast<int>(
+      std::lround(calculateVelocity(verse.type, 0, Mood::StraightPop) /
+                  getSectionVelocityMultiplier(verse.type) * getSectionVelocityScale(verse)));
+  const int expected_chorus = static_cast<int>(
+      std::lround(calculateVelocity(chorus.type, 0, Mood::StraightPop) /
+                  getSectionVelocityMultiplier(chorus.type) * getSectionVelocityScale(chorus)));
+  EXPECT_EQ(track.notes()[0].velocity, expected_verse);
+  EXPECT_EQ(track.notes()[1].velocity, expected_chorus);
+  EXPECT_GT(track.notes()[1].velocity, track.notes()[0].velocity);
+}
+
+TEST(SectionDynamicsTest, UnsetEnergyKeepsGeneratedSectionTypeVelocity) {
+  Section verse = neutralSection(SectionType::A, 0);
+  verse.energy = SectionEnergy::Unset;
+  Section chorus = neutralSection(SectionType::Chorus, TICKS_PER_BAR);
+  chorus.energy = SectionEnergy::Unset;
+
+  const uint8_t verse_velocity = calculateVelocity(verse.type, 0, Mood::StraightPop);
+  const uint8_t chorus_velocity = calculateVelocity(chorus.type, 0, Mood::StraightPop);
+  MidiTrack track;
+  track.addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT, 60, verse_velocity));
+  track.addNote(NoteEventBuilder::create(TICKS_PER_BAR, TICKS_PER_BEAT, 60, chorus_velocity));
+  std::vector<MidiTrack*> tracks = {&track};
+
+  applySectionDynamics(tracks, {verse, chorus}, 1, true);
+
+  ASSERT_EQ(track.notes().size(), 2u);
+  EXPECT_EQ(track.notes()[0].velocity, verse_velocity);
+  EXPECT_EQ(track.notes()[1].velocity, chorus_velocity);
+}
+
+TEST(SectionDynamicsTest, IndependentWriterKeepsItsSectionVelocityShape) {
+  Section verse = neutralSection(SectionType::A, 0);
+  verse.energy = SectionEnergy::Medium;
+  Section chorus = neutralSection(SectionType::Chorus, TICKS_PER_BAR);
+  chorus.energy = SectionEnergy::Peak;
+
+  MidiTrack track;
+  track.addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT, 60, 80));
+  track.addNote(NoteEventBuilder::create(TICKS_PER_BAR, TICKS_PER_BEAT, 60, 95));
+  std::vector<MidiTrack*> tracks = {&track};
+
+  applySectionDynamics(tracks, {verse, chorus}, 1, false);
+
+  ASSERT_EQ(track.notes().size(), 2u);
+  EXPECT_EQ(track.notes()[0].velocity,
+            static_cast<int>(std::lround(80 * getSectionVelocityScale(verse))));
+  EXPECT_EQ(track.notes()[1].velocity,
+            static_cast<int>(std::lround(95 * getSectionVelocityScale(chorus))));
 }
 
 TEST(SectionDynamicsTest, PeakLevelAloneChangesSoundingVelocity) {
@@ -312,7 +380,7 @@ TEST_F(GeneratedSectionDynamicsTest, ArrivalsDoNotEnterBelowTheirSetup) {
       << landed << " of " << compared << " arrivals landed at full strength:" << detail;
 }
 
-TEST_F(GeneratedSectionDynamicsTest, ChorusSoundsLouderThanTheVerse) {
+TEST_F(GeneratedSectionDynamicsTest, FullChorusSoundsLouderThanTheVerse) {
   const uint32_t kSeeds[] = {12345, 777, 20260903};
   for (uint8_t blueprint = 0; blueprint < 10; ++blueprint) {
     for (uint32_t seed : kSeeds) {
@@ -328,7 +396,7 @@ TEST_F(GeneratedSectionDynamicsTest, ChorusSoundsLouderThanTheVerse) {
       for (const auto& section : sections) {
         float mean = pitchedMean(section.start_tick, section.endTick());
         if (mean <= 0.0f) continue;
-        if (section.type == SectionType::Chorus) {
+        if (section.type == SectionType::Chorus && !isOchisabiSection(section)) {
           chorus_total += mean;
           ++chorus_count;
         } else if (section.type == SectionType::A) {
@@ -342,6 +410,41 @@ TEST_F(GeneratedSectionDynamicsTest, ChorusSoundsLouderThanTheVerse) {
           << "blueprint=" << static_cast<int>(blueprint) << " seed=" << seed;
     }
   }
+}
+
+TEST_F(GeneratedSectionDynamicsTest, OchisabiChorusStaysSofterThanTheFullChorus) {
+  const uint32_t kSeeds[] = {12345, 777, 20260903};
+  int compared = 0;
+  for (uint8_t blueprint = 0; blueprint < 10; ++blueprint) {
+    for (uint32_t seed : kSeeds) {
+      params_.blueprint_id = blueprint;
+      params_.seed = seed;
+      generate();
+
+      float quiet_chorus_total = 0.0f;
+      float full_chorus_total = 0.0f;
+      int quiet_chorus_count = 0;
+      int full_chorus_count = 0;
+      for (const auto& section : song().arrangement().sections()) {
+        if (section.type != SectionType::Chorus) continue;
+        const float mean = pitchedMean(section.start_tick, section.endTick());
+        if (mean <= 0.0f) continue;
+        if (isOchisabiSection(section)) {
+          quiet_chorus_total += mean;
+          ++quiet_chorus_count;
+        } else {
+          full_chorus_total += mean;
+          ++full_chorus_count;
+        }
+      }
+      if (quiet_chorus_count == 0 || full_chorus_count == 0) continue;
+
+      ++compared;
+      EXPECT_LT(quiet_chorus_total / quiet_chorus_count, full_chorus_total / full_chorus_count)
+          << "blueprint=" << static_cast<int>(blueprint) << " seed=" << seed;
+    }
+  }
+  EXPECT_GT(compared, 0) << "no generated song has both a quiet and full chorus";
 }
 
 // ============================================================================

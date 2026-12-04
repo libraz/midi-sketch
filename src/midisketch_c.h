@@ -340,6 +340,7 @@ typedef enum {
   MIDISKETCH_CONFIG_INVALID_JSON = 33,
   MIDISKETCH_CONFIG_INVALID_MOOD = 34,
   MIDISKETCH_CONFIG_INVALID_TARGET_DURATION = 35,
+  MIDISKETCH_CONFIG_INVALID_INTRO_BARS = 36,
 } MidiSketchConfigError;
 
 /** @brief Get error message for config error. @param error Error code @return Message (static) */

@@ -1336,6 +1336,51 @@ TEST_F(MotifRhythmLockTest, LockedPitchChorusReplaysTheFirstStatementPitches) {
   EXPECT_EQ(moved_without_record, 0);
 }
 
+TEST_F(MotifRhythmLockTest, InstrumentalBridgeAnswersTheRiffOnTheSameSubdivision) {
+  SongConfig config = createDefaultSongConfig(0);
+  config.blueprint_id = 1;
+  config.seed = 2;
+  config.bpm = 158;
+  config.target_duration_seconds = 233;
+  MidiSketch sketch;
+  sketch.generateFromConfig(config);
+  const auto& song = sketch.getSong();
+  const Section* bridge = findFirstMotifSection(song, SectionType::Bridge);
+  ASSERT_NE(bridge, nullptr);
+  ASSERT_EQ(bridge->bars, 16);
+
+  // Compare bars two and six: the same chord and the same place in the riff,
+  // after the staggered entry has finished.
+  std::map<Tick, NoteEvent> statement;
+  size_t matched = 0;
+  size_t lifted = 0;
+  for (const NoteEvent& note : song.motif().notes()) {
+    if (note.start_tick < bridge->start_tick || note.start_tick >= bridge->endTick()) continue;
+    const Tick relative = note.start_tick - bridge->start_tick;
+    const Tick bar = relative / TICKS_PER_BAR;
+    const Tick offset = relative % TICKS_PER_BAR;
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+    for (size_t i = 0; i < note.transform_count; ++i) {
+      const auto& step = note.transform_steps[i];
+      if (step.type != TransformStepType::SequenceTranspose) continue;
+      EXPECT_TRUE(bar / 4 == 1 || bar / 4 == 3);
+      EXPECT_GE(offset, 2 * TICKS_PER_BEAT);
+      EXPECT_TRUE(step.output_pitch - step.input_pitch == 3 ||
+                  step.output_pitch - step.input_pitch == 4);
+    }
+#endif
+    if (bar == 1) statement.emplace(offset, note);
+    if (bar != 5) continue;
+    auto original = statement.find(offset);
+    ASSERT_NE(original, statement.end());
+    EXPECT_EQ(note.duration, original->second.duration);
+    ++matched;
+    if (offset >= 2 * TICKS_PER_BEAT && note.note >= original->second.note + 2) ++lifted;
+  }
+  EXPECT_EQ(matched, statement.size());
+  EXPECT_GT(lifted, 0u);
+}
+
 TEST_F(MotifRhythmLockTest, LockedContourAllowsCycleRhythmVariation) {
   std::vector<NoteEvent> base;
   base.push_back(NoteEventBuilder::create(0, TICK_EIGHTH, 60, 90));

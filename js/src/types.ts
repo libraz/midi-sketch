@@ -28,6 +28,14 @@ export interface SongConfig {
   /** Form/structure pattern ID */
   formId: number;
   /**
+   * Target opening instrumental length in bars for an implicit timed RhythmLock flow (0-24).
+   * Extends the default in whole four-bar phrases available from the first verse and pre-chorus.
+   * 0 keeps the default. An opening chant takes precedence.
+   */
+  introBars?: number;
+  /** Add a short refrain repeat before the final chorus in implicit timed RhythmLock. */
+  shortRefrainReturn?: boolean;
+  /**
    * Vocal attitude: 0=Clean (chord tones preferred, no pitch bends), 1=Expressive (adds
    * fallback tensions and pitch bends), 2=Raw (all scale tones, stronger bends). It only
    * changes notes where a pitch is chosen from a candidate set (locked-rhythm and fallback

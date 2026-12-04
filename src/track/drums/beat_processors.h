@@ -89,6 +89,8 @@ struct HiHatBeatParams {
   bool bar_has_open_hh;  ///< Whether this bar has open hi-hat accent
   uint8_t open_hh_beat;  ///< Beat for open hi-hat (if applicable)
   bool peak_open_hh_24;  ///< Whether peak level forces open HH on 2/4
+  bool bridge_crossstick_timekeeping =
+      true;  ///< Whether Bridge backbeats use cross-stick timekeeping
 };
 
 // ============================================================================

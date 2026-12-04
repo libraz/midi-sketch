@@ -471,18 +471,26 @@ namespace {
 
 /// @brief Context for generating a single motif note.
 struct MotifNoteContext {
-  Tick absolute_tick;          ///< Absolute position in song
-  Tick section_end;            ///< End of current section
-  uint8_t current_bar;         ///< Current bar within section
-  uint8_t effective_density;   ///< Density after adjustments
-  bool is_rhythm_lock_global;  ///< Whether in RhythmSync coordinate axis mode
-  bool add_octave;             ///< Whether to add octave doubling
-  uint8_t base_velocity;       ///< Base velocity from role meta
-  MotifRole role;              ///< Motif role (Hook or Texture)
-  SectionType section_type;    ///< Current section type for register variation
-  uint8_t motif_range_high;    ///< Effective upper range limit (vocal-aware)
-  uint8_t motif_range_low;     ///< Effective lower range limit (vocal-aware)
+  Tick absolute_tick;           ///< Absolute position in song
+  Tick section_end;             ///< End of current section
+  uint8_t current_bar;          ///< Current bar within section
+  uint8_t effective_density;    ///< Density after adjustments
+  bool is_rhythm_lock_global;   ///< Whether in RhythmSync coordinate axis mode
+  bool sequence_bridge_answer;  ///< Whether this onset starts the bridge's sequenced answer
+  bool add_octave;              ///< Whether to add octave doubling
+  uint8_t base_velocity;        ///< Base velocity from role meta
+  MotifRole role;               ///< Motif role (Hook or Texture)
+  SectionType section_type;     ///< Current section type for register variation
+  uint8_t motif_range_high;     ///< Effective upper range limit (vocal-aware)
+  uint8_t motif_range_low;      ///< Effective lower range limit (vocal-aware)
 };
+
+bool isBridgeAnswerOnset(const Section& section, Tick absolute_tick) {
+  const Tick relative_tick = absolute_tick - section.start_tick;
+  const uint8_t phrase_index = static_cast<uint8_t>(relative_tick / (4 * TICKS_PER_BAR));
+  const Tick beat_in_bar = relative_tick % TICKS_PER_BAR;
+  return (phrase_index == 1 || phrase_index == 3) && beat_in_bar >= 2 * TICKS_PER_BEAT;
+}
 
 /// @brief Result of motif pitch calculation with transform tracking.
 struct MotifPitchResult {
@@ -490,6 +498,9 @@ struct MotifPitchResult {
   int section_octave_shift;  ///< Section-based octave shift (+12, -12, or 0)
   int range_octave_up;       ///< Octave up count for range clamping (multiples of 12)
   bool avoid_note_snapped;   ///< Whether avoid note snap was applied
+  bool sequence_answer_applied = false;
+  uint8_t sequence_answer_input = 0;
+  uint8_t sequence_answer_output = 0;
 };
 
 /// @brief Calculate adjusted pitch for a motif note.
@@ -506,7 +517,7 @@ MotifPitchResult calculateMotifPitch(const NoteEvent& note, const MotifNoteConte
                                      const GeneratorParams& params, const MotifParams& motif_params,
                                      IHarmonyCoordinator* harmony, const MotifContext* vocal_ctx,
                                      uint8_t base_note_override, std::mt19937& rng) {
-  MotifPitchResult result = {0, 0, 0, false};
+  MotifPitchResult result = {0, 0, 0, false, false, 0, 0};
 
   if (ctx.is_rhythm_lock_global) {
     // Coordinate axis mode: preserve riff shape via cycle-unit diatonic transposition,
@@ -583,6 +594,19 @@ MotifPitchResult calculateMotifPitch(const NoteEvent& note, const MotifNoteConte
     }
     result.range_octave_up = range_octave_up;
     pitch = std::clamp(pitch, effective_low, effective_high);
+
+    if (ctx.sequence_bridge_answer && isDiatonic(pitch)) {
+      constexpr int kDiatonicThirdDegrees = 2;
+      constexpr int kMotifBaseNote = 60;
+      const int answer_pitch = degreeToPitch(
+          pitchToMajorDegree(pitch, kMotifBaseNote) + kDiatonicThirdDegrees, kMotifBaseNote, 0);
+      if (answer_pitch >= effective_low && answer_pitch <= effective_high) {
+        result.sequence_answer_applied = answer_pitch != pitch;
+        result.sequence_answer_input = static_cast<uint8_t>(pitch);
+        result.sequence_answer_output = static_cast<uint8_t>(answer_pitch);
+        pitch = answer_pitch;
+      }
+    }
 
     // --- Step 6: Chord/avoid correction ---
     // Check against current chord (not cycle start chord) to handle mid-riff
@@ -1603,9 +1627,20 @@ void emitMotifNoteCoordAxis(MidiTrack& track, IHarmonyCoordinator& harmony, cons
                                   static_cast<uint8_t>(pre_range + pitch_result.range_octave_up),
                                   static_cast<int8_t>(pitch_result.range_octave_up / 12), 1);
     }
+    if (pitch_result.sequence_answer_applied) {
+      const int semitone_shift = static_cast<int>(pitch_result.sequence_answer_output) -
+                                 static_cast<int>(pitch_result.sequence_answer_input);
+      added_note.addTransformStep(
+          TransformStepType::SequenceTranspose, pitch_result.sequence_answer_input,
+          pitch_result.sequence_answer_output, static_cast<int8_t>(semitone_shift), 0);
+    }
     if (pitch_result.avoid_note_snapped) {
-      uint8_t pre_snap = static_cast<uint8_t>(std::clamp(
-          note.note + pitch_result.section_octave_shift + pitch_result.range_octave_up, 0, 127));
+      uint8_t pre_snap =
+          pitch_result.sequence_answer_applied
+              ? pitch_result.sequence_answer_output
+              : static_cast<uint8_t>(std::clamp(
+                    note.note + pitch_result.section_octave_shift + pitch_result.range_octave_up, 0,
+                    127));
       added_note.addTransformStep(TransformStepType::ChordToneSnap, pre_snap, final_pitch, 0, 0);
     }
   }
@@ -1757,7 +1792,7 @@ void cacheMotifNotes(const MidiTrack& track, const Section& section, bool is_loc
 void generateMotifForSection(MidiTrack& track, const Section& section, const FullTrackContext& ctx,
                              const GeneratorParams& params, MotifGenerationState& state,
                              std::vector<NoteEvent>& pattern, bool is_locked,
-                             bool is_rhythm_lock_global, RiffPolicy policy,
+                             bool is_rhythm_lock_global, bool is_coda_bridge, RiffPolicy policy,
                              bool reprise_original_evolving_riff, bool is_evolving_first_chorus,
                              uint8_t base_note_override, uint8_t motif_range_high,
                              uint8_t motif_range_low, MotifRole role,
@@ -1778,6 +1813,21 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
   std::vector<NoteEvent>* current_pattern = resolveCurrentPattern(
       pattern, section, params, motif_params, state, is_locked, policy,
       reprise_original_evolving_riff, role_meta, rng, section_pattern, hint_pattern);
+
+  bool sequence_bridge_answer = false;
+  if (is_coda_bridge && policy == RiffPolicy::LockedContour &&
+      motif_params.rhythm_template != MotifRhythmTemplate::ChordPulseStabs &&
+      motif_params.motion != MotifMotion::Ostinato &&
+      section.motif_motion_hint != static_cast<uint8_t>(MotifMotion::Ostinato) + 1) {
+    std::array<bool, 128> answerable_pitches{};
+    size_t distinct_answerable_pitches = 0;
+    for (const auto& note : *current_pattern) {
+      if (note.duration >= TICKS_PER_BEAT || answerable_pitches[note.note]) continue;
+      answerable_pitches[note.note] = true;
+      ++distinct_answerable_pitches;
+    }
+    sequence_bridge_answer = distinct_answerable_pitches >= 3;
+  }
 
   // The statement being tiled is the one that decides the stride. Advancing by
   // the configured bar count instead would restart a longer pattern before it
@@ -1848,6 +1898,9 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
       note_ctx.current_bar = current_bar;
       note_ctx.effective_density = effective_density;
       note_ctx.is_rhythm_lock_global = is_rhythm_lock_global;
+      note_ctx.sequence_bridge_answer = sequence_bridge_answer && note.duration < TICKS_PER_BEAT &&
+                                        isBridgeAnswerOnset(section, absolute_tick) &&
+                                        isDiatonic(note.note);
       note_ctx.add_octave = add_octave;
       note_ctx.base_velocity = role_meta.velocity_base;
       note_ctx.role = role;
@@ -1982,6 +2035,12 @@ void MotifGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
 
   for (size_t section_idx = 0; section_idx < sections.size(); ++section_idx) {
     const auto& section = sections[section_idx];
+    const bool coda_bridge = is_rhythm_lock_global && policy == RiffPolicy::LockedContour &&
+                             section.type == SectionType::Bridge && section.bars >= 16 &&
+                             !hasTrack(section.track_mask, TrackMask::Vocal) &&
+                             section_idx + 1 < sections.size() &&
+                             sections[section_idx + 1].type == SectionType::Chorus &&
+                             sections[section_idx + 1].drop_style == ChorusDropStyle::DrumHit;
     if (shouldSkipSection(section)) {
       state.sec_idx++;
       continue;
@@ -2026,10 +2085,10 @@ void MotifGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
                         chorus_occurrence == ChorusOccurrence::Only);
     const bool is_evolving_first_chorus =
         is_evolving && chorus_occurrence == ChorusOccurrence::First;
-    generateMotifForSection(track, section, ctx, params, state, pattern, is_locked,
-                            is_rhythm_lock_global, policy, reprise_original_evolving_riff,
-                            is_evolving_first_chorus, base_note_override, motif_range_high,
-                            motif_range_low, role, role_meta, enforce_vocal_ceiling);
+    generateMotifForSection(
+        track, section, ctx, params, state, pattern, is_locked, is_rhythm_lock_global, coda_bridge,
+        policy, reprise_original_evolving_riff, is_evolving_first_chorus, base_note_override,
+        motif_range_high, motif_range_low, role, role_meta, enforce_vocal_ceiling);
 
     state.sec_idx++;
   }

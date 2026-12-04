@@ -414,6 +414,20 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
         config.velocity_ratio = 0.75f * aux_profile.velocity_scale;
         config.density_ratio = 0.95f * aux_profile.density_scale;
       }
+    } else if (section.type == SectionType::Interlude &&
+               !hasTrack(section.activeTracksAtBar(0), TrackMask::Aux)) {
+      // A scheduled instrumental entrance needs a line that can play before
+      // the singer enters. Vocal doubles and phrase answers can be silent here.
+      uint8_t bar = 1;
+      while (bar < section.bars && !hasTrack(section.activeTracksAtBar(bar), TrackMask::Aux)) {
+        ++bar;
+      }
+      if (bar == section.bars) continue;
+      ctx.section_start += bar * TICKS_PER_BAR;
+      ctx.chord_degree = harmony.getChordDegreeAt(ctx.section_start);
+      config.function = AuxFunction::MelodicHook;
+      config.velocity_ratio *= aux_profile.velocity_scale;
+      config.density_ratio *= aux_profile.density_scale;
     } else if (aux_count > 0) {
       // Other sections: Use default aux config with blueprint scaling
       config = aux_configs[0];

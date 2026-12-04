@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <map>
@@ -2573,6 +2574,84 @@ TEST_F(DrumsTest, RhythmSyncRideThinningKeepsSameSlotsEachBar) {
   }
 
   EXPECT_TRUE(checked_chorus) << "Test structure should contain a multi-bar Chorus section";
+}
+
+TEST_F(DrumsTest, LongDropLeadBridgeOpensItsTimekeepingIntoTheFinalBackbeat) {
+  params_.blueprint_id = 1;  // RhythmLock: RhythmSync paradigm
+  params_.structure = StructurePattern::DirectChorus;
+  params_.target_duration_seconds = 233;
+  params_.mood = Mood::StraightPop;
+  params_.bpm = 158;
+  params_.seed = 2;
+
+  Generator gen;
+  gen.generate(params_);
+
+  const auto& song = gen.getSong();
+  const auto& sections = song.arrangement().sections();
+  auto bridge = std::find_if(sections.begin(), sections.end(), [&](const Section& section) {
+    if (section.type != SectionType::Bridge || section.bars < 16) return false;
+    const size_t index = static_cast<size_t>(&section - sections.data());
+    return index + 1 < sections.size() && sections[index + 1].type == SectionType::Chorus &&
+           sections[index + 1].drop_style == ChorusDropStyle::DrumHit;
+  });
+  ASSERT_NE(bridge, sections.end());
+
+  auto cymbal_notes_in_bar = [&](Tick start, Tick end) {
+    return std::count_if(song.drums().notes().begin(), song.drums().notes().end(),
+                         [&](const NoteEvent& note) {
+                           return note.start_tick >= start && note.start_tick < end &&
+                                  (note.note == CHH || note.note == OHH || note.note == RIDE);
+                         });
+  };
+
+  for (uint8_t bar = 0; bar < 8; ++bar) {
+    const Tick start = bridge->start_tick + bar * TICKS_PER_BAR;
+    EXPECT_EQ(cymbal_notes_in_bar(start, start + TICKS_PER_BAR), 2)
+        << "The bridge should hold a quarter-note timekeeping bed in its first half";
+    EXPECT_EQ(countNotesInSection(song.drums(), SIDESTICK_NOTE, start, start + TICKS_PER_BAR), 2)
+        << "The first-half backbeat should use cross-stick on beats 2 and 4";
+  }
+
+  const auto ride_positions = notePositionsByBar(song.drums(), RIDE, *bridge);
+  const auto bridge_backbeats = notePositionsByBar(song.drums(), SIDESTICK_NOTE, *bridge);
+  for (uint8_t bar = 8; bar < bridge->bars - 4; ++bar) {
+    const Tick start = bridge->start_tick + bar * TICKS_PER_BAR;
+    EXPECT_EQ(cymbal_notes_in_bar(start, start + TICKS_PER_BAR), 4)
+        << "The second half should open to eighth-note timekeeping";
+    EXPECT_EQ(ride_positions[bar].count(TICKS_PER_BEAT / 2), 1u)
+        << "The first beat should add its offbeat ride";
+    EXPECT_EQ(ride_positions[bar].count(2 * TICKS_PER_BEAT + TICKS_PER_BEAT / 2), 1u)
+        << "The third beat should add its offbeat ride";
+  }
+
+  for (uint8_t bar = bridge->bars - 4; bar < bridge->bars; ++bar) {
+    const Tick start = bridge->start_tick + bar * TICKS_PER_BAR;
+    EXPECT_EQ(bridge_backbeats[bar].size(), 0u)
+        << "The last bridge bars should replace cross-stick with the snare";
+    for (uint8_t beat : {1, 3}) {
+      if (bar == bridge->bars - 1 && beat == 3) continue;
+      const Tick backbeat = beat * TICKS_PER_BEAT;
+      EXPECT_TRUE(std::any_of(song.drums().notes().begin(), song.drums().notes().end(),
+                              [&](const NoteEvent& note) {
+                                return note.note == SNARE && note.start_tick == start + backbeat;
+                              }))
+          << "The final bridge bars should restore the snare backbeat";
+    }
+  }
+
+  const Tick final_bridge_bar = bridge->endTick() - TICKS_PER_BAR;
+  EXPECT_TRUE(std::any_of(song.drums().notes().begin(), song.drums().notes().end(),
+                          [&](const NoteEvent& note) {
+                            return note.note == KICK && note.start_tick == final_bridge_bar;
+                          }))
+      << "The bridge should keep its downbeat kick into the drop";
+  const auto& drop = *(bridge + 1);
+  EXPECT_TRUE(std::any_of(song.drums().notes().begin(), song.drums().notes().end(),
+                          [&](const NoteEvent& note) {
+                            return note.note == CRASH && note.start_tick == drop.start_tick;
+                          }))
+      << "The drop chorus should retain its entry crash";
 }
 
 TEST_F(DrumsTest, IdolHyperRhythmSyncUsesBlueprintSwing) {

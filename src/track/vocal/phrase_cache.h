@@ -386,16 +386,15 @@ constexpr float kStrongBeatBonus = 0.1f;
 /// @brief Build run-based filtered onset map for RhythmSync vocal.
 ///
 /// Groups Motif onsets into "runs" (contiguous onset clusters), then
-/// selectively keeps/trims runs to match PhrasePlan target_note_count.
-/// This ensures rhythmic coherence: short notes only appear in dense
-/// runs, never in isolation.
+/// selectively keeps/trims runs to match PhrasePlan target_note_count while
+/// preserving the source articulation for the generator's emitted-note pass.
 ///
 /// @param pattern Full Motif rhythm pattern for the section
 /// @param phrase_plan PhrasePlan with per-phrase target_note_count
 /// @param tmpl_config Motif rhythm template config (for accent weights)
 /// @param bpm Current BPM
 /// @param section_start Section start tick (absolute)
-/// @return Filtered CachedRhythmPattern (onset_beats only, durations empty)
+/// @return Filtered CachedRhythmPattern with the source articulation for each onset
 inline CachedRhythmPattern buildRunBasedOnsetMap(
     const CachedRhythmPattern& pattern, const PhrasePlan& phrase_plan,
     const motif_detail::MotifRhythmTemplateConfig& tmpl_config, uint16_t bpm, Tick section_start) {
@@ -403,8 +402,31 @@ inline CachedRhythmPattern buildRunBasedOnsetMap(
   result.phrase_beats = pattern.phrase_beats;
   result.is_locked = pattern.is_locked;
 
+  auto appendOnset = [&](size_t index) {
+    result.onset_beats.push_back(pattern.onset_beats[index]);
+    if (!pattern.durations.empty()) {
+      result.durations.push_back(index < pattern.durations.size() ? pattern.durations[index]
+                                                                  : 0.0f);
+    }
+  };
+
+  std::vector<size_t> ordered_indices;
+  ordered_indices.reserve(pattern.onset_beats.size());
+  for (size_t index = 0; index < pattern.onset_beats.size(); ++index) {
+    ordered_indices.push_back(index);
+  }
+  std::stable_sort(ordered_indices.begin(), ordered_indices.end(), [&](size_t left, size_t right) {
+    return pattern.onset_beats[left] < pattern.onset_beats[right];
+  });
+  ordered_indices.erase(std::unique(ordered_indices.begin(), ordered_indices.end(),
+                                    [&](size_t left, size_t right) {
+                                      return pattern.onset_beats[left] ==
+                                             pattern.onset_beats[right];
+                                    }),
+                        ordered_indices.end());
+
   if (pattern.onset_beats.empty() || phrase_plan.phrases.empty()) {
-    result.onset_beats = pattern.onset_beats;
+    for (size_t index : ordered_indices) appendOnset(index);
     return result;
   }
 
@@ -446,7 +468,7 @@ inline CachedRhythmPattern buildRunBasedOnsetMap(
 
     // Collect onsets within this phrase's singable region
     std::vector<size_t> phrase_onset_indices;
-    for (size_t i = 0; i < pattern.onset_beats.size(); ++i) {
+    for (size_t i : ordered_indices) {
       float b = pattern.onset_beats[i];
       if (b >= phrase_start_beat && b < phrase_end_beat) {
         phrase_onset_indices.push_back(i);
@@ -455,17 +477,13 @@ inline CachedRhythmPattern buildRunBasedOnsetMap(
 
     if (phrase_onset_indices.empty()) continue;
 
-    int target = static_cast<int>(phrase.target_note_count * phrase.density_modifier);
+    // PhrasePlanner has already folded density_modifier into target_note_count.
+    int target = static_cast<int>(phrase.target_note_count);
     target = std::max(target, 2);  // At least 2 notes per phrase
 
     int total_onsets = static_cast<int>(phrase_onset_indices.size());
 
-    if (total_onsets <= target) {
-      // All onsets fit within target — keep all
-      for (size_t idx : phrase_onset_indices) {
-        result.onset_beats.push_back(pattern.onset_beats[idx]);
-      }
-    } else {
+    if (total_onsets > target) {
       // ================================================================
       // Select target onsets from all phrase onsets.
       // ================================================================
@@ -518,31 +536,49 @@ inline CachedRhythmPattern buildRunBasedOnsetMap(
       // filter would keep a bar-end 16th pickup (beat 3.75, low accent) and
       // then drop the next bar's downbeat, leaving the vocal with no onset
       // on the strong beat and an orphaned off-grid pickup.
-      std::vector<float> final_beats;
-      final_beats.reserve(keep_count);
+      std::vector<size_t> final_indices;
+      final_indices.reserve(keep_count);
       for (const auto& so : scored) {
-        if (final_beats.size() >= keep_count) break;
+        if (final_indices.size() >= keep_count) break;
         bool conflict = false;
-        for (float fb : final_beats) {
-          if (std::abs(so.beat - fb) < min_interval_beats) {
+        for (size_t selected_index : final_indices) {
+          if (std::abs(so.beat - pattern.onset_beats[selected_index]) < min_interval_beats) {
             conflict = true;
             break;
           }
         }
-        if (!conflict) final_beats.push_back(so.beat);
+        if (!conflict) final_indices.push_back(so.pattern_index);
       }
 
-      // Sort by beat position (chronological order)
-      std::sort(final_beats.begin(), final_beats.end());
+      std::sort(final_indices.begin(), final_indices.end(), [&](size_t left, size_t right) {
+        return pattern.onset_beats[left] < pattern.onset_beats[right];
+      });
 
-      for (float b : final_beats) {
-        result.onset_beats.push_back(b);
+      phrase_onset_indices = std::move(final_indices);
+    }
+
+    // A lone fast pair interrupts a sustained lyric. Keep its stronger attack;
+    // consecutive fast intervals belong to a run and keep their articulation.
+    const float singable_beats = kMinVocalOnsetSeconds * bpm / 60.0f;
+    auto beatAt = [&](size_t i) { return pattern.onset_beats[phrase_onset_indices[i]]; };
+    const size_t count = phrase_onset_indices.size();
+    for (size_t i = 0; i < count; ++i) {
+      const float beat = beatAt(i);
+      if (i > 0 && i + 1 < count && beat != std::round(beat)) {
+        const bool fast_before = beat - beatAt(i - 1) < singable_beats;
+        const bool fast_after = beatAt(i + 1) - beat < singable_beats;
+        if (fast_before != fast_after) {
+          const bool lone_pair =
+              fast_before ? (i < 2 || beatAt(i - 1) - beatAt(i - 2) >= singable_beats)
+                          : (i + 2 == count || beatAt(i + 2) - beatAt(i + 1) >= singable_beats);
+          const float other_beat = fast_before ? beatAt(i - 1) : beatAt(i + 1);
+          if (lone_pair && other_beat == std::round(other_beat)) continue;
+        }
       }
+      appendOnset(phrase_onset_indices[i]);
     }
   }
 
-  // Sort to ensure monotonic order
-  std::sort(result.onset_beats.begin(), result.onset_beats.end());
   return result;
 }
 

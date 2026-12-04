@@ -31,6 +31,8 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
   { js: 'chordProgressionId', cpp: 'chord_progression_id', default: 255, type: 'number' },
   { js: 'formId', cpp: 'form', default: 0, type: 'number' },
   { js: 'formExplicit', cpp: 'form_explicit', default: false, type: 'boolean' },
+  { js: 'introBars', cpp: 'intro_bars', default: 0, type: 'number' },
+  { js: 'shortRefrainReturn', cpp: 'short_refrain_return', default: false, type: 'boolean' },
   { js: 'targetDurationSeconds', cpp: 'target_duration_seconds', default: 0, type: 'number' },
   { js: 'vocalAttitude', cpp: 'vocal_attitude', default: 0, type: 'number' },
   { js: 'vocalStyle', cpp: 'vocal_style', default: 0, type: 'number' },

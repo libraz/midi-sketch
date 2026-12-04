@@ -55,8 +55,8 @@ namespace {
 
 // Local wrapper for timekeeping instrument
 uint8_t getTimekeepingInstrumentLocal(SectionType section, DrumRole role, bool use_ride,
-                                      uint8_t beat) {
-  if (use_ride && shouldUseBridgeCrossStick(section, beat)) {
+                                      uint8_t beat, bool bridge_crossstick_timekeeping) {
+  if (bridge_crossstick_timekeeping && use_ride && shouldUseBridgeCrossStick(section, beat)) {
     return SIDESTICK;
   }
   return getDrumRoleHiHatInstrument(role, use_ride);
@@ -193,8 +193,9 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
     return;
   }
 
-  uint8_t hh_instrument = getTimekeepingInstrumentLocal(beat_ctx.section_type, params.role,
-                                                        ctx.use_ride, beat_ctx.beat);
+  uint8_t hh_instrument =
+      getTimekeepingInstrumentLocal(beat_ctx.section_type, params.role, ctx.use_ride, beat_ctx.beat,
+                                    params.bridge_crossstick_timekeeping);
   HiHatType hh_type = getSectionHiHatType(beat_ctx.section_type, params.role);
   float hh_type_vel_mult = getHiHatVelocityMultiplierForType(hh_type);
   bool is_dynamic_open_hh_beat = params.bar_has_open_hh && (beat_ctx.beat == params.open_hh_beat);

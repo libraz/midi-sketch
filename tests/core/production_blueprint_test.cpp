@@ -308,6 +308,87 @@ TEST_F(ProductionBlueprintTest, RhythmLockSectionFlowContainsDropChorus) {
       << "RhythmLock should have a drop chorus with a light rhythm floor";
 }
 
+TEST_F(ProductionBlueprintTest, RhythmLockSustainsPrechorusesIntoChorusesAtMatchedDuration) {
+  const auto& bp = getProductionBlueprint(1);  // RhythmLock
+  ASSERT_NE(bp.section_flow, nullptr);
+
+  size_t a_slot_count = 0;
+  size_t b_slot_count = 0;
+  const SectionSlot* native_drop_slot = nullptr;
+  for (uint8_t i = 0; i < bp.section_count; ++i) {
+    const SectionSlot& slot = bp.section_flow[i];
+    if (slot.type == SectionType::A) {
+      ++a_slot_count;
+      EXPECT_FALSE(slot.phrase_tail_rest);
+    } else if (slot.type == SectionType::B) {
+      ++b_slot_count;
+      EXPECT_EQ(slot.drop_style, ChorusDropStyle::Continuous);
+      EXPECT_EQ(slot.exit_pattern, ExitPattern::Sustain);
+      EXPECT_FALSE(slot.phrase_tail_rest);
+    } else if (slot.type == SectionType::Chorus && slot.bars == 4 &&
+               slot.drop_style == ChorusDropStyle::DrumHit) {
+      native_drop_slot = &slot;
+    }
+  }
+  EXPECT_EQ(a_slot_count, 2U);
+  EXPECT_EQ(b_slot_count, 2U);
+  ASSERT_NE(native_drop_slot, nullptr);
+  EXPECT_EQ(native_drop_slot->exit_pattern, ExitPattern::CutOff);
+
+  GeneratorParams params;
+  params.blueprint_id = 1;
+  params.bpm = 158;
+  params.seed = 2;
+  params.target_duration_seconds = 233;
+  params.structure = StructurePattern::DirectChorus;
+  params.form_explicit = true;
+  Generator generator;
+  generator.generate(params);
+
+  const Song& song = generator.getSong();
+  const auto& sections = song.arrangement().sections();
+  size_t b_to_chorus_count = 0;
+  bool used_immediate_b_slot = false;
+  bool used_gradual_b_slot = false;
+
+  auto last_note_end = [](const MidiTrack& track, const Section& section) {
+    Tick last_end = section.start_tick;
+    for (const NoteEvent& note : track.notes()) {
+      if (note.start_tick >= section.start_tick && note.start_tick < section.endTick()) {
+        last_end = std::max(last_end, note.start_tick + note.duration);
+      }
+    }
+    return last_end;
+  };
+
+  for (size_t i = 0; i < sections.size(); ++i) {
+    const Section& section = sections[i];
+    if (section.type == SectionType::A) EXPECT_FALSE(section.phrase_tail_rest);
+    if (i + 1 >= sections.size() || section.type != SectionType::B ||
+        sections[i + 1].type != SectionType::Chorus) {
+      continue;
+    }
+
+    ++b_to_chorus_count;
+    EXPECT_EQ(section.drop_style, ChorusDropStyle::Continuous);
+    EXPECT_EQ(section.exit_pattern, ExitPattern::Sustain);
+    EXPECT_FALSE(section.phrase_tail_rest);
+    used_immediate_b_slot =
+        used_immediate_b_slot || section.entry_pattern == EntryPattern::Immediate;
+    used_gradual_b_slot =
+        used_gradual_b_slot || section.entry_pattern == EntryPattern::GradualBuild;
+    for (const MidiTrack* track : {&song.bass(), &song.chord()}) {
+      EXPECT_EQ(last_note_end(*track, section), section.endTick())
+          << "B-to-Chorus transition at tick " << section.start_tick
+          << " should sustain through the section boundary";
+    }
+  }
+
+  EXPECT_EQ(b_to_chorus_count, 5U);
+  EXPECT_TRUE(used_immediate_b_slot);
+  EXPECT_TRUE(used_gradual_b_slot);
+}
+
 TEST_F(ProductionBlueprintTest, IdolHyperHasChorusFirst) {
   const auto& bp = getProductionBlueprint(5);  // IdolHyper
 
@@ -315,6 +396,104 @@ TEST_F(ProductionBlueprintTest, IdolHyperHasChorusFirst) {
   ASSERT_GE(bp.section_count, 2);
   EXPECT_EQ(bp.section_flow[1].type, SectionType::Chorus)
       << "IdolHyper should have chorus-first structure";
+}
+
+TEST_F(ProductionBlueprintTest, IdolHyperBuildsARepriseAndInstrumentalBreak) {
+  Generator gen;
+  GeneratorParams params;
+  params.blueprint_id = 5;  // IdolHyper
+  params.mood = Mood::IdolPop;
+  params.vocal_style = VocalStylePreset::Idol;
+  params.call_enabled = false;
+  params.seed = 2417;
+  gen.generate(params);
+
+  const Song& song = gen.getSong();
+  const auto& sections = song.arrangement().sections();
+  const std::vector<SectionType> expected_types = {
+      SectionType::Intro,    SectionType::Chorus, SectionType::A,     SectionType::B,
+      SectionType::Chorus,   SectionType::A,      SectionType::B,     SectionType::Chorus,
+      SectionType::MixBreak, SectionType::Chorus, SectionType::Chorus};
+  const std::vector<uint8_t> expected_bars = {2, 4, 8, 4, 8, 8, 4, 8, 4, 4, 12};
+
+  ASSERT_EQ(sections.size(), expected_types.size());
+  ASSERT_EQ(sections.size(), expected_bars.size());
+  for (size_t i = 0; i < sections.size(); ++i) {
+    EXPECT_EQ(sections[i].type, expected_types[i]) << "section " << i;
+    EXPECT_EQ(sections[i].bars, expected_bars[i]) << "section " << i;
+  }
+  EXPECT_EQ(calculateTotalBars(sections), 66);
+
+  EXPECT_LT(sections[1].density_percent, sections[4].density_percent)
+      << "the opening chorus is a lighter statement of the hook";
+  EXPECT_FALSE(hasTrack(sections[1].track_mask, TrackMask::Guitar));
+  EXPECT_TRUE(hasTrack(sections[4].track_mask, TrackMask::Guitar));
+
+  EXPECT_FALSE(hasTrack(sections[2].track_mask, TrackMask::Guitar));
+  EXPECT_TRUE(hasTrack(sections[5].track_mask, TrackMask::Guitar));
+  EXPECT_NE(sections[2].time_feel, sections[5].time_feel);
+  EXPECT_NE(sections[2].swing_amount, sections[5].swing_amount);
+
+  const Section& mix_break = sections[8];
+  EXPECT_FALSE(hasTrack(mix_break.track_mask, TrackMask::Vocal));
+  EXPECT_TRUE(hasTrack(mix_break.track_mask, TrackMask::Bass));
+  EXPECT_TRUE(hasTrack(mix_break.track_mask, TrackMask::Motif));
+  EXPECT_TRUE(hasTrack(mix_break.track_mask, TrackMask::Drums));
+  auto notes_in_section = [](const MidiTrack& track, const Section& section) {
+    return std::count_if(track.notes().begin(), track.notes().end(), [&](const NoteEvent& note) {
+      return note.start_tick >= section.start_tick && note.start_tick < section.endTick();
+    });
+  };
+
+  const Section& first_prechorus = sections[3];
+  const Section& second_prechorus = sections[6];
+  EXPECT_EQ(first_prechorus.drop_style, ChorusDropStyle::Continuous);
+  EXPECT_EQ(first_prechorus.exit_pattern, ExitPattern::Sustain);
+  EXPECT_FALSE(first_prechorus.phrase_tail_rest);
+  EXPECT_EQ(second_prechorus.drop_style, ChorusDropStyle::Brief);
+  EXPECT_EQ(second_prechorus.exit_pattern, ExitPattern::Sustain);
+  EXPECT_FALSE(second_prechorus.phrase_tail_rest);
+
+  auto last_note_end = [](const MidiTrack& track, const Section& section) {
+    Tick last_end = section.start_tick;
+    for (const auto& note : track.notes()) {
+      if (note.start_tick >= section.start_tick && note.start_tick < section.endTick()) {
+        last_end = std::max(last_end, note.start_tick + note.duration);
+      }
+    }
+    return last_end;
+  };
+  for (const MidiTrack* track : {&song.chord(), &song.bass()}) {
+    EXPECT_EQ(last_note_end(*track, first_prechorus), first_prechorus.endTick());
+    EXPECT_LE(last_note_end(*track, second_prechorus),
+              second_prechorus.endTick() - TICKS_PER_BEAT / 2);
+  }
+
+  const Tick second_drop_start = second_prechorus.endTick() - TICKS_PER_BEAT / 2;
+  EXPECT_GT(std::count_if(song.drums().notes().begin(), song.drums().notes().end(),
+                          [&](const NoteEvent& note) {
+                            return note.start_tick >= second_drop_start &&
+                                   note.start_tick < second_prechorus.endTick();
+                          }),
+            0);
+
+  EXPECT_EQ(notes_in_section(song.vocal(), mix_break), 0);
+  EXPECT_GT(notes_in_section(song.bass(), mix_break), 0);
+  EXPECT_GT(notes_in_section(song.motif(), mix_break), 0);
+  EXPECT_GT(notes_in_section(song.drums(), mix_break), 0);
+
+  const Section& ochisabi = sections[9];
+  EXPECT_EQ(ochisabi.modifier, SectionModifier::Ochisabi);
+  EXPECT_GT(notes_in_section(song.vocal(), ochisabi), 0);
+  EXPECT_FALSE(hasTrack(ochisabi.track_mask, TrackMask::Drums));
+  EXPECT_FALSE(hasTrack(ochisabi.track_mask, TrackMask::Bass));
+
+  const Section& final_chorus = sections.back();
+  EXPECT_EQ(final_chorus.peak_level, PeakLevel::Max);
+  EXPECT_EQ(final_chorus.exit_pattern, ExitPattern::FinalHit);
+  EXPECT_EQ(final_chorus.bass_style_hint, 17);
+  EXPECT_GT(notes_in_section(song.vocal(), final_chorus), 0);
+  EXPECT_GT(notes_in_section(song.bass(), final_chorus), 0);
 }
 
 TEST_F(ProductionBlueprintTest, IdolKawaiiHasMostlyMinimalDrums) {
@@ -911,6 +1090,99 @@ TEST_F(ProductionBlueprintTest, RunOnsetSelectionKeepsStrongDownbeatOverWeakPick
       << "A weak bar-end pickup must not exclude the next strong downbeat";
 }
 
+TEST_F(ProductionBlueprintTest, RunOnsetSelectionPreservesSourceArticulation) {
+  CachedRhythmPattern pattern;
+  pattern.onset_beats = {0.0f, 0.25f, 0.5f, 1.0f, 1.25f, 2.0f, 2.5f, 3.0f};
+  pattern.durations = {0.25f, 0.125f, 0.5f, 0.25f, 0.125f, 0.5f, 0.25f, 0.125f};
+  pattern.phrase_beats = 8;
+  pattern.is_locked = true;
+
+  PhrasePlan plan;
+  plan.section_start = 0;
+  plan.section_end = 8 * TICKS_PER_BEAT;
+  PlannedPhrase phrase;
+  phrase.start_tick = 0;
+  phrase.end_tick = plan.section_end;
+  phrase.singable_end = plan.section_end;
+  phrase.target_note_count = 4;
+  plan.phrases.push_back(phrase);
+
+  motif_detail::MotifRhythmTemplateConfig template_config{};
+  const auto selected =
+      buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120, /*section_start=*/0);
+
+  ASSERT_EQ(selected.onset_beats.size(), 4u);
+  ASSERT_EQ(selected.durations.size(), selected.onset_beats.size());
+  for (size_t i = 0; i < selected.onset_beats.size(); ++i) {
+    auto source =
+        std::find(pattern.onset_beats.begin(), pattern.onset_beats.end(), selected.onset_beats[i]);
+    ASSERT_NE(source, pattern.onset_beats.end());
+    size_t source_index = static_cast<size_t>(source - pattern.onset_beats.begin());
+    EXPECT_FLOAT_EQ(selected.durations[i], pattern.durations[source_index]);
+  }
+}
+
+TEST_F(ProductionBlueprintTest, RunOnsetSelectionUsesPlannedDensityOnce) {
+  CachedRhythmPattern pattern;
+  for (int i = 0; i < 12; ++i) {
+    pattern.onset_beats.push_back(static_cast<float>(i) * 0.5f);
+    pattern.durations.push_back(0.25f);
+  }
+  pattern.phrase_beats = 8;
+  pattern.is_locked = true;
+
+  PhrasePlan plan;
+  plan.section_start = 0;
+  plan.section_end = 8 * TICKS_PER_BEAT;
+  PlannedPhrase phrase;
+  phrase.start_tick = 0;
+  phrase.end_tick = plan.section_end;
+  phrase.singable_end = plan.section_end;
+  phrase.target_note_count = 7;
+  phrase.density_modifier = 0.7f;
+  plan.phrases.push_back(phrase);
+
+  motif_detail::MotifRhythmTemplateConfig template_config{};
+  const auto selected =
+      buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120, /*section_start=*/0);
+
+  EXPECT_EQ(selected.onset_beats.size(), 7u);
+}
+
+TEST_F(ProductionBlueprintTest, RunOnsetSelectionSortsAndDeduplicatesOnsetDurationPairs) {
+  CachedRhythmPattern pattern;
+  pattern.onset_beats = {2.0f, 0.0f, 1.0f, 1.0f, 3.0f, 2.5f, 1.5f, 3.5f, 4.0f, 4.5f, 5.0f, 5.5f};
+  pattern.durations = {0.25f, 0.75f,  0.5f,  0.125f, 0.5f,   0.375f,
+                       0.5f,  0.125f, 0.25f, 0.125f, 0.375f, 0.25f};
+  pattern.phrase_beats = 8;
+  pattern.is_locked = true;
+
+  PhrasePlan plan;
+  plan.section_start = 0;
+  plan.section_end = 8 * TICKS_PER_BEAT;
+  PlannedPhrase phrase;
+  phrase.start_tick = 0;
+  phrase.end_tick = plan.section_end;
+  phrase.singable_end = plan.section_end;
+  phrase.target_note_count = 7;
+  plan.phrases.push_back(phrase);
+
+  motif_detail::MotifRhythmTemplateConfig template_config{};
+  const auto selected =
+      buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120, /*section_start=*/0);
+
+  ASSERT_EQ(selected.onset_beats.size(), 7u);
+  ASSERT_EQ(selected.durations.size(), selected.onset_beats.size());
+  for (size_t i = 0; i < selected.onset_beats.size(); ++i) {
+    if (i > 0) EXPECT_LT(selected.onset_beats[i - 1], selected.onset_beats[i]);
+    auto source =
+        std::find(pattern.onset_beats.begin(), pattern.onset_beats.end(), selected.onset_beats[i]);
+    ASSERT_NE(source, pattern.onset_beats.end());
+    size_t source_index = static_cast<size_t>(source - pattern.onset_beats.begin());
+    EXPECT_FLOAT_EQ(selected.durations[i], pattern.durations[source_index]);
+  }
+}
+
 TEST_F(ProductionBlueprintTest, ExtractRhythmPattern) {
   // Create test notes
   std::vector<NoteEvent> notes;
@@ -1233,36 +1505,21 @@ TEST_F(ProductionBlueprintTest, IdolHyperHasPushedTimeFeel) {
   EXPECT_GE(pushed_count, bp.section_count / 2) << "IdolHyper should have mostly Pushed time_feel";
 }
 
-TEST_F(ProductionBlueprintTest, IdolHyperBSectionHasDramaticDrop) {
-  // IdolHyper B section should have Dramatic drop style
+TEST_F(ProductionBlueprintTest, IdolHyperBuildsTheFirstRefrainAndVariesTheSecondLift) {
   const auto& bp = getProductionBlueprint(5);  // IdolHyper
   ASSERT_NE(bp.section_flow, nullptr);
 
-  bool found_dramatic_b = false;
+  std::vector<const SectionSlot*> prechoruses;
   for (uint8_t i = 0; i < bp.section_count; ++i) {
-    if (bp.section_flow[i].type == SectionType::B &&
-        bp.section_flow[i].drop_style == ChorusDropStyle::Dramatic) {
-      found_dramatic_b = true;
-      break;
-    }
+    if (bp.section_flow[i].type == SectionType::B) prechoruses.push_back(&bp.section_flow[i]);
   }
-  EXPECT_TRUE(found_dramatic_b) << "IdolHyper B section should have Dramatic drop_style";
-}
-
-TEST_F(ProductionBlueprintTest, IdolHyperBSectionHasCutOffExitPattern) {
-  // IdolHyper B section should have CutOff exit pattern
-  const auto& bp = getProductionBlueprint(5);  // IdolHyper
-  ASSERT_NE(bp.section_flow, nullptr);
-
-  bool found_cutoff_b = false;
-  for (uint8_t i = 0; i < bp.section_count; ++i) {
-    if (bp.section_flow[i].type == SectionType::B &&
-        bp.section_flow[i].exit_pattern == ExitPattern::CutOff) {
-      found_cutoff_b = true;
-      break;
-    }
-  }
-  EXPECT_TRUE(found_cutoff_b) << "IdolHyper B section should have CutOff exit pattern";
+  ASSERT_EQ(prechoruses.size(), 2u);
+  EXPECT_EQ(prechoruses[0]->drop_style, ChorusDropStyle::Continuous);
+  EXPECT_EQ(prechoruses[0]->exit_pattern, ExitPattern::Sustain);
+  EXPECT_FALSE(prechoruses[0]->phrase_tail_rest);
+  EXPECT_EQ(prechoruses[1]->drop_style, ChorusDropStyle::Brief);
+  EXPECT_EQ(prechoruses[1]->exit_pattern, ExitPattern::Sustain);
+  EXPECT_FALSE(prechoruses[1]->phrase_tail_rest);
 }
 
 TEST_F(ProductionBlueprintTest, IdolCoolPopHasPushedTimeFeel) {
@@ -1448,6 +1705,8 @@ TEST_F(ProductionBlueprintTest, ChorusDropStyleEnumValues) {
   EXPECT_EQ(static_cast<uint8_t>(ChorusDropStyle::Subtle), 1);
   EXPECT_EQ(static_cast<uint8_t>(ChorusDropStyle::Dramatic), 2);
   EXPECT_EQ(static_cast<uint8_t>(ChorusDropStyle::DrumHit), 3);
+  EXPECT_EQ(static_cast<uint8_t>(ChorusDropStyle::Continuous), 4);
+  EXPECT_EQ(static_cast<uint8_t>(ChorusDropStyle::Brief), 5);
 }
 
 TEST_F(ProductionBlueprintTest, TimeFeelEnumValues) {
@@ -1514,8 +1773,8 @@ TEST_F(ProductionBlueprintTest, BalladGenerationPreservesTimeFeel) {
   EXPECT_FALSE(song.chord().empty()) << "Ballad should generate chord";
 }
 
-TEST_F(ProductionBlueprintTest, IdolHyperGenerationWithDramaticDrop) {
-  // Verify IdolHyper blueprint generation works with Dramatic drop
+TEST_F(ProductionBlueprintTest, IdolHyperGenerationWithPrechorusContrast) {
+  // Verify IdolHyper's pre-chorus changes do not prevent normal generation.
   Generator gen;
   GeneratorParams params;
   params.blueprint_id = 5;  // IdolHyper

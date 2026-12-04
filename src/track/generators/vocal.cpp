@@ -29,7 +29,9 @@
 #include "core/production_blueprint.h"
 #include "core/rng_util.h"
 #include "core/song.h"
+#include "core/structure.h"
 #include "core/velocity.h"
+#include "core/velocity_helper.h"
 #include "track/generators/motif.h"
 #include "track/melody/melody_utils.h"
 #include "track/melody/motif_support.h"
@@ -96,6 +98,42 @@ static void breatheBefore(std::vector<NoteEvent>& line, Tick next_onset, Tick br
       }
     }
     line.pop_back();
+  }
+}
+
+/// Rearticulate a bridge chord tone on the last half-beat into the sung downbeat.
+static void addRefrainReturnPickup(const NoteEvent& downbeat, std::vector<NoteEvent>& output,
+                                   const IHarmonyContext& harmony, uint8_t low, uint8_t high,
+                                   int max_interval) {
+  const Tick start = downbeat.start_tick - TICK_EIGHTH;
+  const ChordTones tones = melody::vocalSnapTonesAt(harmony, start);
+  const ChordTones next_tones = melody::vocalSnapTonesAt(harmony, start + TICK_SIXTEENTH);
+  const int target_pitch = downbeat.note - 2;
+  int best_distance = 128;
+  int pickup_pitch = -1;
+  for (int pitch = low; pitch <= high; ++pitch) {
+    const int distance = std::abs(pitch - target_pitch);
+    const int pc = getPitchClass(pitch);
+    if (distance >= best_distance || std::abs(pitch - downbeat.note) > max_interval ||
+        !melody::isPitchClassInSet(tones, pc) || !melody::isPitchClassInSet(next_tones, pc) ||
+        !harmony.isConsonantWithOtherTracks(pitch, start, TICK_EIGHTH, TrackRole::Vocal)) {
+      continue;
+    }
+    best_distance = distance;
+    pickup_pitch = pitch;
+  }
+  if (pickup_pitch < 0) return;
+
+  for (Tick tick : {start, start + TICK_SIXTEENTH}) {
+    auto pickup = createNoteWithoutHarmony(tick, TICK_SIXTEENTH, pickup_pitch,
+                                           vel::scale(downbeat.velocity, 0.85f));
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+    pickup.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
+    pickup.prov_chord_degree = harmony.getChordDegreeAt(tick);
+    pickup.prov_lookup_tick = tick;
+    pickup.prov_original_pitch = pickup_pitch;
+#endif
+    output.push_back(pickup);
   }
 }
 
@@ -653,6 +691,8 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
 
   // First occurrence of each section type, restated by every later one
   std::unordered_map<SectionType, CachedPhrase> phrase_cache;
+  const bool cache_native_idol_hyper_flow =
+      resolveBuiltForm(params).flow == &getProductionBlueprint(5);
 
   // Check if rhythm lock should be used
   bool use_rhythm_lock = shouldLockVocalRhythm(params);
@@ -674,8 +714,18 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   bool has_prev_vocal_section = false;
   SectionType prev_vocal_section_type = SectionType::Intro;
 
+  const auto& arrangement = song.arrangement().sections();
+  const Section* refrain_bridge = nullptr;
+  if (params.short_refrain_return && params.paradigm == GenerationParadigm::RhythmSync) {
+    const auto bridge = std::find_if(arrangement.begin(), arrangement.end(), [](const Section& s) {
+      return s.type == SectionType::Bridge && s.drop_style == ChorusDropStyle::Continuous &&
+             !hasTrack(s.track_mask, TrackMask::Vocal);
+    });
+    if (bridge != arrangement.end()) refrain_bridge = &*bridge;
+  }
+
   // Process each section
-  for (const auto& section : song.arrangement().sections()) {
+  for (const auto& section : arrangement) {
     // Skip sections without vocals (by type)
     if (!sectionHasVocals(section.type)) {
       continue;
@@ -983,8 +1033,15 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       // denser one, and the guide-tone rate, which shapes how a melody is
       // written, does not re-pitch a restatement: either would replace the
       // tune being restated.
+      // The compact middle refrain keeps its hook, then ties weak syllables while
+      // the band continues at full density. The cached first chorus stays intact.
+      uint8_t sung_density = section_density;
+      if (refrain_bridge && section.type == SectionType::Chorus &&
+          section_end == refrain_bridge->start_tick) {
+        sung_density = std::min<uint8_t>(sung_density, restated->density * 55 / 100);
+      }
       thinToDensity(
-          section_notes, section_density, restated->density,
+          section_notes, sung_density, restated->density,
           opens_on_hook ? section_start + kChorusHookBars * TICKS_PER_BAR : section_start);
 
       Section head = section;
@@ -1002,6 +1059,14 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
             writeMelody(tail, fresh_vocal_low, fresh_vocal_high, tail_locked);
         resolvePart(tail_notes, tail, fresh_vocal_low, fresh_vocal_high);
         recitePart(tail_notes, tail, fresh_vocal_low, fresh_vocal_high, tail_locked);
+        if (cache_native_idol_hyper_flow && section.type == SectionType::Chorus &&
+            restated->bars == 4 && section.bars == 8 && !tail_notes.empty()) {
+          // Freeze the first full chorus's resolved extension, before its
+          // transition approach, so later full refrains repeat both phrases.
+          const auto relative_tail = toRelativeTiming(tail_notes, section_start);
+          restated->notes.insert(restated->notes.end(), relative_tail.begin(), relative_tail.end());
+          restated->bars = section.bars;
+        }
         approachNext(tail_notes, tail, fresh_vocal_low, fresh_vocal_high);
         // The restated head and the fresh tail are two phrases.
         if (!tail_notes.empty()) {
@@ -1215,6 +1280,13 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       // must stay vocal-free.
       if (note.start_tick >= section_end) {
         continue;
+      }
+      if (ni == 0 && refrain_bridge && params.melody_params.use_leading_tone &&
+          section.type == SectionType::Chorus && section_start == refrain_bridge->endTick() &&
+          note.start_tick == section_start) {
+        addRefrainReturnPickup(
+            section_notes.front(), all_notes, harmony, section_vocal_low, section_vocal_high,
+            melody::getEffectiveMaxInterval(section.type, melody::resolveContextMaxLeap(params)));
       }
       all_notes.push_back(note);
     }

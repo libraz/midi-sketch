@@ -157,6 +157,8 @@ midisketch::SongConfig configFromMetadata(const std::string& metadata,
   if (p.has("target_duration")) {
     config.target_duration_seconds = static_cast<uint16_t>(p.getInt("target_duration"));
   }
+  p.readInteger("intro_bars", config.intro_bars);
+  config.short_refrain_return = p.getBool("short_refrain_return", false);
   if (p.has("drums_enabled")) {
     // The stored value is the one the take resolved to, so a drums-required
     // blueprint must not force back drums the take did not have.
@@ -400,6 +402,12 @@ int runGenerateMode(const ParsedArgs& args) {
       config.bpm = args.bpm;
     }
     config.target_duration_seconds = args.duration;
+    if (args.intro_bars >= 0) {
+      config.intro_bars = static_cast<uint8_t>(args.intro_bars);
+    }
+    if (args.short_refrain_return >= 0) {
+      config.short_refrain_return = args.short_refrain_return != 0;
+    }
     if (args.form_id >= 0 && args.form_id < static_cast<int>(midisketch::STRUCTURE_COUNT)) {
       config.form = static_cast<midisketch::StructurePattern>(args.form_id);
       config.form_explicit = true;

@@ -38,6 +38,7 @@
 #include "core/post_processor.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
+#include "core/rewrite_pitch_guard.h"
 #include "core/rhythm_sync_lead.h"
 #include "core/secondary_dominant_planner.h"
 #include "core/structure.h"
@@ -54,6 +55,7 @@
 #include "track/generators/aux.h"
 #include "track/generators/motif.h"
 #include "track/generators/vocal.h"
+#include "track/melody/melody_utils.h"
 #include "track/melody/rhythm_generator.h"
 #include "track/motif/motif_rhythm.h"
 #include "track/vocal/vocal_analysis.h"
@@ -65,6 +67,62 @@ namespace midisketch {
 namespace {
 
 void deduplicatePitchOnsets(MidiTrack& track);
+
+// A transition can mute the note that connected the verse to a repeated
+// chorus syllable. Keep the chorus figure intact and approach it from the
+// register already sung in the preceding section.
+void connectChorusEntries(Song& song, const GeneratorParams& params, IHarmonyContext& harmony) {
+  auto& notes = song.vocal().notes();
+  const auto& arrangement = song.arrangement();
+  const int budget = melody::resolveContextMaxLeap(params);
+  for (const auto& section : arrangement.sections()) {
+    if (section.type != SectionType::Chorus) continue;
+    auto entry = std::lower_bound(notes.begin(), notes.end(), section.start_tick,
+                                  [](const NoteEvent& n, Tick t) { return n.start_tick < t; });
+    if (entry == notes.end() || entry == notes.begin() || entry->start_tick >= section.endTick() ||
+        !entry->is_syllabic_subdivision)
+      continue;
+    auto& approach = *(entry - 1);
+    const int limit = melody::getEffectiveMaxInterval(section.type, budget);
+    // Compare in the sounding key when a modulation falls between the syllables.
+    const int approach_key = song.modulationAt(approach.start_tick);
+    const int entry_pitch = entry->note + song.modulationAt(entry->start_tick) - approach_key;
+    if (approach.is_syllabic_subdivision || std::abs(entry_pitch - approach.note) <= limit) {
+      continue;
+    }
+    const Section* from = arrangement.sectionAtBar(tickToBar(approach.start_tick));
+    if (!from) continue;
+    int low = approach.note, high = approach.note;
+    for (auto it = entry; it != notes.begin() && (it - 1)->start_tick >= from->start_tick;) {
+      --it;
+      low = std::min<int>(low, it->note);
+      high = std::max<int>(high, it->note);
+    }
+    low = std::max(low, entry_pitch - limit);
+    high = std::min(high, entry_pitch + limit);
+    const int approach_limit = melody::getEffectiveMaxInterval(from->type, budget);
+    if (entry - notes.begin() >= 2) {
+      const auto& preceding = *(entry - 2);
+      const int preceding_pitch =
+          preceding.note + song.modulationAt(preceding.start_tick) - approach_key;
+      low = std::max(low, preceding_pitch - approach_limit);
+      high = std::min(high, preceding_pitch + approach_limit);
+    }
+    if (low > high) continue;
+    const auto context =
+        melody::neighborhoodAt(notes, static_cast<size_t>(entry - notes.begin() - 1));
+    const int pitch =
+        melody::resolveLeapWithinBound(harmony, context, approach.note, approach_limit, low, high);
+    if (pitch == approach.note ||
+        isAvoidNoteOverSpan(pitch, approach.start_tick, approach.duration, harmony))
+      continue;
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+    approach.recordPitchMove(TransformStepType::IntervalFix, approach.note,
+                             static_cast<uint8_t>(pitch));
+#endif
+    approach.note = static_cast<uint8_t>(pitch);
+  }
+}
 
 void reregisterTrack(IHarmonyCoordinator& harmony, MidiTrack& track, TrackRole role) {
   harmony.clearNotesForTrack(role);
@@ -462,11 +520,14 @@ void Generator::clearAccompanimentTracks() {
 }
 
 std::vector<Section> Generator::buildSongStructure(uint16_t bpm) {
-  // Priority: target_duration > explicit form > Blueprint section_flow > StructurePattern
+  // Explicit forms select their pattern. Long implicit RhythmLock durations use
+  // its sized blueprint flow when the call-reserved bar budget can hold it.
   StructureRequest request;
   request.pattern = params_.structure;
   request.form_explicit = params_.form_explicit;
   request.target_duration_seconds = params_.target_duration_seconds;
+  request.intro_bars = params_.intro_bars;
+  request.short_refrain_return = params_.short_refrain_return;
   request.bpm = bpm;
   request.call_enabled = params_.call_enabled;
   request.intro_chant = params_.intro_chant;
@@ -846,6 +907,7 @@ void Generator::applyPostProcessingEffects() {
   // line cannot reach the final output. Alternatives are consonance-checked
   // against the freshly registered accompaniment, so no new clash can be
   // introduced; the crossing/motif passes below see the corrected vocal.
+  connectChorusEntries(song_, params_, *harmony_context_);
   harmony_context_->clearNotesForTrack(TrackRole::Vocal);
   harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
   // The cap is the vocal's own, not a second opinion: this pass runs last, so
