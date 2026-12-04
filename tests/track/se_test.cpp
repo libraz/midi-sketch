@@ -15,6 +15,7 @@
 #include "core/midi_track.h"
 #include "core/preset_data.h"
 #include "core/song.h"
+#include "core/timing_constants.h"
 #include "core/types.h"
 
 namespace midisketch {
@@ -50,6 +51,32 @@ std::vector<Section> createTestSections() {
   sections.push_back(chorus);
 
   return sections;
+}
+
+Section createChorusSection(Tick start_tick = 0, uint8_t bars = 1) {
+  Section chorus{};
+  chorus.type = SectionType::Chorus;
+  chorus.name = "Chorus";
+  chorus.bars = bars;
+  chorus.start_tick = start_tick;
+  chorus.track_mask = TrackMask::SE | TrackMask::Vocal;
+  return chorus;
+}
+
+void generateChorusCalls(Song& song, MidiTrack& track, bool notes_enabled,
+                         CallDensity density = CallDensity::Standard) {
+  std::mt19937 rng(42);
+  SEGenerator generator;
+  generator.generateWithCalls(track, song, true, notes_enabled, IntroChant::None, MixPattern::None,
+                              density, rng);
+}
+
+std::vector<Tick> chorusCallTicks(const MidiTrack& track) {
+  std::vector<Tick> ticks;
+  for (const auto& event : track.textEvents()) {
+    if (event.text == "[CALL:HAI]") ticks.push_back(event.time);
+  }
+  return ticks;
 }
 
 // ============================================================================
@@ -360,6 +387,56 @@ TEST(SEIntegrationTest, GenerateSETrackCallsPPPHAndMIX) {
 // ============================================================================
 // CallSetting Tests - Auto, Enabled, Disabled
 // ============================================================================
+
+TEST(SEChorusResponseTest, AnswersRecentPhraseOnBeatGridWithMarkerParity) {
+  Song song;
+  song.setArrangement(Arrangement({createChorusSection()}));
+  song.vocal().addNote(NoteEventBuilder::create(0, 2 * TICK_QUARTER, 72, 100));
+
+  MidiTrack with_notes;
+  MidiTrack markers_only;
+  generateChorusCalls(song, with_notes, true);
+  generateChorusCalls(song, markers_only, false);
+
+  const std::vector<Tick> expected_ticks = {2 * TICK_QUARTER, 3 * TICK_QUARTER};
+  EXPECT_EQ(chorusCallTicks(with_notes), expected_ticks);
+  EXPECT_EQ(chorusCallTicks(markers_only), expected_ticks);
+  ASSERT_EQ(with_notes.noteCount(), 2u);
+  EXPECT_EQ(with_notes.notes()[0].start_tick, expected_ticks[0]);
+  EXPECT_EQ(with_notes.notes()[1].start_tick, expected_ticks[1]);
+  EXPECT_EQ(markers_only.noteCount(), 0u);
+}
+
+TEST(SEChorusResponseTest, SkipsAFullVocalBarAndAnUnrelatedPreviousPhrase) {
+  Song occupied_song;
+  occupied_song.setArrangement(Arrangement({createChorusSection()}));
+  occupied_song.vocal().addNote(NoteEventBuilder::create(0, TICKS_PER_BAR, 72, 100));
+
+  MidiTrack occupied_calls;
+  generateChorusCalls(occupied_song, occupied_calls, true, CallDensity::Intense);
+  EXPECT_TRUE(chorusCallTicks(occupied_calls).empty());
+  EXPECT_EQ(occupied_calls.noteCount(), 0u);
+
+  Song stale_song;
+  stale_song.setArrangement(Arrangement({createChorusSection(TICKS_PER_BAR)}));
+  stale_song.vocal().addNote(NoteEventBuilder::create(0, TICKS_PER_BAR, 72, 100));
+
+  MidiTrack stale_calls;
+  generateChorusCalls(stale_song, stale_calls, true, CallDensity::Intense);
+  EXPECT_TRUE(chorusCallTicks(stale_calls).empty());
+}
+
+TEST(SEChorusResponseTest, KeepsDownbeatCallsForInstrumentalSongs) {
+  Song song;
+  song.setArrangement(Arrangement({createChorusSection()}));
+
+  MidiTrack calls;
+  generateChorusCalls(song, calls, true);
+
+  EXPECT_EQ(chorusCallTicks(calls), std::vector<Tick>{0});
+  ASSERT_EQ(calls.noteCount(), 1u);
+  EXPECT_EQ(calls.notes()[0].start_tick, 0u);
+}
 
 TEST(CallSettingTest, AutoWithIdolStyleEnablesCalls) {
   // CallSetting::Auto with Idol style should enable calls via isCallEnabled()
