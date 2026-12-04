@@ -109,13 +109,14 @@ class PostProcessor {
 
   /// @brief Apply chorus drop effect (moment of silence before chorus).
   ///
-  /// At B->Chorus transition: truncate melodic track notes in last 1 beat (480 ticks)
-  /// to create a dramatic pause before the chorus hits.
-  /// Uses per-section drop_style from the Section struct, or falls back to default_style.
+  /// A B section with no authored style takes default_style before a chorus.
+  /// Continuous keeps the backing playing. Brief clears its final eighth note.
+  /// Subtle, Dramatic and DrumHit clear the final quarter note.
   ///
   /// @param tracks Vector of melodic track pointers to process
   /// @param sections Song sections for B->Chorus detection (uses section.drop_style)
-  /// @param drum_track Drum track. Subtle leaves it untouched. Dramatic and DrumHit erase every
+  /// @param drum_track Drum track. Brief and Subtle leave it untouched. Dramatic and DrumHit erase
+  /// every
   ///        drum note starting in the pre-chorus's last beat. DrumHit then always adds a crash
   ///        at the chorus start; the other styles only restore a displaced entry crash.
   /// @param default_style Default drop style if section.drop_style is None (default: Subtle)

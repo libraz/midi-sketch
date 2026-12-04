@@ -2184,6 +2184,45 @@ TEST_F(PerSectionDropStyleTest, FallsBackToDefaultForBSectionWithNone) {
   EXPECT_FALSE(chord_in_drop_zone) << "Chord track should be truncated in drop zone";
 }
 
+TEST_F(PerSectionDropStyleTest, ContinuousPreservesBackingThroughTheChorusEntry) {
+  b_section_.drop_style = ChorusDropStyle::Continuous;
+  std::vector<Section> sections = {b_section_, chorus_};
+
+  MidiTrack chord_track;
+  const Tick note_start = b_section_.endTick() - TICKS_PER_BEAT;
+  chord_track.addNote(NoteEventBuilder::create(note_start, TICKS_PER_BEAT, 60, 80));
+  std::vector<MidiTrack*> tracks = {&chord_track};
+
+  PostProcessor::applyChorusDrop(tracks, sections, nullptr, ChorusDropStyle::Subtle);
+
+  ASSERT_EQ(chord_track.noteCount(), 1u);
+  EXPECT_EQ(chord_track.notes()[0].start_tick, note_start);
+  EXPECT_EQ(chord_track.notes()[0].duration, TICKS_PER_BEAT);
+}
+
+TEST_F(PerSectionDropStyleTest, BriefCutsBackingForHalfBeatAndLeavesDrumsFlowing) {
+  b_section_.drop_style = ChorusDropStyle::Brief;
+  std::vector<Section> sections = {b_section_, chorus_};
+
+  const Tick section_end = b_section_.endTick();
+  const Tick note_start = section_end - TICKS_PER_BEAT;
+  MidiTrack chord_track;
+  chord_track.addNote(NoteEventBuilder::create(note_start, TICKS_PER_BEAT, 60, 80));
+  chord_track.addNote(
+      NoteEventBuilder::create(section_end - TICKS_PER_BEAT / 4, TICKS_PER_BEAT / 4, 64, 80));
+  MidiTrack drum_track;
+  drum_track.addNote(NoteEventBuilder::create(note_start, TICKS_PER_BEAT, KICK, 100));
+  std::vector<MidiTrack*> tracks = {&chord_track};
+
+  PostProcessor::applyChorusDrop(tracks, sections, &drum_track, ChorusDropStyle::Dramatic);
+
+  ASSERT_EQ(chord_track.noteCount(), 1u);
+  EXPECT_EQ(chord_track.notes()[0].start_tick, note_start);
+  EXPECT_EQ(chord_track.notes()[0].duration, TICKS_PER_BEAT / 2);
+  ASSERT_EQ(drum_track.noteCount(), 1u);
+  EXPECT_EQ(drum_track.notes()[0].duration, TICKS_PER_BEAT);
+}
+
 TEST_F(PerSectionDropStyleTest, DrumHitAddsCrashAtChorusEntry) {
   // DrumHit style should add crash cymbal at chorus entry
   b_section_.drop_style = ChorusDropStyle::DrumHit;

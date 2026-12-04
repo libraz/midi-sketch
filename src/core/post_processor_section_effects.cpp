@@ -324,13 +324,16 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
     }
 
     // Skip if still None after fallback
-    if (style == ChorusDropStyle::None) {
+    if (style == ChorusDropStyle::None || style == ChorusDropStyle::Continuous) {
       continue;
     }
 
-    // Calculate the drop zone (last 1 beat before next section)
+    // Brief leaves the drum pulse intact and trims only backing tracks for the
+    // last half-beat. Existing drop styles retain their one-beat zone.
     Tick section_end_tick = section.endTick();
-    Tick drop_start_tick = section_end_tick - TICKS_PER_BEAT;
+    const Tick drop_duration =
+        style == ChorusDropStyle::Brief ? TICKS_PER_BEAT / 2 : TICKS_PER_BEAT;
+    Tick drop_start_tick = section_end_tick - drop_duration;
     Tick next_section_start_tick = next_section.start_tick;
 
     // Truncate melodic tracks in the drop zone

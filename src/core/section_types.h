@@ -174,10 +174,12 @@ enum class ExitPattern : uint8_t {
 /// @brief Controls the intensity of the "drop" before Chorus.
 /// The drop creates silence/tension before the Chorus explosion.
 enum class ChorusDropStyle : uint8_t {
-  None = 0,      ///< No drop (continuous)
-  Subtle = 1,    ///< Backing tracks only (current behavior)
-  Dramatic = 2,  ///< Backing tracks and drums cut 1 beat before Chorus; vocal continues
-  DrumHit = 3,   ///< Dramatic drop + crash cymbal on Chorus entry
+  None = 0,        ///< Use the B-to-Chorus default; otherwise leave the section unchanged
+  Subtle = 1,      ///< Backing tracks only (current behavior)
+  Dramatic = 2,    ///< Backing tracks and drums cut 1 beat before Chorus; vocal continues
+  DrumHit = 3,     ///< Dramatic drop + crash cymbal on Chorus entry
+  Continuous = 4,  ///< Explicitly keep the pre-chorus backing through the chorus entry
+  Brief = 5,       ///< Cut backing only for the final half-beat before the chorus
 };
 
 // ============================================================================
