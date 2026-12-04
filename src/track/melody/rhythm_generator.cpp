@@ -572,7 +572,8 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
   // Apply density modifier to target count
   int target =
       static_cast<int>(std::round(static_cast<float>(target_note_count) * density_modifier));
-  target = std::max(target, 2);  // At least 2 notes
+  const int sixteenth_slots = phrase_beats * 4;
+  target = std::clamp(target, 2, sixteenth_slots);
 
   // Generate word groups (2-5 morae each)
   // Weights: {2: 15%, 3: 35%, 4: 35%, 5: 15%}
@@ -595,6 +596,7 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
       group_size = target - total_morae;
       if (group_size <= 0) break;
     }
+    group_size = std::min(group_size, sixteenth_slots - total_morae);
     word_groups.push_back(group_size);
     total_morae += group_size;
   }
@@ -603,14 +605,10 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
     return rhythm;
   }
 
-  // Assign uniform duration per mora within each group
   float base_duration = end_beat / static_cast<float>(total_morae);
-  // Quantize to 8th note grid (0.5 beat increments)
-  float grid = 0.5f;
-  if (base_duration < 0.375f) {
-    grid = 0.25f;  // Use 16th note grid for dense phrases
-  }
-  base_duration = std::max(grid, std::floor(base_duration / grid) * grid);
+  // Sparse phrases retain their regular eighth-note pulse.
+  const bool dense = base_duration < 0.5f;
+  if (!dense) base_duration = std::floor(base_duration * 2.0f) * 0.5f;
 
   // The gap between two word groups is the last syllable of a word being
   // released early, so it is a share of that syllable and not a fixed length.
@@ -626,6 +624,7 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
   constexpr float kArticulationGapRatio = 0.25f;
 
   float current_beat = 0.0f;
+  int mora_index = 0;
 
   for (size_t group_idx = 0; group_idx < word_groups.size(); ++group_idx) {
     int group_size = word_groups[group_idx];
@@ -637,7 +636,14 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
       bool is_last_mora_in_group = (mora_idx == group_size - 1);
       bool is_last_mora_overall = is_last_group && is_last_mora_in_group;
 
-      float duration = base_duration;
+      // In a dense phrase, distribute eighths and sixteenths across the
+      // available grid so every planned syllable, including the cadence, fits.
+      ++mora_index;
+      const float next_beat =
+          dense ? static_cast<float>(mora_index * sixteenth_slots / total_morae) * 0.25f
+                : current_beat + base_duration;
+      const float span = next_beat - current_beat;
+      float duration = span;
 
       // Phrase-ending extension: last mora gets 1.5x-2x duration
       if (is_last_mora_overall) {
@@ -647,7 +653,7 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
 
       // Shorten last mora of each group by articulation gap (except phrase-ending)
       if (is_last_mora_in_group && !is_last_mora_overall) {
-        duration -= base_duration * kArticulationGapRatio;
+        duration -= span * kArticulationGapRatio;
       }
 
       // Clamp to remaining time
@@ -666,7 +672,7 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
         rhythm.push_back(note);
       }
 
-      current_beat += base_duration;
+      current_beat = next_beat;
     }
   }
 

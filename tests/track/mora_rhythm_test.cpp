@@ -207,6 +207,29 @@ TEST(MoraTimedRhythmTest, LastNoteHasExtendedDuration) {
 // generateMoraTimedRhythm - density modifier
 // ============================================================================
 
+TEST(MoraTimedRhythmTest, TenMoraeFitOneBarWithoutTruncatingTheLastWord) {
+  for (uint32_t seed = 0; seed < 32; ++seed) {
+    std::mt19937 rng(seed);
+    const auto notes = generateMoraTimedRhythm(4, 10, 1.0f, rng);
+    ASSERT_GE(notes.size(), 10u) << seed;
+    ASSERT_LE(notes.size(), 11u) << seed;  // A word group may overshoot by one mora.
+    for (const auto& note : notes) {
+      EXPECT_EQ(note.beat * 4, std::round(note.beat * 4));
+    }
+    EXPECT_FLOAT_EQ(notes.back().beat + notes.back().eighths / 2, 4.0f);
+  }
+}
+
+TEST(MoraTimedRhythmTest, MoreMoraeThanGridSlotsStillCompleteTheFinalWord) {
+  for (uint32_t seed = 0; seed < 32; ++seed) {
+    std::mt19937 rng(seed);
+    const auto notes = generateMoraTimedRhythm(4, 24, 1.0f, rng);
+    ASSERT_EQ(notes.size(), 16u) << seed;
+    EXPECT_FLOAT_EQ(notes.back().beat, 3.75f);
+    EXPECT_FLOAT_EQ(notes.back().eighths, 0.5f);
+  }
+}
+
 TEST(MoraTimedRhythmTest, HigherDensityProducesMoreNotes) {
   std::mt19937 rng_low(42);
   std::mt19937 rng_high(42);
