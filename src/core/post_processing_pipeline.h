@@ -104,7 +104,8 @@ class PostProcessingPipeline {
 
   /** @brief Apply emotion-based velocity adjustment to a single note, bounded below by @p floor. */
   uint8_t applyEmotionToVelocity(const Context& ctx, uint8_t base_velocity,
-                                 const SectionEmotion& emotion, int floor);
+                                 const SectionEmotion& emotion, int floor,
+                                 bool has_explicit_section_energy);
 
   /** @brief Apply random velocity humanization to all melodic tracks. */
   void applyVelocityHumanization(const Context& ctx);

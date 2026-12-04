@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <set>
 
 #include "core/emotion_curve.h"
@@ -317,6 +318,77 @@ TEST(VelocityTest, SectionVelocityScaleIsNeutralAtDefaults) {
   EXPECT_FLOAT_EQ(getSectionVelocityScale(section), 1.0f);
 }
 
+TEST(VelocityTest, SectionVelocityScaleBlendsCorrelatedBaseAndEnergy) {
+  Section section;
+  section.type = SectionType::A;
+  section.energy = SectionEnergy::Medium;
+  section.peak_level = PeakLevel::None;
+  section.base_velocity = 76;
+  section.modifier = SectionModifier::None;
+
+  const float base_scale = 76.0f / velocity::kNeutralBaseVelocity;
+  const float energy_scale = getSectionEnergyMultiplier(section.energy);
+  const float expected = std::sqrt(base_scale * energy_scale);
+
+  EXPECT_FLOAT_EQ(getSectionVelocityScale(section), expected);
+  EXPECT_GT(expected, base_scale * energy_scale);
+  EXPECT_LT(expected, base_scale);
+}
+
+TEST(VelocityTest, SectionVelocityScaleKeepsBaseVelocityExactWhenEnergyIsUnset) {
+  Section section;
+  section.type = SectionType::A;
+  section.energy = SectionEnergy::Unset;
+  section.peak_level = PeakLevel::None;
+  section.base_velocity = 60;
+  section.modifier = SectionModifier::None;
+
+  EXPECT_FLOAT_EQ(getSectionVelocityScale(section), 60.0f / velocity::kNeutralBaseVelocity);
+}
+
+TEST(VelocityTest, SectionVelocityScaleIsMonotonicAroundNeutralBaseAndAcrossEnergyTiers) {
+  const SectionEnergy energies[] = {SectionEnergy::Low, SectionEnergy::Medium, SectionEnergy::High,
+                                    SectionEnergy::Peak};
+  for (SectionEnergy energy : energies) {
+    Section section;
+    section.type = SectionType::A;
+    section.energy = energy;
+    section.peak_level = PeakLevel::None;
+    section.modifier = SectionModifier::None;
+
+    section.base_velocity = 79;
+    const float below_neutral = getSectionVelocityScale(section);
+    section.base_velocity = 80;
+    const float at_neutral = getSectionVelocityScale(section);
+    section.base_velocity = 81;
+    const float above_neutral = getSectionVelocityScale(section);
+
+    EXPECT_LT(below_neutral, at_neutral) << "energy=" << static_cast<int>(energy);
+    EXPECT_LT(at_neutral, above_neutral) << "energy=" << static_cast<int>(energy);
+  }
+
+  for (uint8_t base_velocity : {79, 80, 81}) {
+    Section section;
+    section.type = SectionType::A;
+    section.base_velocity = base_velocity;
+    section.peak_level = PeakLevel::None;
+    section.modifier = SectionModifier::None;
+
+    section.energy = SectionEnergy::Low;
+    const float low = getSectionVelocityScale(section);
+    section.energy = SectionEnergy::Medium;
+    const float medium = getSectionVelocityScale(section);
+    section.energy = SectionEnergy::High;
+    const float high = getSectionVelocityScale(section);
+    section.energy = SectionEnergy::Peak;
+    const float peak = getSectionVelocityScale(section);
+
+    EXPECT_LT(low, medium) << "base_velocity=" << static_cast<int>(base_velocity);
+    EXPECT_LT(medium, high) << "base_velocity=" << static_cast<int>(base_velocity);
+    EXPECT_LT(high, peak) << "base_velocity=" << static_cast<int>(base_velocity);
+  }
+}
+
 TEST(VelocityTest, SectionVelocityScaleRisesWithEnergy) {
   Section section;
   section.type = SectionType::A;
@@ -400,8 +472,10 @@ TEST(VelocityTest, SectionDynamicsScalesProductionNotes) {
   applySectionDynamics(tracks, {quiet, loud});
 
   ASSERT_EQ(track.notes().size(), 2u);
-  EXPECT_EQ(track.notes()[0].velocity, 60);
-  EXPECT_EQ(track.notes()[1].velocity, 100);
+  EXPECT_EQ(track.notes()[0].velocity,
+            static_cast<int>(std::lround(80 * getSectionVelocityScale(quiet))));
+  EXPECT_EQ(track.notes()[1].velocity,
+            static_cast<int>(std::lround(80 * getSectionVelocityScale(loud))));
 }
 
 // ============================================================================

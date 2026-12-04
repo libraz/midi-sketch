@@ -191,9 +191,14 @@ float getSectionVelocityScale(const Section& section) {
   // would apply that same signal a second time. Only an explicitly declared
   // energy adds information this pass can act on.
   const float energy_scale = getSectionEnergyMultiplier(section.energy);
+  // Base velocity and energy both describe the section's broad level. Blend
+  // them continuously when energy is explicit so neither control jumps at its
+  // neutral value. Unset energy keeps the legacy base-velocity scale exact.
+  const float authored_scale =
+      (section.energy == SectionEnergy::Unset) ? base_scale : std::sqrt(base_scale * energy_scale);
   const float peak_scale = getPeakVelocityMultiplier(section.peak_level);
   const float modifier_scale = section.getModifierVelocityMultiplier();
-  return base_scale * energy_scale * peak_scale * modifier_scale;
+  return authored_scale * peak_scale * modifier_scale;
 }
 
 float getBarVelocityMultiplier(int bar_in_section, int total_bars, SectionType section_type) {
@@ -481,9 +486,16 @@ void applyAllBarVelocityCurves(std::vector<MidiTrack*>& tracks,
 }
 
 void applySectionDynamics(std::vector<MidiTrack*>& tracks, const std::vector<Section>& sections,
-                          int floor) {
+                          int floor, bool generated_velocity_includes_section_multiplier) {
   for (const auto& section : sections) {
-    const float multiplier = getSectionVelocityScale(section);
+    float multiplier = getSectionVelocityScale(section);
+    if (generated_velocity_includes_section_multiplier && section.energy != SectionEnergy::Unset) {
+      // These writers already scale notes with the shared section multiplier.
+      // Explicit blueprint energy is the replacement for that coarse contrast,
+      // so remove it before applying energy, peak, base-velocity and modifier
+      // controls. Unset energy keeps the legacy SectionType behavior intact.
+      multiplier /= getSectionVelocityMultiplier(section.type);
+    }
     const Tick section_end = section.endTick();
     for (MidiTrack* track : tracks) {
       if (track == nullptr) continue;

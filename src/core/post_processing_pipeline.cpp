@@ -21,6 +21,7 @@
 #include "core/rng_util.h"
 #include "core/timing_constants.h"
 #include "core/velocity.h"
+#include "core/velocity_constants.h"
 #include "core/velocity_helper.h"
 
 namespace midisketch {
@@ -103,20 +104,34 @@ void PostProcessingPipeline::applyVelocityShaping(const Context& ctx,
                                                   std::vector<MidiTrack*>& tracks) {
   const auto& sections = ctx.song.arrangement().sections();
 
-  // Route the section dynamics controls (base velocity, energy, peak level,
-  // modifier) into every sounding track in one multiplication, before phrase and
-  // beat dynamics. A fixed-velocity motif intentionally opts out; the drum kit
-  // and SE receive the same section-level ratio as the pitched tracks, so a
-  // quiet section is quiet across the whole arrangement.
-  // Each group is bounded below by its own role's floor.
-  midisketch::applySectionDynamics(tracks, sections,
+  // Most tracks carry their own section-aware velocity shape. The chord, bass,
+  // arpeggio and guitar writers use the shared section multiplier, which is
+  // replaced by explicit SectionEnergy here. Group them separately so tracks
+  // such as vocal, motif and aux keep the section shape their writers created.
+  std::vector<MidiTrack*> section_multiplier_tracks;
+  std::vector<MidiTrack*> independent_velocity_tracks;
+  for (MidiTrack* track : tracks) {
+    if (track == &ctx.song.chord() || track == &ctx.song.bass() || track == &ctx.song.arpeggio() ||
+        track == &ctx.song.guitar()) {
+      section_multiplier_tracks.push_back(track);
+    } else {
+      independent_velocity_tracks.push_back(track);
+    }
+  }
+  midisketch::applySectionDynamics(section_multiplier_tracks, sections,
+                                   midisketch::getVelocityFloor(TrackRole::Chord), true);
+  midisketch::applySectionDynamics(independent_velocity_tracks, sections,
                                    midisketch::getVelocityFloor(TrackRole::Chord));
+
+  // The drum writer uses the same shared section multiplier. SE uses authored
+  // call-pattern levels, so it keeps those levels while receiving the explicit
+  // section controls.
   std::vector<MidiTrack*> kit_tracks = {&ctx.song.drums()};
   midisketch::applySectionDynamics(kit_tracks, sections,
-                                   midisketch::getVelocityFloor(TrackRole::Drums));
+                                   midisketch::getVelocityFloor(TrackRole::Drums), true);
   std::vector<MidiTrack*> se_tracks = {&ctx.song.se()};
-  midisketch::applySectionDynamics(se_tracks, sections,
-                                   midisketch::getVelocityFloor(TrackRole::SE));
+  midisketch::applySectionDynamics(se_tracks, sections, midisketch::getVelocityFloor(TrackRole::SE),
+                                   false);
 
   // Apply melody contour-following velocity to vocal track
   midisketch::applyMelodyContourVelocity(ctx.song.vocal(), sections);
@@ -293,12 +308,17 @@ size_t PostProcessingPipeline::findSectionIndex(const std::vector<Section>& sect
 }
 
 uint8_t PostProcessingPipeline::applyEmotionToVelocity(const Context& ctx, uint8_t base_velocity,
-                                                       const SectionEmotion& emotion, int floor) {
+                                                       const SectionEmotion& emotion, int floor,
+                                                       bool has_explicit_section_energy) {
   (void)ctx;  // Context not currently needed but kept for API consistency
 
-  // 1. Energy adjustment: low energy = softer, high energy = louder
-  //    Range: 0.85 (energy=0) to 1.15 (energy=1)
-  float energy_factor = 0.85f + emotion.energy * 0.30f;
+  // 1. Explicit section energy already sets the broad level, so EmotionCurve
+  //    contributes only a small swell there. Legacy sections with Unset energy
+  //    have no such control and retain the original emotion range.
+  const float energy_factor = has_explicit_section_energy
+                                  ? velocity::kEmotionEnergyVelocityBase +
+                                        emotion.energy * velocity::kEmotionEnergyVelocityRange
+                                  : 0.85f + emotion.energy * 0.30f;
 
   // 2. Ceiling: how loud a section is allowed to get. The curve's tension is
   //    harmonic unrest, and a pop chorus resolves it while being the loudest
@@ -309,7 +329,7 @@ uint8_t PostProcessingPipeline::applyEmotionToVelocity(const Context& ctx, uint8
   //    the ceiling asks; a genuinely quiet section is still capped by it.
   uint8_t ceiling = calculateVelocityCeiling(127, emotion.energy);
 
-  // 3. Apply the energy factor, then bound the result: a boost is folded into
+  // 3. Apply the section's energy factor, then bound the result: a boost is folded into
   //    the remaining headroom, the ceiling and the floor fold rather than clip.
   int adjusted =
       foldBoostIntoHeadroom(base_velocity, static_cast<int>(base_velocity * energy_factor));
@@ -346,9 +366,11 @@ void PostProcessingPipeline::applyEmotionBasedDynamics(const Context& ctx,
 
       // 2. Get the emotion for this section
       const auto& emotion = ctx.emotion_curve.getEmotion(section_idx);
+      const bool has_explicit_section_energy = sections[section_idx].energy != SectionEnergy::Unset;
 
       // 3. Apply energy/tension-based velocity adjustment
-      note.velocity = applyEmotionToVelocity(ctx, note.velocity, emotion, floor);
+      note.velocity =
+          applyEmotionToVelocity(ctx, note.velocity, emotion, floor, has_explicit_section_energy);
     }
   }
 
@@ -496,6 +518,12 @@ void PostProcessingPipeline::applyStaggeredEntryToSections(const Context& ctx) {
 
   for (const auto& section : sections) {
     if (section.type != SectionType::Intro || section.bars < 4) {
+      continue;
+    }
+    // The staged instrumental opening starts with chords alone. Staggering
+    // its sole part would turn the opening bars into silence.
+    if (section.entry_pattern == EntryPattern::Immediate &&
+        section.track_mask == TrackMask::Chord) {
       continue;
     }
 

@@ -15,6 +15,7 @@
 #include "core/generator.h"
 #include "core/structure.h"
 #include "core/velocity.h"
+#include "core/velocity_constants.h"
 #include "test_support/generator_test_fixture.h"
 
 namespace midisketch {
@@ -259,10 +260,10 @@ TEST_F(EmotionCurveVelocityIntegrationTest, VelocityWithinValidRange) {
 
 TEST_F(EmotionCurveVelocityIntegrationTest, EnergyFactorRangeIsCorrect) {
   // Test that energy factor calculation produces expected range
-  // energy_factor = 0.85 + energy * 0.30
-  // energy=0.0 -> factor=0.85
+  // energy_factor = kEmotionEnergyVelocityBase + energy * kEmotionEnergyVelocityRange
+  // energy=0.0 -> factor=0.95
   // energy=0.5 -> factor=1.0
-  // energy=1.0 -> factor=1.15
+  // energy=1.0 -> factor=1.05
 
   SectionEmotion low_energy;
   low_energy.tension = 0.5f;
@@ -277,17 +278,20 @@ TEST_F(EmotionCurveVelocityIntegrationTest, EnergyFactorRangeIsCorrect) {
   high_energy.energy = 1.0f;
 
   // Calculate expected velocities for base=100
-  // Low energy: 100 * 0.85 = 85
+  // Low energy: 100 * 0.95 = 95
   // Mid energy: 100 * 1.0 = 100
-  // High energy: 100 * 1.15 = 115
+  // High energy: 100 * 1.05 = 105
 
-  float low_factor = 0.85f + low_energy.energy * 0.30f;
-  float mid_factor = 0.85f + mid_energy.energy * 0.30f;
-  float high_factor = 0.85f + high_energy.energy * 0.30f;
+  float low_factor = velocity::kEmotionEnergyVelocityBase +
+                     low_energy.energy * velocity::kEmotionEnergyVelocityRange;
+  float mid_factor = velocity::kEmotionEnergyVelocityBase +
+                     mid_energy.energy * velocity::kEmotionEnergyVelocityRange;
+  float high_factor = velocity::kEmotionEnergyVelocityBase +
+                      high_energy.energy * velocity::kEmotionEnergyVelocityRange;
 
-  EXPECT_NEAR(low_factor, 0.85f, 0.001f);
+  EXPECT_NEAR(low_factor, 0.95f, 0.001f);
   EXPECT_NEAR(mid_factor, 1.0f, 0.001f);
-  EXPECT_NEAR(high_factor, 1.15f, 0.001f);
+  EXPECT_NEAR(high_factor, 1.05f, 0.001f);
 }
 
 TEST_F(EmotionCurveVelocityIntegrationTest, MultipleStructurePatternsWork) {

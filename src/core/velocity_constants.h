@@ -42,6 +42,13 @@ constexpr float kEnergyPeakMultiplier = 1.05f;
 /// levels are the same either way.
 constexpr float kEnergyReferenceMultiplier = kEnergyPeakMultiplier;
 
+/// Energy the emotion post-pass still contributes after section controls have
+/// set the broad level. The section energy and base velocity are already
+/// blended once, so this pass adds a restrained five-percent swell around
+/// neutral instead of a second section-sized boost or cut.
+constexpr float kEmotionEnergyVelocityBase = 0.95f;
+constexpr float kEmotionEnergyVelocityRange = 0.10f;
+
 /// Base velocity that a SectionSlot declares when it wants no scaling.
 constexpr float kNeutralBaseVelocity = 80.0f;
 

@@ -92,11 +92,12 @@ float getSectionEnergyMultiplier(SectionEnergy energy);
 /**
  * @brief Get the combined velocity scale a section imposes on its notes.
  *
- * This is the single place where the four section-level dynamics controls meet:
- * base velocity, section energy, peak level and section modifier are multiplied
- * into one factor. Every velocity that leaves generation is scaled by exactly
- * this value once, so changing any one of the four is guaranteed to change the
- * sounding dynamics.
+ * This is the single place where the four section-level dynamics controls meet.
+ * An explicit energy is blended with base velocity because both describe the
+ * broad section level; peak level and modifier then shape that level. Every
+ * velocity that leaves generation is scaled by this value once, so each
+ * control can affect the sounding dynamics without stacking the full broad
+ * level twice.
  *
  * @param section Section whose controls to combine
  * @return Velocity scale (1.0 when every control is at its neutral value)
@@ -274,9 +275,15 @@ void applyAllBarVelocityCurves(std::vector<MidiTrack*>& tracks,
  * @param tracks Tracks to modify (in-place)
  * @param sections Arrangement sections carrying the dynamics controls
  * @param floor Quietest velocity a cut may produce for a note that started above it
+ * @param generated_velocity_includes_section_multiplier Whether these notes
+ *        already include getSectionVelocityMultiplier() from their writer.
+ *        When explicit section energy is present, this removes that multiplier
+ *        before applying the energy so the same section contrast is not counted
+ *        twice. Leave false for tracks with independent velocity shaping.
  */
 void applySectionDynamics(std::vector<MidiTrack*>& tracks, const std::vector<Section>& sections,
-                          int floor = 1);
+                          int floor = 1,
+                          bool generated_velocity_includes_section_multiplier = false);
 
 /**
  * @brief Raise a velocity toward a louder target without ever reaching the MIDI ceiling.
