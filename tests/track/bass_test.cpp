@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <random>
@@ -29,6 +30,36 @@ namespace midisketch {
 namespace {
 
 class BassTest : public test::GeneratorTestFixture {};
+
+class SplitChordBassHarmony : public test::StubHarmonyContext {
+ public:
+  explicit SplitChordBassHarmony(bool terminal_degree_is_phantom_tonic = false)
+      : terminal_degree_is_phantom_tonic_(terminal_degree_is_phantom_tonic) {}
+
+  int8_t getChordDegreeAt(Tick tick) const override {
+    if (tick < TICK_HALF) return 0;                   // C
+    if (tick < TICKS_PER_BAR) return 4;               // G
+    if (terminal_degree_is_phantom_tonic_) return 0;  // Tracker fallback after song end
+    return 5;                                         // Am
+  }
+
+  Tick getNextChordChangeTick(Tick after) const override {
+    if (after < TICK_HALF) return TICK_HALF;
+    if (after < TICKS_PER_BAR) return TICKS_PER_BAR;
+    return 0;
+  }
+
+  bool isConsonantWithOtherTracks(uint8_t, Tick start, Tick, TrackRole,
+                                  bool = false) const override {
+    return !reject_first_ghost_ || start != TICK_EIGHTH;
+  }
+
+  void rejectFirstGhost() { reject_first_ghost_ = true; }
+
+ private:
+  bool reject_first_ghost_ = false;
+  bool terminal_degree_is_phantom_tonic_ = false;
+};
 
 TEST_F(BassTest, BassTrackGenerated) {
   Generator gen;
@@ -1678,8 +1709,7 @@ TEST_F(BassTest, SlapPopHasVelocityVariation) {
 }
 
 TEST(BassSlapPopWriterTest, EmitsOctaveDisplacement) {
-  // Asked of the writer itself: a hinted section whose chords change every half
-  // bar is written by the half-bar writer, which has no pop octave to emit.
+  // SlapPop keeps its pop octave in the full-bar cell.
   constexpr uint8_t kC3 = 48;
   test::StubHarmonyContext harmony;
   MidiTrack track;
@@ -1695,6 +1725,111 @@ TEST(BassSlapPopWriterTest, EmitsOctaveDisplacement) {
   }
   EXPECT_TRUE(found_octave_displacement)
       << "SlapPop should emit a real octave displacement instead of repeating the root";
+}
+
+TEST(BassSlapPopWriterTest, KeepsTheOriginalFullBarCellTimingAndDynamics) {
+  constexpr uint8_t kC3 = 48;
+  test::StubHarmonyContext harmony;
+  MidiTrack track;
+  generateBassBar(track, 0, kC3, kC3, kC3, 0, BassPattern::SlapPop, SectionType::Chorus,
+                  Mood::StraightPop, false, harmony);
+
+  const Tick expected_starts[] = {0, 240, 360, 480, 720, 960, 1200, 1320, 1440, 1680};
+  const Tick expected_durations[] = {240, 60, 42, 60, 240, 240, 60, 42, 60, 240};
+  const uint8_t expected_velocities[] = {119, 69, 109, 69, 99, 114, 69, 109, 69, 99};
+  ASSERT_EQ(track.notes().size(), 10u);
+  for (size_t i = 0; i < track.notes().size(); ++i) {
+    EXPECT_EQ(track.notes()[i].start_tick, expected_starts[i]) << "note " << i;
+    EXPECT_EQ(track.notes()[i].duration, expected_durations[i]) << "note " << i;
+    EXPECT_EQ(track.notes()[i].velocity, expected_velocities[i]) << "note " << i;
+  }
+}
+
+TEST(BassHalfBarWriterTest, SlapPopUsesBothLiveChordCellsAndApproachesTheNextChord) {
+  constexpr uint8_t kC3 = 48;
+  constexpr uint8_t kG3 = 55;
+  constexpr uint8_t kA2 = 45;
+  SplitChordBassHarmony harmony;
+  MidiTrack track;
+  generateBassHalfBar(track, 0, kC3, kC3, SectionType::Chorus, Mood::StraightPop, true, harmony,
+                      BassPattern::SlapPop);
+  generateBassHalfBar(track, TICK_HALF, kG3, kG3, SectionType::Chorus, Mood::StraightPop, false,
+                      harmony, BassPattern::SlapPop);
+
+  const auto note_at = [&track](Tick tick) -> const NoteEvent* {
+    for (const auto& note : track.notes()) {
+      if (note.start_tick == tick) return &note;
+    }
+    return nullptr;
+  };
+  ASSERT_EQ(track.notes().size(), 10u);
+  const Tick cell_offsets[] = {0, TICK_EIGHTH, TICK_EIGHTH + TICK_SIXTEENTH, TICK_QUARTER,
+                               TICK_QUARTER + TICK_EIGHTH};
+  for (Tick tick : cell_offsets) {
+    EXPECT_NE(note_at(tick), nullptr) << "missing first-half cell at tick " << tick;
+  }
+  for (Tick offset : cell_offsets) {
+    EXPECT_NE(note_at(TICK_HALF + offset), nullptr)
+        << "missing second-half cell at tick " << TICK_HALF + offset;
+  }
+
+  const NoteEvent* c_root = note_at(0);
+  const NoteEvent* c_pop = note_at(TICK_EIGHTH + TICK_SIXTEENTH);
+  const NoteEvent* c_fifth = note_at(TICK_QUARTER + TICK_EIGHTH);
+  ASSERT_NE(c_root, nullptr);
+  ASSERT_NE(c_pop, nullptr);
+  ASSERT_NE(c_fifth, nullptr);
+  EXPECT_EQ(c_root->note % 12, kC3 % 12);
+  EXPECT_EQ(c_pop->note % 12, kC3 % 12);
+  EXPECT_EQ(std::abs(static_cast<int>(c_pop->note) - static_cast<int>(c_root->note)), 12);
+  EXPECT_EQ(c_fifth->note % 12, 7) << "C-cell offbeat should use its G fifth";
+
+  const NoteEvent* g_root = note_at(TICK_HALF);
+  const NoteEvent* g_pop = note_at(TICK_HALF + TICK_EIGHTH + TICK_SIXTEENTH);
+  const NoteEvent* approach = note_at(TICK_HALF + TICK_QUARTER + TICK_EIGHTH);
+  ASSERT_NE(g_root, nullptr);
+  ASSERT_NE(g_pop, nullptr);
+  ASSERT_NE(approach, nullptr);
+  EXPECT_EQ(g_root->note % 12, kG3 % 12);
+  EXPECT_EQ(g_pop->note % 12, kG3 % 12);
+  EXPECT_EQ(std::abs(static_cast<int>(g_pop->note) - static_cast<int>(g_root->note)), 12);
+  EXPECT_EQ(approach->note % 12, selectBassApproachNote(kG3, kA2, 5) % 12)
+      << "second half should lead into the next chord's root";
+  EXPECT_LE(approach->start_tick + approach->duration, TICKS_PER_BAR);
+}
+
+TEST(BassHalfBarWriterTest, UnsafeSlapPopGhostMayDropWhileMainCellRemains) {
+  constexpr uint8_t kC3 = 48;
+  SplitChordBassHarmony harmony;
+  harmony.rejectFirstGhost();
+  MidiTrack track;
+  generateBassHalfBar(track, 0, kC3, kC3, SectionType::Chorus, Mood::StraightPop, true, harmony,
+                      BassPattern::SlapPop);
+
+  const auto has_note_at = [&track](Tick tick) {
+    return std::any_of(track.notes().begin(), track.notes().end(),
+                       [tick](const NoteEvent& note) { return note.start_tick == tick; });
+  };
+  EXPECT_TRUE(has_note_at(0));
+  EXPECT_FALSE(has_note_at(TICK_EIGHTH));
+  EXPECT_TRUE(has_note_at(TICK_EIGHTH + TICK_SIXTEENTH));
+  EXPECT_TRUE(has_note_at(TICK_QUARTER + TICK_EIGHTH));
+}
+
+TEST(BassHalfBarWriterTest, TerminalNonTonicHalfDoesNotApproachPhantomTonic) {
+  constexpr uint8_t kA2 = 45;
+  SplitChordBassHarmony harmony(/*terminal_degree_is_phantom_tonic=*/true);
+  MidiTrack track;
+  generateBassHalfBar(track, TICK_HALF, kA2, kA2, SectionType::Chorus, Mood::StraightPop, false,
+                      harmony, BassPattern::SlapPop);
+
+  const Tick final_offbeat = TICK_HALF + TICK_QUARTER + TICK_EIGHTH;
+  auto note =
+      std::find_if(track.notes().begin(), track.notes().end(),
+                   [final_offbeat](const auto& n) { return n.start_tick == final_offbeat; });
+  ASSERT_NE(note, track.notes().end());
+  EXPECT_EQ(note->note % 12, 7) << "use the no-destination fallback instead of targeting phantom C";
+  EXPECT_LE(note->start_tick + note->duration, TICKS_PER_BAR);
 }
 
 TEST(BassHalfBarWriterTest, SustainedPatternsKeepOneNotePerHalf) {
@@ -1864,7 +1999,8 @@ TEST(BassPatternSelectionTest, ArpeggioPedalVetoAgreesBetweenVocalAndNoVocalSele
   params.riff_policy = RiffPolicy::Free;
 
   auto pedal_seen = [&](SectionType type, bool with_vocal) {
-    Section section;
+    Section section{};
+    section.bars = 4;
     section.type = type;
     section.backing_density = BackingDensity::Normal;
     section.track_mask = TrackMask::Bass | TrackMask::Arpeggio;

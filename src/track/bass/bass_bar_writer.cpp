@@ -858,111 +858,61 @@ void generateRnBNeoSoulPattern(const BassBarContext& ctx) {
                               TICK_QUARTER, approach, ctx.chord_root, ctx.vel_weak);
 }
 
+void generateSlapPopCell(MidiTrack& track, IHarmonyContext& harmony, Tick cell_start, uint8_t root,
+                         uint8_t chord_root, uint8_t octave, uint8_t velocity, int downbeat_boost,
+                         uint8_t final_pitch);
+
 void generateSlapPopPattern(const BassBarContext& ctx) {
-  // Slap + Pop combination - funk technique
-  // Beat 1: Slap root (staccato, +20 vel)
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, static_cast<Tick>(TICK_QUARTER * 0.50f), ctx.root,
-                        static_cast<uint8_t>(std::min(127, ctx.vel + 20)), ctx.harmony);
+  // Keep the two original cells and their separate downbeat accents for unsplit bars.
+  const uint8_t approach =
+      hasApproachTarget(ctx) ? getApproachNote(ctx) : getNextDiatonic(ctx.root, -1);
+  generateSlapPopCell(ctx.track, ctx.harmony, ctx.bar_start, ctx.root, ctx.chord_root, ctx.octave,
+                      ctx.vel, 20, ctx.fifth);
+  generateSlapPopCell(ctx.track, ctx.harmony, ctx.bar_start + TICK_HALF, ctx.root, ctx.chord_root,
+                      ctx.octave, ctx.vel, 15, approach);
+}
 
-  // Beat 1 "and": Ghost root (mute, -30 vel)
-  uint8_t ghost_vel = static_cast<uint8_t>(std::max(30, static_cast<int>(ctx.vel) - 30));
-  {
-    NoteOptions opts;
-    opts.start = ctx.bar_start + TICK_EIGHTH;
-    opts.duration = static_cast<Tick>(TICK_EIGHTH * 0.25f);
-    opts.desired_pitch = separateFromVocalDoubling(
-        ctx.harmony, avoidChordClashAtTick(ctx.harmony, ctx.root, opts.start), opts.start,
-        opts.duration);
-    opts.velocity = ghost_vel;
-    opts.role = TrackRole::Bass;
-    opts.preference = PitchPreference::SkipIfUnsafe;
-    opts.range_low = BASS_LOW;
-    opts.range_high = BASS_HIGH;
-    opts.register_to_harmony = true;
-    opts.source = NoteSource::BassPattern;
-    createNoteAndAdd(ctx.track, ctx.harmony, opts);
-  }
+void addSlapPopGhost(MidiTrack& track, IHarmonyContext& harmony, Tick start, uint8_t root,
+                     uint8_t velocity) {
+  NoteOptions opts;
+  opts.start = start;
+  opts.duration = static_cast<Tick>(TICK_EIGHTH * 0.25f);
+  opts.desired_pitch = separateFromVocalDoubling(
+      harmony, avoidChordClashAtTick(harmony, root, opts.start), opts.start, opts.duration);
+  opts.velocity = velocity;
+  opts.role = TrackRole::Bass;
+  opts.preference = PitchPreference::SkipIfUnsafe;
+  opts.range_low = BASS_LOW;
+  opts.range_high = BASS_HIGH;
+  opts.register_to_harmony = true;
+  opts.source = NoteSource::BassPattern;
+  createNoteAndAdd(track, harmony, opts);
+}
 
-  // Beat 1 "a": Pop octave (35% gate, +10 vel)
-  addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_EIGHTH + TICK_SIXTEENTH,
-                              static_cast<Tick>(TICK_SIXTEENTH * 0.35f), ctx.octave, ctx.chord_root,
-                              static_cast<uint8_t>(std::min(127, ctx.vel + 10)));
+/// Write the five-note SlapPop cell that spans two beats.
+///
+/// The fifth or approach on the final offbeat is supplied by the caller because
+/// the next harmonic target is different for each half-bar.
+void generateSlapPopCell(MidiTrack& track, IHarmonyContext& harmony, Tick cell_start, uint8_t root,
+                         uint8_t chord_root, uint8_t octave, uint8_t velocity, int downbeat_boost,
+                         uint8_t final_pitch) {
+  const uint8_t ghost_velocity =
+      static_cast<uint8_t>(std::max(30, static_cast<int>(velocity) - 30));
 
-  // Beat 2: Ghost root
-  {
-    NoteOptions opts;
-    opts.start = ctx.bar_start + TICK_QUARTER;
-    opts.duration = static_cast<Tick>(TICK_EIGHTH * 0.25f);
-    opts.desired_pitch = separateFromVocalDoubling(
-        ctx.harmony, avoidChordClashAtTick(ctx.harmony, ctx.root, opts.start), opts.start,
-        opts.duration);
-    opts.velocity = ghost_vel;
-    opts.role = TrackRole::Bass;
-    opts.preference = PitchPreference::SkipIfUnsafe;
-    opts.range_low = BASS_LOW;
-    opts.range_high = BASS_HIGH;
-    opts.register_to_harmony = true;
-    opts.source = NoteSource::BassPattern;
-    createNoteAndAdd(ctx.track, ctx.harmony, opts);
-  }
+  // Beat 1: slap root, followed by the muted "and" and a short octave pop.
+  addBassNotePreferRoot(
+      track, cell_start, static_cast<Tick>(TICK_QUARTER * 0.50f), root,
+      static_cast<uint8_t>(std::min(127, static_cast<int>(velocity) + downbeat_boost)), harmony);
+  addSlapPopGhost(track, harmony, cell_start + TICK_EIGHTH, root, ghost_velocity);
+  addBassNoteWithTritoneCheck(track, harmony, cell_start + TICK_EIGHTH + TICK_SIXTEENTH,
+                              static_cast<Tick>(TICK_SIXTEENTH * 0.35f), octave, chord_root,
+                              static_cast<uint8_t>(std::min(127, static_cast<int>(velocity) + 10)));
 
-  // Beat 2.5: Slap fifth (staccato)
-  addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_QUARTER + TICK_EIGHTH,
-                              static_cast<Tick>(TICK_QUARTER * 0.50f), ctx.fifth, ctx.chord_root,
-                              ctx.vel);
-
-  // Beat 3: Slap root (+15 vel)
-  addBassNotePreferRoot(ctx.track, ctx.bar_start + 2 * TICK_QUARTER,
-                        static_cast<Tick>(TICK_QUARTER * 0.50f), ctx.root,
-                        static_cast<uint8_t>(std::min(127, ctx.vel + 15)), ctx.harmony);
-
-  // Beat 3 "and": Ghost root
-  {
-    NoteOptions opts;
-    opts.start = ctx.bar_start + 2 * TICK_QUARTER + TICK_EIGHTH;
-    opts.duration = static_cast<Tick>(TICK_EIGHTH * 0.25f);
-    opts.desired_pitch = separateFromVocalDoubling(
-        ctx.harmony, avoidChordClashAtTick(ctx.harmony, ctx.root, opts.start), opts.start,
-        opts.duration);
-    opts.velocity = ghost_vel;
-    opts.role = TrackRole::Bass;
-    opts.preference = PitchPreference::SkipIfUnsafe;
-    opts.range_low = BASS_LOW;
-    opts.range_high = BASS_HIGH;
-    opts.register_to_harmony = true;
-    opts.source = NoteSource::BassPattern;
-    createNoteAndAdd(ctx.track, ctx.harmony, opts);
-  }
-
-  // Beat 3 "a": Pop octave
-  addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
-                              ctx.bar_start + 2 * TICK_QUARTER + TICK_EIGHTH + TICK_SIXTEENTH,
-                              static_cast<Tick>(TICK_SIXTEENTH * 0.35f), ctx.octave, ctx.chord_root,
-                              static_cast<uint8_t>(std::min(127, ctx.vel + 10)));
-
-  // Beat 4: Ghost root
-  {
-    NoteOptions opts;
-    opts.start = ctx.bar_start + 3 * TICK_QUARTER;
-    opts.duration = static_cast<Tick>(TICK_EIGHTH * 0.25f);
-    opts.desired_pitch = separateFromVocalDoubling(
-        ctx.harmony, avoidChordClashAtTick(ctx.harmony, ctx.root, opts.start), opts.start,
-        opts.duration);
-    opts.velocity = ghost_vel;
-    opts.role = TrackRole::Bass;
-    opts.preference = PitchPreference::SkipIfUnsafe;
-    opts.range_low = BASS_LOW;
-    opts.range_high = BASS_HIGH;
-    opts.register_to_harmony = true;
-    opts.source = NoteSource::BassPattern;
-    createNoteAndAdd(ctx.track, ctx.harmony, opts);
-  }
-
-  // Beat 4.5: Slap approach note
-  uint8_t approach = hasApproachTarget(ctx) ? getApproachNote(ctx) : getNextDiatonic(ctx.root, -1);
-  addBassNoteWithTritoneCheck(
-      ctx.track, ctx.harmony, ctx.bar_start + 3 * TICK_QUARTER + TICK_EIGHTH,
-      static_cast<Tick>(TICK_QUARTER * 0.50f), approach, ctx.chord_root, ctx.vel);
+  // Beat 2: a muted root and a short fifth or approach at the offbeat.
+  addSlapPopGhost(track, harmony, cell_start + TICK_QUARTER, root, ghost_velocity);
+  addBassNoteWithTritoneCheck(track, harmony, cell_start + TICK_QUARTER + TICK_EIGHTH,
+                              static_cast<Tick>(TICK_QUARTER * 0.50f), final_pitch, chord_root,
+                              velocity);
 }
 
 void generateFastRunPattern(const BassBarContext& ctx) {
@@ -1240,6 +1190,25 @@ void generateBassHalfBar(MidiTrack& track, Tick half_start, uint8_t root, uint8_
   uint8_t vel_weak = static_cast<uint8_t>(vel * 0.85f);
   // Keep the intended fifth here; actual safety is checked at each emitted note's tick.
   uint8_t fifth = getChordFifthAbove(chord_root, root, timelineChordAt(harmony, half_start));
+
+  if (pattern == BassPattern::SlapPop) {
+    uint8_t final_pitch = fifth;
+    if (!is_first_half) {
+      const Tick next_chord_tick = half_start + TICK_HALF;
+      final_pitch = getNextDiatonic(root, -1);
+      if (harmony.getNextChordChangeTick(next_chord_tick - 1) == next_chord_tick) {
+        const int8_t next_degree = harmony.getChordDegreeAt(next_chord_tick);
+        const uint8_t next_root = getBassRoot(next_degree);
+        if (hasApproachTarget(root, next_root)) {
+          final_pitch = getApproachNote(root, next_root, next_degree,
+                                        harmony.getChordTonesAt(next_chord_tick));
+        }
+      }
+    }
+    generateSlapPopCell(track, harmony, half_start, root, chord_root, getOctave(root), vel,
+                        is_first_half ? 20 : 15, final_pitch);
+    return;
+  }
 
   if (isDenseBassPattern(pattern)) {
     // 8th-note pulse across the half bar (Driving-style): R R R/5 R
