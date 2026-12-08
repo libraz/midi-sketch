@@ -22,11 +22,6 @@ namespace midisketch {
 
 namespace {
 
-bool isDominantFunctionContext(int8_t chord_degree, const IChordLookup* chord_tracker, Tick tick) {
-  return chordDegreeOwnsATritone(chord_degree) ||
-         (chord_tracker != nullptr && chord_tracker->isSecondaryDominantAt(tick));
-}
-
 /// @brief Whether the chord sounding here is the one this major seventh names.
 ///
 /// The interval is only asked about at 11, 23 or 35 semitones, so the lower
@@ -146,10 +141,11 @@ bool isClashingPair(uint8_t pitch, TrackRole role, uint8_t other_pitch, TrackRol
   }
 
   // The tritone the interval table forbids is the one no chord accounts for.
-  // A secondary dominant owns its tritone the same way a diatonic V does, and
-  // the table cannot see it -- it is told a scale degree, and the substitution
-  // lives on the timeline.
-  if (pc_interval == 6 && isDominantFunctionContext(chord_degree, chords, chord_tick)) {
+  // The table is told a scale degree, so it knows the diatonic V and vii; any
+  // other chord owns the tritone between two of its own tones and no other,
+  // which is the pair the analyzer excuses too.
+  if (pc_interval == 6 && chords != nullptr &&
+      bothVoicesAreChordTones(pitch, other_pitch, chords->getChordTonesAt(chord_tick))) {
     return false;
   }
 

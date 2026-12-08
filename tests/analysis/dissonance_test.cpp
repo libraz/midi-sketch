@@ -240,6 +240,53 @@ TEST(DissonanceTest, RegisteredSecondaryDominantTritoneIsNotReportedAsClash) {
       << "Both pitches belong to the registered E7 secondary dominant";
 }
 
+// A secondary dominant owns the tritone between its own third and seventh and
+// no other; generation and the report give the same verdict on both.
+TEST(DissonanceTest, SecondaryDominantTritoneIsJudgedAsGenerationJudgesIt) {
+  Section verse;
+  verse.type = SectionType::A;
+  verse.start_tick = 0;
+  verse.bars = 1;
+  verse.name = "Verse";
+  Arrangement arrangement({verse});
+
+  ChordProgression progression{};
+  progression.degrees = {2, -1, -1, -1, -1, -1, -1, -1};
+  progression.length = 1;
+  ChordProgressionTracker timeline;
+  timeline.initialize(arrangement, progression, Mood::StraightPop);
+  timeline.registerSecondaryDominant(0, TICKS_PER_BAR, 2);  // E7
+  ASSERT_TRUE(timeline.isSecondaryDominantAt(0));
+
+  GeneratorParams params{};
+  params.chord_id = 0;
+  params.mood = Mood::StraightPop;
+
+  struct Case {
+    uint8_t bass;
+    uint8_t vocal;
+    bool clash;
+  };
+  const Case cases[] = {
+      {50, 68, false},  // D3-G#4: the chord's seventh and third
+      {47, 65, true},   // B2-F4: the fifth against a tone the chord does not have
+      {47, 53, true},   // B2-F3: the same pair inside the octave
+  };
+  for (const Case& c : cases) {
+    Song song;
+    song.setArrangement(arrangement);
+    song.bass().addNote(NoteEventTestHelper::create(0, TICKS_PER_BEAT, c.bass, 100));
+    song.vocal().addNote(NoteEventTestHelper::create(0, TICKS_PER_BEAT, c.vocal, 100));
+    const auto report = analyzeDissonance(song, params, timeline);
+
+    EXPECT_EQ(report.summary.simultaneous_clashes, c.clash ? 1u : 0u)
+        << static_cast<int>(c.bass) << "-" << static_cast<int>(c.vocal);
+    EXPECT_EQ(isClashingPair(c.bass, TrackRole::Bass, c.vocal, TrackRole::Vocal, &timeline, 0, 0),
+              c.clash)
+        << static_cast<int>(c.bass) << "-" << static_cast<int>(c.vocal);
+  }
+}
+
 TEST(DissonanceTest, OneTrackSustainingIntoItsOwnNextNoteIsReported) {
   Section verse;
   verse.type = SectionType::A;
