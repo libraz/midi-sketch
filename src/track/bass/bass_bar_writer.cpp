@@ -711,12 +711,13 @@ void generateSidechainPulsePattern(const BassBarContext& ctx) {
     Tick sidechain_duration = TICK_QUARTER - SIXTEENTH_NOTE - SIXTEENTH_NOTE;
     uint8_t beat_vel = (beat == 0 || beat == 2) ? ctx.vel : ctx.vel_weak;
     if (beat == 3 && hasApproachTarget(ctx)) {
-      sidechain_duration = TICK_EIGHTH;
-      addBassNotePreferRoot(ctx.track, sidechain_start, sidechain_duration, ctx.root, beat_vel,
-                            ctx.harmony);
+      // The pulse starts a 16th late, so it ends where the approach is struck.
+      const Tick approach_start = beat_tick + TICK_QUARTER - TICK_EIGHTH;
+      addBassNotePreferRoot(ctx.track, sidechain_start, approach_start - sidechain_start, ctx.root,
+                            beat_vel, ctx.harmony);
       uint8_t approach = getApproachNote(ctx);
-      addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, beat_tick + TICK_QUARTER - TICK_EIGHTH,
-                                  TICK_EIGHTH, approach, ctx.chord_root, ctx.vel_weak);
+      addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, approach_start, TICK_EIGHTH, approach,
+                                  ctx.chord_root, ctx.vel_weak);
     } else {
       addBassNotePreferRoot(ctx.track, sidechain_start, sidechain_duration, ctx.root, beat_vel,
                             ctx.harmony);

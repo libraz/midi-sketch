@@ -1705,6 +1705,54 @@ TEST_F(BassTest, SlapPopHasVelocityVariation) {
   }
 }
 
+// A bass line is one voice: whatever figure a pattern writes, a note is over by
+// the time the next one is struck. Asked of every pattern, with and without a
+// chord change ahead, since the approach note is what is squeezed in last.
+TEST(BassBarWriterTest, NoPatternWritesANoteThatRingsIntoTheNextOne) {
+  constexpr uint8_t kLastPattern = static_cast<uint8_t>(BassPattern::FastRun);
+  constexpr int8_t kTonic = 0;
+  const uint8_t root = getBassRoot(kTonic);
+
+  for (uint8_t id = 0; id <= kLastPattern; ++id) {
+    const auto pattern = static_cast<BassPattern>(id);
+    size_t pairs_checked = 0;
+    for (int8_t next_degree : {int8_t{0}, int8_t{1}, int8_t{3}, int8_t{4}, int8_t{5}}) {
+      for (SectionType section : {SectionType::Intro, SectionType::A, SectionType::B,
+                                  SectionType::Chorus, SectionType::Bridge, SectionType::Outro}) {
+        for (Mood mood : {Mood::StraightPop, Mood::Ballad, Mood::EnergeticDance, Mood::LightRock,
+                          Mood::ElectroPop}) {
+          for (bool steady_cell : {false, true}) {
+            for (bool is_last_bar : {false, true}) {
+              test::StubHarmonyContext harmony;
+              harmony.setChordDegree(kTonic);
+              harmony.setAllPitchesSafe(true);
+              MidiTrack track;
+              generateBassBar(track, 0, root, root, getBassRoot(next_degree), next_degree, pattern,
+                              section, mood, is_last_bar, harmony, nullptr, steady_cell);
+
+              std::vector<NoteEvent> notes(track.notes().begin(), track.notes().end());
+              std::sort(notes.begin(), notes.end(), [](const NoteEvent& a, const NoteEvent& b) {
+                return a.start_tick < b.start_tick;
+              });
+              for (size_t i = 0; i + 1 < notes.size(); ++i) {
+                if (notes[i + 1].start_tick == notes[i].start_tick) continue;
+                ++pairs_checked;
+                ASSERT_LE(notes[i].start_tick + notes[i].duration, notes[i + 1].start_tick)
+                    << "pattern " << static_cast<int>(id) << ", next degree "
+                    << static_cast<int>(next_degree) << ", section " << static_cast<int>(section)
+                    << ": the note at tick " << notes[i].start_tick << " is " << notes[i].duration
+                    << " long and the next is struck at " << notes[i + 1].start_tick;
+              }
+            }
+          }
+        }
+      }
+    }
+    EXPECT_GT(pairs_checked, 0u) << "pattern " << static_cast<int>(id)
+                                 << " never wrote two notes in a bar";
+  }
+}
+
 TEST(BassSlapPopWriterTest, EmitsOctaveDisplacement) {
   // SlapPop keeps its pop octave in the full-bar cell.
   constexpr uint8_t kC3 = 48;
