@@ -707,8 +707,9 @@ void generateSidechainPulsePattern(const BassBarContext& ctx) {
   constexpr Tick SIXTEENTH_NOTE = TICK_SIXTEENTH;
   for (int beat = 0; beat < 4; ++beat) {
     Tick beat_tick = ctx.bar_start + beat * TICK_QUARTER;
-    Tick sidechain_start = beat_tick + SIXTEENTH_NOTE;
-    Tick sidechain_duration = TICK_QUARTER - SIXTEENTH_NOTE - SIXTEENTH_NOTE;
+    // The bar states its first beat; the pulse after the beat is for beats 2-4.
+    Tick sidechain_start = beat == 0 ? beat_tick : beat_tick + SIXTEENTH_NOTE;
+    Tick sidechain_duration = beat_tick + TICK_QUARTER - SIXTEENTH_NOTE - sidechain_start;
     uint8_t beat_vel = (beat == 0 || beat == 2) ? ctx.vel : ctx.vel_weak;
     if (beat == 3 && hasApproachTarget(ctx)) {
       // The pulse starts a 16th late, so it ends where the approach is struck.

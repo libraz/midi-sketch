@@ -1753,6 +1753,54 @@ TEST(BassBarWriterTest, NoPatternWritesANoteThatRingsIntoTheNextOne) {
   }
 }
 
+// A bass bar states its first beat. A figure may leave it empty for a bar or
+// two as a gesture, never for a section.
+TEST(BassBarWriterTest, NoPatternLeavesBeatOneEmptyForMoreThanTwoBars) {
+  constexpr uint8_t kLastPattern = static_cast<uint8_t>(BassPattern::FastRun);
+  constexpr int kBars = 8;
+  constexpr Tick kOnTheBeat = TICK_SIXTEENTH / 2;
+  constexpr int8_t kDegrees[] = {0, 0, 3, 3, 4, 4, 5, 5, 0};
+
+  for (uint8_t id = 0; id <= kLastPattern; ++id) {
+    const auto pattern = static_cast<BassPattern>(id);
+    size_t bars_written = 0;
+    for (SectionType section : {SectionType::Intro, SectionType::A, SectionType::B,
+                                SectionType::Chorus, SectionType::Bridge, SectionType::Outro}) {
+      for (Mood mood : {Mood::StraightPop, Mood::Ballad, Mood::EnergeticDance, Mood::LightRock,
+                        Mood::ElectroPop}) {
+        for (bool steady_cell : {false, true}) {
+          test::StubHarmonyContext harmony;
+          harmony.setAllPitchesSafe(true);
+          MidiTrack track;
+          for (int bar = 0; bar < kBars; ++bar) {
+            harmony.setChordDegree(kDegrees[bar]);
+            const uint8_t root = getBassRoot(kDegrees[bar]);
+            generateBassBar(track, bar * TICKS_PER_BAR, root, root, getBassRoot(kDegrees[bar + 1]),
+                            kDegrees[bar + 1], pattern, section, mood, bar == kBars - 1, harmony,
+                            nullptr, steady_cell);
+          }
+
+          int run = 0;
+          for (int bar = 0; bar < kBars; ++bar) {
+            const Tick bar_start = bar * TICKS_PER_BAR;
+            bool struck = false;
+            for (const auto& note : track.notes()) {
+              struck = struck ||
+                       (note.start_tick >= bar_start && note.start_tick < bar_start + kOnTheBeat);
+            }
+            ++bars_written;
+            run = struck ? 0 : run + 1;
+            ASSERT_LE(run, 2) << "pattern " << static_cast<int>(id) << ", section "
+                              << static_cast<int>(section) << ": bar " << bar
+                              << " is the third in a row with no bass on its first beat";
+          }
+        }
+      }
+    }
+    EXPECT_GT(bars_written, 0u) << "pattern " << static_cast<int>(id);
+  }
+}
+
 TEST(BassSlapPopWriterTest, EmitsOctaveDisplacement) {
   // SlapPop keeps its pop octave in the full-bar cell.
   constexpr uint8_t kC3 = 48;
