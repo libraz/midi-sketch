@@ -25,6 +25,7 @@
 #include "track/melody/note_constraints.h"
 #include "track/melody/pitch_resolver.h"
 #include "track/melody/rhythm_generator.h"
+#include "track/vocal/phrase_landing.h"
 #include "track/vocal/phrase_planner.h"
 
 namespace midisketch {
@@ -321,6 +322,208 @@ TEST(MelodyDesignerTest, ConsequentOpensOnItsAntecedentsRhythm) {
     }
   }
   EXPECT_GT(answered, 0) << "no antecedent/consequent pair was exercised";
+}
+
+// ============================================================================
+// Phrase landing
+// ============================================================================
+
+/// One eight-bar A section over a single chord.
+void initSingleChord(HarmonyContext& harmony, int8_t degree) {
+  std::vector<Section> sections;
+  Section section;
+  section.type = SectionType::A;
+  section.bars = 8;
+  section.start_tick = 0;
+  section.name = "A";
+  sections.push_back(section);
+  ChordProgression progression{};
+  progression.degrees[0] = degree;
+  progression.length = 1;
+  harmony.initialize(Arrangement(sections), progression, Mood::StraightPop);
+}
+
+constexpr Tick kLandingHoldEnd = TICKS_PER_BAR * 2 - TICK_EIGHTH;
+
+/// Two-bar phrase: four quarters, then bar two either in eighths to the end or closed on a half.
+std::vector<NoteEvent> landingPhrase(bool eighth_tail, uint8_t before, uint8_t last) {
+  std::vector<NoteEvent> notes;
+  for (Tick beat = 0; beat < 4; ++beat) {
+    notes.push_back(NoteEventTestHelper::create(beat * TICKS_PER_BEAT, TICKS_PER_BEAT, 55, 90));
+  }
+  if (eighth_tail) {
+    for (Tick tick = TICKS_PER_BAR; tick < kLandingHoldEnd; tick += TICK_EIGHTH) {
+      notes.push_back(NoteEventTestHelper::create(tick, TICK_EIGHTH, 55, 90));
+    }
+  } else {
+    notes.push_back(NoteEventTestHelper::create(TICKS_PER_BAR, TICKS_PER_BEAT, 55, 90));
+    notes.push_back(
+        NoteEventTestHelper::create(TICKS_PER_BAR + TICKS_PER_BEAT, TICKS_PER_BEAT, 55, 90));
+    notes.push_back(
+        NoteEventTestHelper::create(TICKS_PER_BAR + TICKS_PER_BEAT * 2, TICKS_PER_BEAT, 55, 90));
+  }
+  notes[notes.size() - 2].note = before;
+  notes.back().note = last;
+  return notes;
+}
+
+TEST(PhraseLandingTest, EveryCloseLandsOnTheDegreesItsChordOffers) {
+  struct ChordCase {
+    int8_t degree;
+    std::set<int> open, closed, final_close;
+  };
+  const ChordCase chords[] = {
+      {0, {4, 7}, {0, 4, 7}, {0}},           // I: an open end stays off the tonic
+      {5, {4}, {0, 4}, {0}},                 // vi: its fifth is the only open landing
+      {4, {7}, {7}, {7}},                    // V: no tonic to close on, the end stays open
+      {1, {2, 5, 9}, {2, 5, 9}, {2, 5, 9}},  // ii: no stable degree, any chord tone
+  };
+  const PhraseClose closes[] = {PhraseClose::Open, PhraseClose::Closed, PhraseClose::Final};
+  const int approaches[] = {0, 2, 7, -7};  // note before the last, relative to it
+
+  for (const ChordCase& chord : chords) {
+    HarmonyContext harmony;
+    initSingleChord(harmony, chord.degree);
+    ASSERT_EQ(harmony.getChordDegreeAt(TICKS_PER_BAR), chord.degree);
+    for (PhraseClose close : closes) {
+      const std::set<int>& allowed = close == PhraseClose::Open     ? chord.open
+                                     : close == PhraseClose::Closed ? chord.closed
+                                                                    : chord.final_close;
+      for (int approach : approaches) {
+        for (bool eighth_tail : {false, true}) {
+          const auto before = landingPhrase(eighth_tail, static_cast<uint8_t>(67 + approach), 67);
+          auto notes = before;
+          const size_t dropped =
+              landPhrase(notes, 0, notes.size(), close, 0, kLandingHoldEnd, harmony, 48, 84);
+          SCOPED_TRACE(testing::Message()
+                       << "degree " << int(chord.degree) << " close " << int(close) << " approach "
+                       << approach << " eighth tail " << eighth_tail);
+
+          ASSERT_EQ(notes.size() + dropped, before.size());
+          const NoteEvent& landing = notes.back();
+          EXPECT_TRUE(allowed.count(landing.note % 12)) << "landed on " << int(landing.note);
+          EXPECT_LE(std::abs(int(landing.note) - int(notes[notes.size() - 2].note)), 4)
+              << "the landing is reached by leap";
+          EXPECT_LE(landing.start_tick + landing.duration, kLandingHoldEnd);
+
+          // The first bar is the restated head: neither dropped nor re-pitched.
+          for (size_t i = 0; i < 4; ++i) {
+            EXPECT_EQ(notes[i].start_tick, before[i].start_tick);
+            EXPECT_EQ(notes[i].duration, before[i].duration);
+            EXPECT_EQ(notes[i].note, before[i].note);
+          }
+          if (close == PhraseClose::Open) {
+            EXPECT_EQ(dropped, 0u) << "an open end keeps every onset";
+          } else {
+            EXPECT_GE(landing.duration, TICKS_PER_BEAT) << "a close is held";
+            for (size_t i = notes.size(); i < before.size(); ++i) {
+              EXPECT_GT(before[i].start_tick + TICKS_PER_BEAT, kLandingHoldEnd)
+                  << "an onset before the last beat was dropped";
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST(PhraseLandingTest, ALeapIntoTheLandingBecomesTheStepNextToIt) {
+  HarmonyContext harmony;
+  initSingleChord(harmony, 5);  // vi: a final phrase can only land on C
+  auto notes = landingPhrase(false, 67, 79);
+  landPhrase(notes, 0, notes.size(), PhraseClose::Final, 0, kLandingHoldEnd, harmony, 48, 84);
+  EXPECT_EQ(notes.back().note, 72) << "the tonic nearest the note before";
+  EXPECT_EQ(notes[notes.size() - 2].note, 71) << "G4 a fourth below becomes the step below";
+}
+
+TEST(PhraseLandingTest, TheApproachNeverReachesIntoTheFirstBar) {
+  HarmonyContext harmony;
+  initSingleChord(harmony, 5);
+  // Short tail: bar two is a single note, so the note before the landing is the head's last.
+  std::vector<NoteEvent> notes;
+  for (Tick beat = 0; beat < 4; ++beat) {
+    notes.push_back(NoteEventTestHelper::create(beat * TICKS_PER_BEAT, TICKS_PER_BEAT, 67, 90));
+  }
+  notes.push_back(NoteEventTestHelper::create(TICKS_PER_BAR, TICKS_PER_BEAT, 77, 90));
+  const auto before = notes;
+  const size_t dropped =
+      landPhrase(notes, 0, notes.size(), PhraseClose::Final, 0, kLandingHoldEnd, harmony, 48, 84);
+  EXPECT_EQ(dropped, 0u);
+  EXPECT_EQ(notes.back().note % 12, 0);
+  for (size_t i = 0; i < 4; ++i) {
+    EXPECT_EQ(notes[i].note, before[i].note) << "head note " << i << " was re-pitched";
+  }
+}
+
+TEST(PhraseLandingTest, TwoStatementsOverTheSameChordLandAlike) {
+  HarmonyContext harmony;
+  initSingleChord(harmony, 0);
+  PhrasePlan plan;
+  std::vector<NoteEvent> notes;
+  for (uint8_t statement = 0; statement < 2; ++statement) {
+    const Tick start = statement * TICKS_PER_BAR * 4;
+    PlannedPhrase phrase;
+    phrase.start_tick = start;
+    phrase.end_tick = start + TICKS_PER_BAR * 2;
+    phrase.breath_after = TICK_EIGHTH;
+    phrase.pair_role = PhrasePairRole::Independent;
+    phrase.phrase_index = statement;
+    plan.phrases.push_back(phrase);
+    for (NoteEvent note : landingPhrase(true, 69, 65)) {
+      note.start_tick += start;
+      notes.push_back(note);
+    }
+  }
+  plan.phrases.push_back(PlannedPhrase{});  // neither statement is the section's last phrase
+  plan.phrases.back().start_tick = plan.phrases.back().end_tick = TICKS_PER_BAR * 8;
+  plan.phrases.back().phrase_index = 2;
+
+  landPlannedPhrases(notes, plan, harmony, 48, 84);
+  ASSERT_EQ(notes.size() % 2, 0u);
+  const size_t half = notes.size() / 2;
+  for (size_t i = 0; i < half; ++i) {
+    EXPECT_EQ(notes[i].note, notes[half + i].note) << "note " << i;
+    EXPECT_EQ(notes[i].duration, notes[half + i].duration) << "note " << i;
+    EXPECT_EQ(notes[i].start_tick + TICKS_PER_BAR * 4, notes[half + i].start_tick);
+  }
+  EXPECT_GE(notes[half - 1].duration, TICKS_PER_BEAT);
+}
+
+TEST(MelodyDesignerTest, SectionPhrasesLandOnTheirChord) {
+  const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::PlateauTalk);
+  auto ctx = createTestContext();
+  ctx.section_end = TICKS_PER_BAR * 8;
+  ctx.section_bars = 8;
+  const PhrasePlan plan = PhrasePlanner::buildPlan(ctx.section_type, ctx.section_start,
+                                                   ctx.section_end, ctx.section_bars, ctx.mood);
+  ctx.phrase_plan = &plan;
+  ctx.enable_embellishment = false;
+  HarmonyContext harmony;
+  initSingleChord(harmony, 0);
+
+  for (uint32_t seed = 1; seed <= 20; ++seed) {
+    MelodyDesigner designer;
+    std::mt19937 rng(seed);
+    const auto notes = designer.generateSection(tmpl, ctx, harmony, rng);
+    for (const PlannedPhrase& phrase : plan.phrases) {
+      const NoteEvent* last = nullptr;
+      for (const auto& note : notes) {
+        if (note.start_tick >= phrase.start_tick && note.start_tick < phrase.end_tick) last = &note;
+      }
+      ASSERT_NE(last, nullptr) << "seed " << seed << " phrase " << int(phrase.phrase_index);
+      const int pc = last->note % 12;
+      const PhraseClose close = phraseCloseOf(phrase, plan.phrases.size());
+      SCOPED_TRACE(testing::Message() << "seed " << seed << " phrase " << int(phrase.phrase_index)
+                                      << " close " << int(close));
+      if (close == PhraseClose::Final) {
+        EXPECT_EQ(pc, 0);
+      } else if (close == PhraseClose::Open) {
+        EXPECT_TRUE(pc == 4 || pc == 7) << "pitch class " << pc;
+      } else {
+        EXPECT_TRUE(pc == 0 || pc == 4 || pc == 7) << "pitch class " << pc;
+      }
+    }
+  }
 }
 
 TEST(MelodyDesignerTest, GenerateMelodyPhraseNotesInRange) {

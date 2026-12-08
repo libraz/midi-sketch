@@ -19,6 +19,7 @@
 #include "core/rng_util.h"
 #include "track/melody/motif_support.h"
 #include "track/vocal/phrase_cache.h"
+#include "track/vocal/phrase_landing.h"
 #include "track/vocal/phrase_planner.h"
 #include "track/vocal/rhythm_lock_evaluator.h"
 #include "track/vocal/vocal_pitch_hints.h"
@@ -402,6 +403,10 @@ std::vector<NoteEvent> generateLockedRhythmCandidate(
 
   // Post-process: ensure phrase-end resolution by merging short tail notes
   postProcessPhraseEndResolution(notes, gate_ratio);
+
+  if (phrase_plan != nullptr) {
+    landPlannedPhrases(notes, *phrase_plan, harmony, ctx.vocal_low, ctx.vocal_high);
+  }
 
   return notes;
 }

@@ -35,6 +35,7 @@
 #include "track/melody/pitch_resolver.h"
 #include "track/melody/rhythm_generator.h"
 #include "track/melody/skeleton.h"
+#include "track/vocal/phrase_landing.h"
 #include "track/vocal/phrase_planner.h"
 #include "track/vocal/vocal_helpers.h"
 
@@ -279,91 +280,6 @@ void restateHeadRhythm(std::vector<RhythmNote>& rhythm, const std::vector<Rhythm
   if (restated.size() > head.size()) rhythm = std::move(restated);
 }
 
-/// @brief Apply cadence constraint based on phrase pair role.
-/// Antecedent phrases should end on non-root (3rd/5th) for tension.
-/// Consequent phrases should resolve to root for resolution.
-void applyPhrasePairCadence(std::vector<NoteEvent>& notes, PhrasePairRole pair_role,
-                            const IHarmonyContext& harmony, uint8_t vocal_low, uint8_t vocal_high) {
-  if (notes.empty() || pair_role == PhrasePairRole::Independent) {
-    return;
-  }
-
-  NoteEvent& last_note = notes.back();
-  // The cadence resolves onto the chord the timeline states at this tick, not
-  // onto the triad the degree would build: where a secondary dominant is
-  // registered, its raised third is the tone the phrase is asking to land on,
-  // and the degree's own diatonic third is a semitone away from it.
-  const ChordTones chord_tones = harmony.getChordTonesAt(last_note.start_tick);
-  int pitch_class = getPitchClass(last_note.note);
-
-  // Root pitch class for the current chord degree
-  int root_pc = chord_tones.empty() ? 0 : chord_tones[0];
-  bool is_root = (pitch_class == root_pc);
-
-  // The cadence can move the phrase's last note by up to a tritone. A note that
-  // arrives at a pitch its own history does not reach is unreadable in
-  // provenance: the analyzer attributes the landing tone to the phrase's
-  // melodic decisions, and the pass that actually chose it leaves no mark.
-  auto landOn = [&last_note](uint8_t new_pitch) {
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-    if (last_note.note != new_pitch) {
-      last_note.addTransformStep(TransformStepType::ChordToneSnap, last_note.note, new_pitch, 0, 0);
-    }
-#endif
-    last_note.note = new_pitch;
-  };
-
-  if (pair_role == PhrasePairRole::Antecedent && is_root && chord_tones.size() >= 2) {
-    // Antecedent ends on root -> move to nearest 3rd or 5th
-    int target_pc = chord_tones[1];  // 3rd is usually chord_tones[1]
-    int current = static_cast<int>(last_note.note);
-    // Find nearest note with target pitch class within vocal range
-    for (int offset = 0; offset <= 6; ++offset) {
-      int up_pitch = current + offset;
-      int down_pitch = current - offset;
-      if (up_pitch <= vocal_high && up_pitch >= vocal_low && (up_pitch % 12) == target_pc) {
-        auto new_pitch = static_cast<uint8_t>(up_pitch);
-        if (harmony.isConsonantWithOtherTracks(new_pitch, last_note.start_tick, last_note.duration,
-                                               TrackRole::Vocal)) {
-          landOn(new_pitch);
-          return;
-        }
-      }
-      if (down_pitch >= vocal_low && down_pitch <= vocal_high && (down_pitch % 12) == target_pc) {
-        auto new_pitch = static_cast<uint8_t>(down_pitch);
-        if (harmony.isConsonantWithOtherTracks(new_pitch, last_note.start_tick, last_note.duration,
-                                               TrackRole::Vocal)) {
-          landOn(new_pitch);
-          return;
-        }
-      }
-    }
-  } else if (pair_role == PhrasePairRole::Consequent && !is_root) {
-    // Consequent not on root -> move to nearest root within vocal range
-    int current = static_cast<int>(last_note.note);
-    for (int offset = 0; offset <= 6; ++offset) {
-      int up_pitch = current + offset;
-      int down_pitch = current - offset;
-      if (up_pitch <= vocal_high && up_pitch >= vocal_low && (up_pitch % 12) == root_pc) {
-        auto new_pitch = static_cast<uint8_t>(up_pitch);
-        if (harmony.isConsonantWithOtherTracks(new_pitch, last_note.start_tick, last_note.duration,
-                                               TrackRole::Vocal)) {
-          landOn(new_pitch);
-          return;
-        }
-      }
-      if (down_pitch >= vocal_low && down_pitch <= vocal_high && (down_pitch % 12) == root_pc) {
-        auto new_pitch = static_cast<uint8_t>(down_pitch);
-        if (harmony.isConsonantWithOtherTracks(new_pitch, last_note.start_tick, last_note.duration,
-                                               TrackRole::Vocal)) {
-          landOn(new_pitch);
-          return;
-        }
-      }
-    }
-  }
-}
-
 }  // namespace
 
 std::vector<NoteEvent> MelodyDesigner::generateSection(
@@ -394,6 +310,9 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
   // First-bar rhythm of the antecedent the next consequent answers.
   std::vector<RhythmNote> antecedent_head;
   uint8_t antecedent_beats = 0;
+  // Landing note to phrase end, per phrase: where the embellisher inserts nothing.
+  std::vector<std::pair<Tick, Tick>> close_ranges;
+  close_ranges.reserve(plan.phrases.size());
 
   for (const auto& planned : plan.phrases) {
     // Calculate actual beats for this phrase
@@ -446,9 +365,10 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
     applySequentialTransposition(phrase_result.notes, planned.phrase_index, ctx.section_type,
                                  ctx.key_offset, ctx.vocal_low, ctx.vocal_high);
 
-    // Apply cadence constraint based on antecedent-consequent pair role
-    applyPhrasePairCadence(phrase_result.notes, planned.pair_role, harmony, ctx.vocal_low,
-                           ctx.vocal_high);
+    // Close the phrase: landing note, its pitch and length, and the step into it
+    landPhrase(phrase_result.notes, 0, phrase_result.notes.size(),
+               phraseCloseOf(planned, plan.phrases.size()), phrase_start, phraseHoldEnd(planned),
+               harmony, ctx.vocal_low, ctx.vocal_high);
 
     // Optional anacrusis/pickup: place a short note just before non-initial phrases
     // when an anticipation rest mode reserves enough tail space.
@@ -569,6 +489,16 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
       }
     }
 
+    // Ornaments stay out of the close: the approach note, the landing and the breath after it
+    if (!phrase_result.notes.empty() && !result.empty()) {
+      const Tick breath_start = planned.end_tick - std::min(planned.breath_after, planned.end_tick);
+      const size_t close_notes = std::min<size_t>(2, phrase_result.notes.size());
+      const Tick land_start = result[result.size() - close_notes].start_tick;
+      close_ranges.emplace_back(std::min(land_start, breath_start), planned.end_tick);
+    } else if (planned.breath_after > 0 && planned.end_tick > planned.breath_after) {
+      close_ranges.emplace_back(planned.end_tick - planned.breath_after, planned.end_tick);
+    }
+
     // Update state for next phrase
     // Use actual last pitch after transposition and adjustment (not original)
     if (!result.empty()) {
@@ -586,15 +516,8 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
     // A later occurrence restates its cached melody, so this reaches only the
     // bars it writes past the restated ones.
     emb_config.adjustForOccurrence(ctx.section_occurrence);
-    std::vector<std::pair<Tick, Tick>> breath_ranges;
-    breath_ranges.reserve(plan.phrases.size());
-    for (const auto& planned : plan.phrases) {
-      if (planned.breath_after > 0 && planned.end_tick > planned.breath_after) {
-        breath_ranges.emplace_back(planned.end_tick - planned.breath_after, planned.end_tick);
-      }
-    }
     result = MelodicEmbellisher::embellish(result, emb_config, harmony, ctx.key_offset, rng,
-                                           breath_ranges);
+                                           close_ranges);
   }
 
   // Final downbeat chord-tone enforcement with interval constraint.
