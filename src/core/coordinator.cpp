@@ -724,10 +724,7 @@ void Coordinator::registerGuideChord(IHarmonyCoordinator& harmony) {
 }
 
 bool Coordinator::shouldSkipTrack(TrackRole role, const Song& song) const {
-  // Check per-track enabled flags
-  if (role == TrackRole::Drums && !params_.drums_enabled) return true;
-  if (role == TrackRole::Arpeggio && !params_.arpeggio_enabled) return true;
-  if (role == TrackRole::SE && !params_.se_enabled) return true;
+  if (!isTrackRequested(role, params_)) return true;
 
   // Vocal: skip if vocal-first workflow or BGM-only composition style
   if (role == TrackRole::Vocal) {
@@ -766,18 +763,6 @@ bool Coordinator::shouldSkipTrack(TrackRole role, const Song& song) const {
       }
       if (!motif_needed) return true;
     }
-  }
-
-  // Guitar: check enabled flag and mood sentinel
-  if (role == TrackRole::Guitar) {
-    if (!params_.guitar_enabled) return true;
-    const auto& progs = getMoodPrograms(params_.mood);
-    if (progs.guitar == 0xFF) return true;  // Mood has no guitar
-  }
-
-  // Aux: skip for SynthDriven style
-  if (role == TrackRole::Aux && params_.composition_style == CompositionStyle::SynthDriven) {
-    return true;
   }
 
   return false;

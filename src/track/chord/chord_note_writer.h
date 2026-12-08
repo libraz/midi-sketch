@@ -181,6 +181,7 @@ enum class EighthPulseShape : uint8_t {
   Full,     ///< Every eighth carries the whole voicing
   Comping,  ///< Chords on beats 1 and 3, a two-voice shell on the pushes, rests between
   Stub,     ///< Chords on beats 1 and 3, the voicing's lowest note on every other eighth
+  Broken,   ///< The voicing on the entry, then one voice per eighth up and down it, left ringing
 };
 
 /// @brief Write one rhythmic segment of a chord entry.

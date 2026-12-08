@@ -1136,6 +1136,23 @@ const MoodProgramSet& getMoodPrograms(Mood mood) {
   return MOOD_PROGRAMS[idx];
 }
 
+bool isTrackRequested(TrackRole role, const GeneratorParams& params) {
+  switch (role) {
+    case TrackRole::Drums:
+      return params.drums_enabled;
+    case TrackRole::Arpeggio:
+      return params.arpeggio_enabled;
+    case TrackRole::SE:
+      return params.se_enabled;
+    case TrackRole::Guitar:
+      return params.guitar_enabled && getMoodPrograms(params.mood).guitar != 0xFF;
+    case TrackRole::Aux:
+      return params.composition_style != CompositionStyle::SynthDriven;
+    default:
+      return true;
+  }
+}
+
 const BassGenrePatterns& getBassGenrePatterns(BassGenre genre) {
   uint8_t idx = static_cast<uint8_t>(genre);
   if (idx >= static_cast<uint8_t>(BassGenre::COUNT)) {

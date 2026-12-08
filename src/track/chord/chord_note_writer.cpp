@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "core/chord_utils.h"
@@ -479,6 +480,16 @@ std::vector<uint8_t> guideToneFirstOrder(const VoicedChord& voicing, uint8_t roo
   return order;
 }
 
+/// @brief Which voice of an ascending voicing the broken figure strikes on a given eighth.
+///
+/// The figure climbs the voicing and comes back down without repeating either end.
+size_t brokenFigureVoice(size_t step, size_t voices) {
+  if (voices < 2) return 0;
+  const size_t period = 2 * (voices - 1);
+  const size_t pos = step % period;
+  return pos < voices ? pos : period - pos;
+}
+
 }  // namespace
 
 /// Render one chord over a bounded section of a bar while retaining the selected
@@ -506,6 +517,10 @@ void generateChordSegment(MidiTrack& track, Tick bar_start, Tick segment_start,
   }
 
   const std::vector<uint8_t> emission_order = guideToneFirstOrder(voicing, root_pitch_class);
+  std::vector<uint8_t> ladder(voicing.pitches.begin(), voicing.pitches.begin() + voicing.count);
+  std::sort(ladder.begin(), ladder.end());
+  std::vector<std::pair<uint8_t, Tick>>
+      ringing;  // Pitch and end of each voice a broken figure holds
 
   for (Tick tick = segment_start; tick < segment_end;) {
     const Tick duration = std::min(rhythm_duration, segment_end - tick);
@@ -540,6 +555,33 @@ void generateChordSegment(MidiTrack& track, Tick bar_start, Tick segment_start,
     // that costs: it enters on the bar's last quarter, where no onset is a strong
     // eighth, so under a stub it arrived as a single repeated tone and the
     // diminished chord the harmony planned never sounded at all.
+    if (pulse_shape == EighthPulseShape::Broken && rhythm == ChordRhythm::Eighth) {
+      // A voice rings until the figure strikes it again, so the chord stays
+      // sounding while one voice at a time moves.
+      const size_t step = static_cast<size_t>((tick - segment_start) / TICK_EIGHTH);
+      // The voices still sounding are part of this onset's voicing for the cluster rule.
+      state.reset(tick);
+      for (const auto& [pitch, end] : ringing) {
+        if (end > tick) state.added(pitch);
+      }
+      for (size_t pos = 0; pos < ladder.size(); ++pos) {
+        if (step != 0 && brokenFigureVoice(step, ladder.size()) != pos) continue;
+        size_t next = step + 1;
+        while (brokenFigureVoice(next, ladder.size()) != pos) ++next;
+        const Tick ring =
+            std::min(segment_end, segment_start + static_cast<Tick>(next) * TICK_EIGHTH) - tick;
+        const uint8_t velocity =
+            (step == 0) ? vel : static_cast<uint8_t>(vel * (eighth_index % 2 == 0 ? 0.8f : 0.7f));
+        const size_t placed = track.notes().size();
+        addChordNoteWithState(track, harmony, tick, ring, ladder[pos], velocity, state,
+                              getVocalCeilingForRange(harmony, tick, tick + ring, vocal_ceiling));
+        if (track.notes().size() > placed)
+          ringing.emplace_back(track.notes().back().note, tick + ring);
+      }
+      tick += duration;
+      continue;
+    }
+
     const bool thinned = tick != segment_start && pulse_shape != EighthPulseShape::Full &&
                          rhythm == ChordRhythm::Eighth && eighth_index != 0 && eighth_index != 4;
     if (thinned && pulse_shape == EighthPulseShape::Stub) {

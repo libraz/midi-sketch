@@ -231,6 +231,7 @@ struct ChordBarContext {
   const Section* section = nullptr;
   SectionType next_section_type = SectionType::A;
   ChordRhythm rhythm = ChordRhythm::Whole;
+  bool carries_bed = false;  ///< No other part subdivides the bar in this section
   HarmonicRhythmInfo harmonic{};
   uint8_t bar = 0;
   Tick bar_start = 0;
@@ -560,6 +561,7 @@ void renderChordEntry(ChordBarContext& ctx) {
     pulse_shape = (ctx.params.paradigm == GenerationParadigm::RhythmSync)
                       ? EighthPulseShape::Stub
                       : EighthPulseShape::Comping;
+    if (ctx.carries_bed) pulse_shape = EighthPulseShape::Broken;
   }
 
   generateChordSegment(ctx.track, ctx.bar_start, ctx.entry_start, ctx.entry_end - ctx.entry_start,
@@ -858,6 +860,27 @@ void tryAnticipation(ChordBarContext& ctx) {
   }
 }
 
+/// @brief Whether the chord track is the only part left to subdivide the bar in a section.
+///
+/// Held chords assume a guitar, an arpeggio or a riff keeps time under them. A
+/// caller can switch those off and a section mask can leave them out, and a
+/// section with none of them has a singer over a pad. RhythmSync is excluded
+/// because its chord track is a pulse already; a chant is held on purpose.
+bool chordCarriesBed(const Section& section, const GeneratorParams& params,
+                     const IHarmonyContext& harmony) {
+  if (params.paradigm == GenerationParadigm::RhythmSync || section.type == SectionType::Chant) {
+    return false;
+  }
+  const bool guitar = isTrackRequested(TrackRole::Guitar, params) &&
+                      hasTrack(section.track_mask, TrackMask::Guitar);
+  const bool arpeggio = isTrackRequested(TrackRole::Arpeggio, params) &&
+                        hasTrack(section.track_mask, TrackMask::Arpeggio);
+  // The motif is written before the chords, so what it left is the answer.
+  const bool motif = harmony.getHighestPitchForTrackInRange(section.start_tick, section.endTick(),
+                                                            TrackRole::Motif) != 0;
+  return !guitar && !arpeggio && !motif;
+}
+
 }  // namespace
 
 /// @brief Unified chord track generation for both Basic and WithContext modes.
@@ -930,6 +953,8 @@ void generateChordTrackUnified(ChordGenerationMode mode, MidiTrack& track, const
 
     ctx.rhythm = chord_voicing::selectRhythm(
         section.type, params.mood, section.getEffectiveBackingDensity(), params.paradigm, rng);
+    ctx.carries_bed = chordCarriesBed(section, params, harmony);
+    if (ctx.carries_bed) ctx.rhythm = ChordRhythm::Eighth;
     ctx.harmonic = HarmonicRhythmInfo::forSection(section, params.mood);
 
     for (uint8_t bar = 0; bar < section.bars; ++bar) {
@@ -986,7 +1011,8 @@ void generateChordTrackUnified(ChordGenerationMode mode, MidiTrack& track, const
           ctx.check_duration = TICK_QUARTER;
           break;
         case ChordRhythm::Eighth:
-          ctx.check_duration = TICK_EIGHTH;
+          // A broken figure leaves each voice ringing for up to half a bar.
+          ctx.check_duration = ctx.carries_bed ? TICK_HALF : TICK_EIGHTH;
           break;
       }
 

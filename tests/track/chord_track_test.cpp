@@ -766,6 +766,32 @@ TEST_F(ChordTrackTest, SusChordExtensionGeneratesValidNotes) {
 // Anticipation Tests
 // ============================================================================
 
+namespace {
+
+/// Chord entries on beat 4& within sections of the given types. An entry strikes
+/// several voices at once, which tells it from one voice of a broken figure.
+template <typename SectionFilter>
+int anticipatedEntries(const Song& song, SectionFilter in_scope) {
+  constexpr Tick kAnticipationOffset = TICKS_PER_BAR - TICKS_PER_BEAT / 2;
+  int entries = 0;
+  for (const auto& sec : song.arrangement().sections()) {
+    if (!in_scope(sec.type)) continue;
+    std::map<Tick, int> voices_at;
+    for (const auto& note : song.chord().notes()) {
+      if (note.start_tick < sec.start_tick || note.start_tick >= sec.endTick()) continue;
+      if ((note.start_tick - sec.start_tick) % TICKS_PER_BAR == kAnticipationOffset) {
+        ++voices_at[note.start_tick];
+      }
+    }
+    for (const auto& [tick, voices] : voices_at) {
+      if (voices >= 2) ++entries;
+    }
+  }
+  return entries;
+}
+
+}  // namespace
+
 TEST_F(ChordTrackTest, AnticipationInChorusSection) {
   // Test that chord anticipation is applied in Chorus sections
   // Anticipation places next bar's chord at beat 4& (WHOLE - EIGHTH) of current bar
@@ -776,31 +802,11 @@ TEST_F(ChordTrackTest, AnticipationInChorusSection) {
   Generator gen;
   gen.generate(params_);
 
-  const auto& chord_track = gen.getSong().chord();
-  const auto& sections = gen.getSong().arrangement().sections();
+  EXPECT_FALSE(gen.getSong().chord().empty()) << "Chord track should be generated";
 
-  EXPECT_FALSE(chord_track.empty()) << "Chord track should be generated";
-
-  // Find Chorus sections and check for anticipation notes
-  // Anticipation is applied on odd bars (1, 3, 5...) at beat 4& position
-  int anticipation_notes = 0;
-  constexpr Tick EIGHTH = TICKS_PER_BEAT / 2;
-  constexpr Tick ANT_OFFSET = TICKS_PER_BAR - EIGHTH;  // Beat 4&
-
-  for (const auto& sec : sections) {
-    if (sec.type != SectionType::Chorus && sec.type != SectionType::B) continue;
-
-    for (const auto& note : chord_track.notes()) {
-      if (note.start_tick < sec.start_tick) continue;
-      if (note.start_tick >= sec.endTick()) continue;
-
-      // Check if note is at anticipation position (beat 4&)
-      Tick relative = (note.start_tick - sec.start_tick) % TICKS_PER_BAR;
-      if (relative == ANT_OFFSET) {
-        anticipation_notes++;
-      }
-    }
-  }
+  const int anticipation_notes = anticipatedEntries(gen.getSong(), [](SectionType type) {
+    return type == SectionType::Chorus || type == SectionType::B;
+  });
 
   // Anticipation should be present in Chorus/B sections
   EXPECT_GT(anticipation_notes, 0) << "Chorus/B sections should have anticipation notes at beat 4&";
@@ -814,29 +820,12 @@ TEST_F(ChordTrackTest, NoAnticipationInIntroOutro) {
   Generator gen;
   gen.generate(params_);
 
-  const auto& chord_track = gen.getSong().chord();
-  const auto& sections = gen.getSong().arrangement().sections();
-
-  constexpr Tick EIGHTH = TICKS_PER_BEAT / 2;
-  constexpr Tick ANT_OFFSET = TICKS_PER_BAR - EIGHTH;
-
-  // Check Intro and Outro sections
-  for (const auto& sec : sections) {
-    if (sec.type != SectionType::Intro && sec.type != SectionType::Outro) continue;
-
-    int anticipation_in_section = 0;
-    for (const auto& note : chord_track.notes()) {
-      if (note.start_tick < sec.start_tick) continue;
-      if (note.start_tick >= sec.endTick()) continue;
-
-      Tick relative = (note.start_tick - sec.start_tick) % TICKS_PER_BAR;
-      if (relative == ANT_OFFSET) {
-        anticipation_in_section++;
-      }
-    }
-
-    EXPECT_EQ(anticipation_in_section, 0) << "Intro/Outro should not have anticipation notes";
-  }
+  EXPECT_EQ(anticipatedEntries(gen.getSong(),
+                               [](SectionType type) {
+                                 return type == SectionType::Intro || type == SectionType::Outro;
+                               }),
+            0)
+      << "Intro/Outro should not have anticipation notes";
 }
 
 TEST_F(ChordTrackTest, AnticipationPitchClassUsesReferenceRegister) {
@@ -1392,7 +1381,8 @@ TEST_F(ChordTrackTest, CompingDoesNotCollapseToSingleNoteOnsets) {
   // rhythmic bed tracking the motif's grid, where a bare low note on the weak
   // eighths is the point. Everywhere else the track is comping, and an onset
   // carrying one note states no harmony at all, so thinning there has to drop
-  // onsets rather than hollow them out.
+  // onsets rather than hollow them out. A broken figure is not hollow: each
+  // voice rings until it is struck again, so the count is of voices sounding.
   //
   // The bound is on the share of onsets, not on any single bar: a squeezed
   // register can legitimately leave one voice standing here and there.
@@ -1418,9 +1408,14 @@ TEST_F(ChordTrackTest, CompingDoesNotCollapseToSingleNoteOnsets) {
       Generator gen;
       gen.generate(params_);
 
+      // A voice left ringing from an earlier onset still states the harmony.
+      const auto& notes = gen.getSong().chord().notes();
       std::map<Tick, size_t> onsets;
-      for (const auto& note : gen.getSong().chord().notes()) {
-        ++onsets[note.start_tick];
+      for (const auto& note : notes) onsets[note.start_tick] = 0;
+      for (auto& [tick, sounding] : onsets) {
+        for (const auto& note : notes) {
+          if (note.start_tick <= tick && tick < note.start_tick + note.duration) ++sounding;
+        }
       }
 
       size_t song_total = onsets.size();
@@ -2863,6 +2858,107 @@ TEST(ChordPeakLowRootTest, LowRootIsTheChordRootBelowEveryInversion) {
       EXPECT_LT(low, lowest);
       EXPECT_GE(low, lowest - 12);
     }
+  }
+}
+
+// The broken figure keeps the chord sounding while one voice moves per eighth.
+TEST(ChordBrokenFigureTest, StrikesOneVoicePerEighthAndLetsItRing) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+
+  chord_voicing::VoicedChord voicing;
+  voicing.pitches = {67, 60, 64, 0, 0};
+  voicing.count = 3;
+  MidiTrack track;
+  generateChordSegment(track, 0, 0, TICKS_PER_BAR, voicing, chord_voicing::ChordRhythm::Eighth,
+                       SectionType::A, Mood::StraightPop, harmony, 0, 0, EighthPulseShape::Broken);
+
+  std::map<Tick, std::vector<uint8_t>> by_onset;
+  for (const auto& note : track.notes()) {
+    by_onset[note.start_tick].push_back(note.note);
+    EXPECT_LE(note.start_tick + note.duration, TICKS_PER_BAR);
+    for (const auto& other : track.notes()) {
+      if (other.note != note.note || other.start_tick <= note.start_tick) continue;
+      EXPECT_LE(note.start_tick + note.duration, other.start_tick)
+          << "pitch " << int(note.note) << " is struck again while it still rings";
+    }
+  }
+  ASSERT_EQ(by_onset.size(), 8u);
+  EXPECT_EQ(by_onset[0].size(), 3u) << "the entry states the whole chord";
+  const std::vector<uint8_t> figure = {64, 67, 64, 60, 64, 67, 64};
+  for (size_t step = 1; step < 8; ++step) {
+    const auto& struck = by_onset[static_cast<Tick>(step) * TICK_EIGHTH];
+    ASSERT_EQ(struck.size(), 1u) << "eighth " << step;
+    EXPECT_EQ(struck[0], figure[step - 1]) << "eighth " << step;
+  }
+}
+
+// A voice the entry refused as a cluster stays refused while its neighbour rings.
+TEST(ChordBrokenFigureTest, NeverStrikesAVoiceAStepFromOneStillRinging) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+
+  chord_voicing::VoicedChord voicing;
+  voicing.pitches = {59, 60, 64, 67, 0};
+  voicing.count = 4;
+  MidiTrack track;
+  generateChordSegment(track, 0, 0, TICKS_PER_BAR, voicing, chord_voicing::ChordRhythm::Eighth,
+                       SectionType::A, Mood::StraightPop, harmony, 0, 0, EighthPulseShape::Broken);
+
+  ASSERT_FALSE(track.notes().empty());
+  for (const auto& low : track.notes()) {
+    for (const auto& high : track.notes()) {
+      if (high.note != low.note + 1) continue;
+      const bool overlap = low.start_tick < high.start_tick + high.duration &&
+                           high.start_tick < low.start_tick + low.duration;
+      EXPECT_FALSE(overlap) << int(low.note) << " at " << low.start_tick << " sounds against "
+                            << int(high.note) << " at " << high.start_tick;
+    }
+  }
+}
+
+/// Median number of distinct chord onsets per bar over the A sections.
+int medianChordOnsetsInVerse(const Song& song) {
+  std::vector<int> per_bar;
+  for (const auto& section : song.arrangement().sections()) {
+    if (section.type != SectionType::A) continue;
+    for (uint8_t bar = 0; bar < section.bars; ++bar) {
+      const Tick start = section.start_tick + bar * TICKS_PER_BAR;
+      std::set<Tick> onsets;
+      for (const auto& note : song.chord().notes()) {
+        if (note.start_tick >= start && note.start_tick < start + TICKS_PER_BAR) {
+          onsets.insert(note.start_tick);
+        }
+      }
+      per_bar.push_back(static_cast<int>(onsets.size()));
+    }
+  }
+  if (per_bar.empty()) return -1;
+  std::sort(per_bar.begin(), per_bar.end());
+  return per_bar[per_bar.size() / 2];
+}
+
+// A verse with no guitar, arpeggio or riff has nothing else to subdivide the
+// bar, so the chord track does; with a guitar strumming it goes back to holding.
+TEST_F(ChordTrackTest, ChordSubdividesTheBarOnlyWhenNoOtherPartDoes) {
+  params_.mood = Mood::StraightPop;
+  params_.drums_enabled = true;
+  ASSERT_NE(getMoodPrograms(params_.mood).guitar, 0xFF);
+
+  for (uint32_t seed : {11u, 42u, 20260704u}) {
+    params_.seed = seed;
+
+    params_.guitar_enabled = false;
+    generate();
+    ASSERT_TRUE(song().motif().empty());
+    EXPECT_GE(medianChordOnsetsInVerse(song()), 7) << "seed " << seed << " without guitar";
+
+    params_.guitar_enabled = true;
+    generate();
+    ASSERT_FALSE(song().guitar().empty());
+    EXPECT_LE(medianChordOnsetsInVerse(song()), 4) << "seed " << seed << " with guitar";
   }
 }
 

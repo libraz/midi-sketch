@@ -191,6 +191,12 @@ struct MoodProgramSet {
 // @returns MoodProgramSet with program numbers for each track
 const MoodProgramSet& getMoodPrograms(Mood mood);
 
+/// @brief Whether the caller's settings ask for a track, before any song state is consulted.
+///
+/// A track can still be skipped for what the song already holds; a track this
+/// refuses is never generated.
+bool isTrackRequested(TrackRole role, const GeneratorParams& params);
+
 // ============================================================================
 // StylePreset API
 // ============================================================================
