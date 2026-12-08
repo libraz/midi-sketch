@@ -52,7 +52,7 @@
 #include "core/track_separation.h"
 #include "core/velocity_helper.h"
 #include "track/bass/bass_articulation.h"
-#include "track/drums/beat_processors.h"
+#include "track/drums/groove_grid.h"
 #include "track/generators/aux.h"
 #include "track/generators/motif.h"
 #include "track/generators/vocal.h"
@@ -265,22 +265,6 @@ GeneratorParams rebuildVocalParams(const GeneratorParams& base, const VocalConfi
   carry(&StyleMelodyParams::syllabic_sub_ratio);
   carry(&StyleMelodyParams::mora_rhythm_mode);
   return next;
-}
-
-/// Where the rhythm section plays a written tick: the grid the drums used for
-/// that bar, at the same amount.
-Tick rhythmSectionTick(const std::vector<Section>& sections, const GeneratorParams& params,
-                       uint16_t bpm, Tick written) {
-  for (const auto& section : sections) {
-    if (written < section.start_tick || written >= section.endTick()) continue;
-    const uint8_t bar = static_cast<uint8_t>((written - section.start_tick) / TICKS_PER_BAR);
-    return drums::makeGrooveGrid(
-               section, bar,
-               drums::resolveSectionDrumGroove(params.mood, params.paradigm, section.swing_amount),
-               section.time_feel, bpm)
-        .resolve(written);
-  }
-  return written;
 }
 
 }  // namespace
@@ -682,7 +666,8 @@ void Generator::generateAllTracksViaCoordinator() {
   placeBassOnGrid(
       song_.bass().notes(),
       [&](Tick written) {
-        return rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(), written);
+        return drums::rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(),
+                                        written);
       },
       *harmony_context_);
 }
@@ -704,10 +689,8 @@ void Generator::applyPostProcessingEffects() {
 
   // Run the post-processing pipeline (staggered entry, velocity shaping,
   // transitions, final adjustments, expression curves, humanization)
-  PostProcessingPipeline::Context pp_ctx{
-      song_, params_, *harmony_context_, rng_, blueprint_, emotion_curve_, [&](Tick written) {
-        return rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(), written);
-      }};
+  PostProcessingPipeline::Context pp_ctx{song_, params_,    *harmony_context_,
+                                         rng_,  blueprint_, emotion_curve_};
   post_pipeline_.run(pp_ctx);
 
   if (isRhythmSyncLeadSetting(params_, resolved_blueprint_id_)) {
@@ -891,7 +874,8 @@ void Generator::applyPostProcessingEffects() {
     PostProcessor::fixTrackReferenceClashes(song_.guitar(), song_.aux(), TrackRole::Guitar,
                                             harmony_context_.get());
     separateGuitarFromBass(song_.guitar(), song_.bass(), *harmony_context_, [&](Tick written) {
-      return rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(), written);
+      return drums::rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(),
+                                      written);
     });
     removeComfortClashesAgainstReference(song_.guitar(), song_.vocal(), *harmony_context_);
     removeComfortClashesAgainstReference(song_.guitar(), song_.motif(), *harmony_context_);

@@ -6,6 +6,8 @@
 #ifndef MIDISKETCH_TRACK_DRUMS_GROOVE_GRID_H
 #define MIDISKETCH_TRACK_DRUMS_GROOVE_GRID_H
 
+#include <vector>
+
 #include "core/preset_data.h"
 #include "core/section_types.h"
 #include "core/types.h"
@@ -54,6 +56,20 @@ struct GrooveGrid {
 /// @return Grid for the bar
 GrooveGrid makeGrooveGrid(const Section& section, uint8_t bar, DrumGrooveFeel groove,
                           TimeFeel time_feel, uint16_t bpm);
+
+/// @brief Where the rhythm section plays a written tick.
+///
+/// Resolves the tick on the grid the drums use for its bar, at the same amount,
+/// so the bass and every pass that looks for a kit or bass note agree with the
+/// kit on where a beat sounds.
+///
+/// @param sections Sections of the arrangement
+/// @param params Generation parameters the section groove is resolved from
+/// @param bpm Tempo in BPM
+/// @param written Tick on the straight grid
+/// @return Tick the rhythm section plays it at; the written tick outside every section
+Tick rhythmSectionTick(const std::vector<Section>& sections, const GeneratorParams& params,
+                       uint16_t bpm, Tick written);
 
 }  // namespace drums
 }  // namespace midisketch

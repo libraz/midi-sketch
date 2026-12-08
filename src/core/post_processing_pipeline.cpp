@@ -23,6 +23,7 @@
 #include "core/velocity.h"
 #include "core/velocity_constants.h"
 #include "core/velocity_helper.h"
+#include "track/drums/groove_grid.h"
 
 namespace midisketch {
 
@@ -205,10 +206,13 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
   }
 
   // Apply enhanced FinalHit for sections with that exit pattern
+  const auto rhythm_grid = [&](Tick written) {
+    return drums::rhythmSectionTick(sections, ctx.params, ctx.song.bpm(), written);
+  };
   for (const auto& section : sections) {
     if (section.exit_pattern == ExitPattern::FinalHit) {
       PostProcessor::applyEnhancedFinalHit(&ctx.song.bass(), drum_track, &ctx.song.chord(), section,
-                                           ctx.harmony, ctx.rhythm_grid);
+                                           ctx.harmony, rhythm_grid);
     }
   }
 

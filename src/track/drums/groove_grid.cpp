@@ -34,5 +34,19 @@ GrooveGrid makeGrooveGrid(const Section& section, uint8_t bar, DrumGrooveFeel gr
   return grid;
 }
 
+Tick rhythmSectionTick(const std::vector<Section>& sections, const GeneratorParams& params,
+                       uint16_t bpm, Tick written) {
+  for (const auto& section : sections) {
+    if (written < section.start_tick || written >= section.endTick()) continue;
+    const uint8_t bar = static_cast<uint8_t>((written - section.start_tick) / TICKS_PER_BAR);
+    return makeGrooveGrid(
+               section, bar,
+               resolveSectionDrumGroove(params.mood, params.paradigm, section.swing_amount),
+               section.time_feel, bpm)
+        .resolve(written);
+  }
+  return written;
+}
+
 }  // namespace drums
 }  // namespace midisketch
