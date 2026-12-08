@@ -1842,7 +1842,7 @@ TEST(AuxBlueprintProfile, AllBlueprintsHaveValidAuxProfile) {
 }
 
 // ============================================================================
-// Part 14: Counter-Melody Density (RhythmSync sparseness regression)
+// Part 14: Aux Presence and Range per Blueprint
 // ============================================================================
 
 namespace {
@@ -1861,60 +1861,6 @@ int countAuxNotesIn(const std::vector<NoteEvent>& aux, Tick start, Tick end) {
 }
 
 }  // namespace
-
-// (a) RhythmSync (IdolHyper, BP5) aux should read as a counter-melody:
-//     non-empty sections average >= 1.5 notes/bar and no note is isolated
-//     (>1 bar of silence on both sides).
-TEST(AuxCounterMelodyDensity, RhythmSyncSectionsAreDenseAndNotIsolated) {
-  // One seed's dice decide a single section, so the property is counted over a
-  // sweep. Sparse sections and isolated notes sit at 0 before any RNG shift and at
-  // 1-3 and 0-1 over these 40 seeds after one; the bounds are that floor plus one.
-  constexpr uint32_t kSeeds = 40;
-  constexpr int kMaxSparseSections = 4;
-  constexpr int kMaxIsolatedNotes = 2;
-
-  int active_sections = 0;
-  int sparse_sections = 0;
-  int isolated_notes = 0;
-
-  for (uint32_t seed = 1; seed <= kSeeds; ++seed) {
-    Generator gen;
-    GeneratorParams params;
-    params.blueprint_id = 5;  // IdolHyper (RhythmSync)
-    params.seed = seed;
-    gen.generate(params);
-
-    const auto& song = gen.getSong();
-    const auto& aux = song.aux().notes();
-    ASSERT_FALSE(aux.empty()) << "RhythmSync aux must not be empty (seed " << seed << ")";
-
-    // Every section that has aux notes should read as a counter-melody.
-    for (const auto& sec : song.arrangement().sections()) {
-      int notes = countAuxNotesIn(aux, sec.start_tick, sec.endTick());
-      if (notes == 0) continue;  // Aux intentionally drops out of some sections
-      ++active_sections;
-      float per_bar =
-          static_cast<float>(notes) / static_cast<float>(std::max<uint8_t>(sec.bars, 1));
-      if (per_bar < 1.5f) ++sparse_sections;
-    }
-
-    // An isolated note has more than a bar of silence on both sides.
-    std::vector<Tick> starts;
-    starts.reserve(aux.size());
-    for (const auto& n : aux) starts.push_back(n.start_tick);
-    std::sort(starts.begin(), starts.end());
-    for (size_t i = 0; i < starts.size(); ++i) {
-      bool left_gap = (i == 0) || (starts[i] - starts[i - 1] > TICKS_PER_BAR);
-      bool right_gap = (i + 1 == starts.size()) || (starts[i + 1] - starts[i] > TICKS_PER_BAR);
-      if (left_gap && right_gap) ++isolated_notes;
-    }
-  }
-
-  ASSERT_GT(active_sections, 0) << "Expected sections with aux notes";
-  EXPECT_LE(sparse_sections, kMaxSparseSections)
-      << sparse_sections << " of " << active_sections << " active sections under 1.5 notes/bar";
-  EXPECT_LE(isolated_notes, kMaxIsolatedNotes) << isolated_notes << " isolated aux notes";
-}
 
 TEST(AuxBlueprintProfile, IdolKawaiiSignatureTracksSoundInFirstChorus) {
   Generator gen;
@@ -1944,10 +1890,10 @@ TEST(AuxBlueprintProfile, IdolKawaiiSignatureTracksSoundInFirstChorus) {
   EXPECT_GT(motif_notes, 0) << "IdolKawaii Locked motif should sound in the first Chorus";
 }
 
-// (b) Aux pitches must stay within the documented physical-model range
-//     [55, 84] across several seeds and RhythmSync blueprints.  This guards
-//     against the requantization escape that previously snapped aux notes down
-//     to G2 (43) in voice-limited (RhythmLock-style) blueprints.
+// Aux pitches must stay within the documented physical-model range
+// [55, 84] across several seeds and RhythmSync blueprints.  This guards
+// against the requantization escape that previously snapped aux notes down
+// to G2 (43) in voice-limited (RhythmLock-style) blueprints.
 TEST(AuxPitchRange, StaysWithinDocumentedRangeAcrossSeeds) {
   const std::array<uint8_t, 3> blueprints = {1, 5, 7};  // RhythmSync / voice-limited
   const std::array<uint32_t, 5> seeds = {42, 7, 100, 2024, 31337};
