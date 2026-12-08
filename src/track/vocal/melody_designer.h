@@ -282,12 +282,14 @@ class MelodyDesigner {
    * @param harmony Harmony context for chord-aware generation
    * @param rng Random number generator
    * @param target_note_count Planned mora/note-count target (0 = template-driven)
+   * @param restated_head First-bar rhythm of the antecedent this phrase answers (null = none)
    * @return Phrase result with notes and updated state
    */
   PhraseResult generateMelodyPhrase(const MelodyTemplate& tmpl, Tick phrase_start,
                                     uint8_t phrase_beats, const SectionContext& ctx, int prev_pitch,
                                     int direction_inertia, const IHarmonyContext& harmony,
-                                    std::mt19937& rng, uint8_t target_note_count = 0);
+                                    std::mt19937& rng, uint8_t target_note_count = 0,
+                                    const std::vector<RhythmNote>* restated_head = nullptr);
 
   /**
    * @brief Get cached GlobalMotif (if any).

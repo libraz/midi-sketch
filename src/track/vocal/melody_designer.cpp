@@ -244,6 +244,41 @@ std::vector<NoteEvent> subdivideSyllabic(const std::vector<NoteEvent>& notes, fl
   return result;
 }
 
+/// @brief Rhythm of a phrase's first bar, read back from the notes it produced.
+/// @return Empty when a note sits off the sixteenth grid (a triplet phrase is not restated)
+std::vector<RhythmNote> headRhythmOf(const std::vector<NoteEvent>& notes, Tick phrase_start) {
+  std::vector<RhythmNote> head;
+  for (size_t i = 0; i < notes.size(); ++i) {
+    if (notes[i].start_tick < phrase_start) continue;  // pickup
+    const Tick offset = notes[i].start_tick - phrase_start;
+    if (offset >= TICKS_PER_BAR) break;
+    if (offset % TICK_SIXTEENTH != 0) return {};
+    // A note runs to the next onset unless a rest of an eighth or more follows it.
+    Tick length = notes[i].duration;
+    if (i + 1 < notes.size() &&
+        notes[i + 1].start_tick < notes[i].start_tick + length + TICK_EIGHTH) {
+      length = notes[i + 1].start_tick - notes[i].start_tick;
+    }
+    const float beat = static_cast<float>(offset) / TICKS_PER_BEAT;
+    head.push_back(
+        {beat, static_cast<float>(length) / TICK_EIGHTH, static_cast<int>(beat) % 2 == 0});
+  }
+  return head;
+}
+
+/// @brief Open @p rhythm with @p head, keeping its own onsets from where the head ends.
+void restateHeadRhythm(std::vector<RhythmNote>& rhythm, const std::vector<RhythmNote>& head) {
+  if (head.size() < 2) return;
+  constexpr float kBeatsPerBar = 4.0f;
+  const float head_end = std::max(kBeatsPerBar, head.back().beat + head.back().eighths * 0.5f);
+  std::vector<RhythmNote> restated = head;
+  for (const auto& rn : rhythm) {
+    if (rn.beat >= head_end) restated.push_back(rn);
+  }
+  // A phrase with nothing of its own after the head would be the head alone.
+  if (restated.size() > head.size()) rhythm = std::move(restated);
+}
+
 /// @brief Apply cadence constraint based on phrase pair role.
 /// Antecedent phrases should end on non-root (3rd/5th) for tension.
 /// Consequent phrases should resolve to root for resolution.
@@ -356,6 +391,9 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
 
   int prev_pitch = -1;
   int direction_inertia = 0;
+  // First-bar rhythm of the antecedent the next consequent answers.
+  std::vector<RhythmNote> antecedent_head;
+  uint8_t antecedent_beats = 0;
 
   for (const auto& planned : plan.phrases) {
     // Calculate actual beats for this phrase
@@ -380,6 +418,11 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
                     phrase_ctx.thirtysecond_ratio < 0.8f &&
                     phrase_ctx.hook_intensity != HookIntensity::Off;
 
+    // A consequent restates the first bar of its antecedent's rhythm; what each
+    // of the two gains from embellishment afterwards is its own.
+    const bool answers = !use_hook && planned.pair_role == PhrasePairRole::Consequent &&
+                         antecedent_beats == actual_beats;
+
     PhraseResult phrase_result;
     if (use_hook) {
       generated_hook = true;
@@ -387,9 +430,15 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
       phrase_result =
           generateHook(tmpl, phrase_start, phrase_end, phrase_ctx, prev_pitch, harmony, rng);
     } else {
-      phrase_result =
-          generateMelodyPhrase(tmpl, phrase_start, actual_beats, phrase_ctx, prev_pitch,
-                               direction_inertia, harmony, rng, planned.target_note_count);
+      phrase_result = generateMelodyPhrase(
+          tmpl, phrase_start, actual_beats, phrase_ctx, prev_pitch, direction_inertia, harmony, rng,
+          planned.target_note_count, answers ? &antecedent_head : nullptr);
+    }
+    antecedent_head.clear();
+    antecedent_beats = 0;
+    if (planned.pair_role == PhrasePairRole::Antecedent) {
+      antecedent_head = headRhythmOf(phrase_result.notes, phrase_start);
+      antecedent_beats = actual_beats;
     }
 
     // Apply sequential transposition for B sections (Zekvenz effect)
@@ -848,7 +897,7 @@ std::vector<NoteEvent> MelodyDesigner::generateSectionWithEvaluation(
 MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
     const MelodyTemplate& tmpl, Tick phrase_start, uint8_t phrase_beats, const SectionContext& ctx,
     int prev_pitch, int direction_inertia, const IHarmonyContext& harmony, std::mt19937& rng,
-    uint8_t target_note_count) {
+    uint8_t target_note_count, const std::vector<RhythmNote>* restated_head) {
   PhraseResult result;
   result.notes.clear();
   result.direction_inertia = direction_inertia;
@@ -897,6 +946,9 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
                                   ctx.thirtysecond_ratio, rng, ctx.paradigm, syncopation_weight,
                                   ctx.section_type, ctx.bpm, ctx.vocal_style);
   }
+
+  // A consequent opens on its antecedent's rhythm and departs in its second bar.
+  if (restated_head != nullptr) restateHeadRhythm(rhythm, *restated_head);
 
   // =========================================================================
   // STYLE PARAM POST-PROCESSING: Apply zombie params to generated rhythm

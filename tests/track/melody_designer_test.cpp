@@ -25,6 +25,7 @@
 #include "track/melody/note_constraints.h"
 #include "track/melody/pitch_resolver.h"
 #include "track/melody/rhythm_generator.h"
+#include "track/vocal/phrase_planner.h"
 
 namespace midisketch {
 namespace {
@@ -253,6 +254,73 @@ TEST(MelodyDesignerTest, GenerateMelodyPhraseProducesNotes) {
   EXPECT_GT(result.notes.size(), 0u);
   EXPECT_GE(result.last_pitch, ctx.vocal_low);
   EXPECT_LE(result.last_pitch, ctx.vocal_high);
+}
+
+/// Onset offsets, in ticks from @p phrase_start, of the notes in the phrase's first bar.
+std::vector<Tick> firstBarOnsets(const std::vector<NoteEvent>& notes, Tick phrase_start) {
+  std::vector<Tick> onsets;
+  for (const auto& note : notes) {
+    if (note.start_tick >= phrase_start && note.start_tick < phrase_start + TICKS_PER_BAR) {
+      onsets.push_back(note.start_tick - phrase_start);
+    }
+  }
+  return onsets;
+}
+
+TEST(MelodyDesignerTest, GenerateMelodyPhraseOpensOnTheRestatedHead) {
+  const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::PlateauTalk);
+  auto ctx = createTestContext();
+  HarmonyContext harmony;
+  const std::vector<RhythmNote> head = {
+      {0.0f, 2.0f, true}, {1.0f, 1.0f, false}, {1.5f, 3.0f, false}, {3.0f, 2.0f, false}};
+  const std::vector<Tick> head_onsets = {0, 480, 720, 1440};
+
+  for (uint32_t seed = 1; seed <= 10; ++seed) {
+    MelodyDesigner designer;
+    std::mt19937 rng(seed);
+    auto result = designer.generateMelodyPhrase(tmpl, 0, 8, ctx, -1, 0, harmony, rng, 0, &head);
+
+    EXPECT_EQ(firstBarOnsets(result.notes, 0), head_onsets) << "seed " << seed;
+    EXPECT_TRUE(std::any_of(result.notes.begin(), result.notes.end(),
+                            [](const NoteEvent& note) { return note.start_tick >= TICKS_PER_BAR; }))
+        << "seed " << seed << ": the second bar must stay the phrase's own";
+  }
+}
+
+TEST(MelodyDesignerTest, ConsequentOpensOnItsAntecedentsRhythm) {
+  const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::PlateauTalk);
+  auto ctx = createTestContext();
+  ctx.section_end = TICKS_PER_BAR * 8;
+  ctx.section_bars = 8;
+  const PhrasePlan plan = PhrasePlanner::buildPlan(ctx.section_type, ctx.section_start,
+                                                   ctx.section_end, ctx.section_bars, ctx.mood);
+  ctx.phrase_plan = &plan;
+  ctx.enable_embellishment = false;  // ornaments are each phrase's own
+  HarmonyContext harmony;
+
+  int answered = 0;
+  for (uint32_t seed = 1; seed <= 20; ++seed) {
+    MelodyDesigner designer;
+    std::mt19937 rng(seed);
+    const auto notes = designer.generateSection(tmpl, ctx, harmony, rng);
+
+    for (size_t i = 0; i + 1 < plan.phrases.size(); ++i) {
+      const PlannedPhrase& antecedent = plan.phrases[i];
+      const PlannedPhrase& consequent = plan.phrases[i + 1];
+      if (antecedent.pair_role != PhrasePairRole::Antecedent ||
+          consequent.pair_role != PhrasePairRole::Consequent) {
+        continue;
+      }
+      const auto stated = firstBarOnsets(notes, antecedent.start_tick);
+      const bool on_grid = std::all_of(stated.begin(), stated.end(),
+                                       [](Tick onset) { return onset % TICK_SIXTEENTH == 0; });
+      if (stated.size() < 2 || !on_grid) continue;  // nothing a consequent can restate
+      EXPECT_EQ(firstBarOnsets(notes, consequent.start_tick), stated)
+          << "seed " << seed << " phrase " << i;
+      ++answered;
+    }
+  }
+  EXPECT_GT(answered, 0) << "no antecedent/consequent pair was exercised";
 }
 
 TEST(MelodyDesignerTest, GenerateMelodyPhraseNotesInRange) {
