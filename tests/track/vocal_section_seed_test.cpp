@@ -105,6 +105,8 @@ std::vector<std::array<uint32_t, 3>> sungIn(const std::vector<NoteEvent>& vocal,
 //  - its own type, since a restatement follows the section it restates;
 //  - what is first written after the first chorus, which echoes its motif;
 //  - the type before a section that stops being sung, which kept room for its pickup;
+//  - the type that becomes the first sung when the first stops being sung, since
+//    the song's first section is written before any hook and under none;
 //  - whatever borders one of those, since the line is joined across the seam;
 //  - every chorus once one of them is among these, since a later chorus is
 //    lifted over the first;
@@ -141,6 +143,7 @@ TEST(VocalSectionSeedTest, ChangingOneSectionLeavesTheSectionsApartFromItAsTheyW
 
     std::vector<Section> altered = sections;
     std::optional<SectionType> kept_room;
+    std::optional<SectionType> newly_first;
     switch (test_case.input) {
       case Changed::Density:
         altered[changed].density_percent = altered[changed].density_percent > 70 ? 55 : 100;
@@ -151,6 +154,7 @@ TEST(VocalSectionSeedTest, ChangingOneSectionLeavesTheSectionsApartFromItAsTheyW
       case Changed::Unsung:
         altered[changed].track_mask = altered[changed].track_mask & ~TrackMask::Vocal;
         if (changed > 0) kept_room = sections[changed - 1].type;
+        if (changed == sung.front() && sung.size() > 1) newly_first = sections[sung[1]].type;
         break;
     }
     const std::vector<NoteEvent> before = vocalOver(generator.getSong(), params, sections);
@@ -169,7 +173,7 @@ TEST(VocalSectionSeedTest, ChangingOneSectionLeavesTheSectionsApartFromItAsTheyW
       return sections[idx].type == SectionType::Chorus && joined(idx);
     });
     for (size_t idx : sung) {
-      if (joined(idx)) continue;
+      if (joined(idx) || sections[idx].type == newly_first) continue;
       if (chorus_joined && sections[idx].type == SectionType::Chorus) continue;
       (firstOfItsType(idx) ? held_first_written : held_restated) += 1;
       EXPECT_EQ(sungIn(before, sections[idx]), sungIn(after, sections[idx]))
