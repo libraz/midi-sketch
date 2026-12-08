@@ -747,6 +747,9 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
     return 0;
   };
 
+  // A section composes from its own seed, so what one section draws moves no other.
+  const std::vector<uint32_t> section_seeds = rng_util::drawSectionSeeds(rng, arrangement.size());
+
   /// A section's melody before it is joined to the line.
   struct ComposedSection {
     std::vector<NoteEvent> notes;
@@ -757,6 +760,7 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
 
   // Writes or restates one section. Reads nothing of the line joined so far.
   auto composeSection = [&](const Section& section) -> ComposedSection {
+    std::mt19937 section_rng(section_seeds[static_cast<size_t>(&section - arrangement.data())]);
     entered.clear();
 
     // Get template: use explicit template if specified, otherwise auto-select by style/section
@@ -889,11 +893,11 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       if (current_rhythm_lock != nullptr) {
         // Use locked rhythm pattern with evaluation-based pitch selection
         notes = generateLockedRhythmWithEvaluation(*current_rhythm_lock, part, designer, harmony,
-                                                   sctx, rng, &phrase_plan);
+                                                   sctx, section_rng, &phrase_plan);
       } else {
         // Generate melody with evaluation (candidate count varies by section importance)
         int candidate_count = MelodyDesigner::getCandidateCountForSection(part.type);
-        notes = designer.generateSectionWithEvaluation(section_tmpl, sctx, harmony, rng,
+        notes = designer.generateSectionWithEvaluation(section_tmpl, sctx, harmony, section_rng,
                                                        params.vocal_style,
                                                        params.melodic_complexity, candidate_count);
 
@@ -926,8 +930,8 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       if (part.type == SectionType::Chorus && params.hook_intensity != HookIntensity::Off) {
         std::optional<HookSkeleton> skeleton = designer.cachedHookSkeleton();
         if (!skeleton) {
-          constexpr uint32_t kChantMagic = 0x4348414E;  // "CHAN"
-          std::mt19937 chant_rng(params.seed ^ kChantMagic);
+          std::mt19937 chant_rng(
+              rng_util::saltedSeed(params.seed, rng_util::stream_salt::kVocalChant));
           skeleton =
               selectHookSkeleton(SectionType::Chorus, chant_rng,
                                  getPositionAwareIntensity(sctx.hook_intensity, 0, part.bars));
@@ -980,8 +984,8 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       recitation.keep_onsets = rhythm_locked;
       recitation.vocal_low = part_low;
       recitation.vocal_high = part_high;
-      constexpr uint32_t kRecitationMagic = 0x52454349;  // "RECI"
-      std::mt19937 recitation_rng(params.seed ^ kRecitationMagic ^ part_start);
+      std::mt19937 recitation_rng(
+          rng_util::saltedSeed(params.seed ^ part_start, rng_util::stream_salt::kVocalRecitation));
       placeRecitation(notes, part_start, part_end, recitation, harmony, recitation_rng);
     };
 
@@ -1018,8 +1022,8 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       // Later restatements get progressively more variation
       const bool opens_on_hook =
           section.type == SectionType::Chorus || section.type == SectionType::Drop;
-      PhraseVariation variation =
-          selectPhraseVariation(restated->reuse_count + 1, restated->exact_run, opens_on_hook, rng);
+      PhraseVariation variation = selectPhraseVariation(
+          restated->reuse_count + 1, restated->exact_run, opens_on_hook, section_rng);
       restated->reuse_count++;
       restated->exact_run = variation == PhraseVariation::Exact ? restated->exact_run + 1 : 0;
 
@@ -1035,7 +1039,7 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       }
 
       // Apply subtle variation for interest while maintaining recognizability
-      applyPhraseVariation(section_notes, variation, rng, head_end);
+      applyPhraseVariation(section_notes, variation, section_rng, head_end);
 
       // The restatement keeps the register it was written in. A later chorus's
       // occurrence lift is the head-lift pass's job; moving the whole phrase to
@@ -1058,8 +1062,8 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       // the counter below every threshold in exactly the songs the mechanism
       // exists for -- the ones whose choruses repeat.
       if (restated->contains_hook) {
-        designer.replayHookOccurrence(section_tmpl, section_notes, harmony, rng, section_vocal_low,
-                                      section_vocal_high);
+        designer.replayHookOccurrence(section_tmpl, section_notes, harmony, section_rng,
+                                      section_vocal_low, section_vocal_high);
       }
 
       // A section asking for fewer notes (an ochisabi chorus) sings the same

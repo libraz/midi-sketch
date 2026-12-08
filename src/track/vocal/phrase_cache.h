@@ -412,8 +412,8 @@ struct VocalRhythmCell {
 
 /// @brief Draw the rhythm cell of a section type from a stream of its own.
 inline VocalRhythmCell makeVocalRhythmCell(uint32_t seed, SectionType section_type) {
-  constexpr uint32_t kCellMagic = 0x43454C4C;  // "CELL"
-  std::mt19937 rng(seed ^ kCellMagic ^ (static_cast<uint32_t>(section_type) * 0x9E3779B9u));
+  const uint32_t keyed = seed ^ (static_cast<uint32_t>(section_type) * 0x9E3779B9u);
+  std::mt19937 rng(rng_util::saltedSeed(keyed, rng_util::stream_salt::kRhythmCell));
   VocalRhythmCell cell;
   for (float& value : cell.head) value = rng_util::rollUnit(rng);
   for (auto& bar : cell.tail) {

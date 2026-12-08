@@ -120,6 +120,7 @@ set(TEST_SOURCES
   midi/midi2_reader_test.cpp
   track/arpeggio_test.cpp
   track/leap_resolution_test.cpp
+  track/vocal_section_seed_test.cpp
   track/vocal_test.cpp
   track/vocal_helpers_test.cpp
   track/vocal_recitation_test.cpp

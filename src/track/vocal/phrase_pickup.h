@@ -43,9 +43,9 @@ constexpr Tick kMinNoteBeforePickup = TICKS_PER_BEAT;
 /// @param style Song-level value mixed in: the entry is a trait of the song, and the song is
 ///        its seed and its style
 inline PhraseEntry makePhraseEntry(uint32_t seed, uint32_t style, SectionType section_type) {
-  constexpr uint32_t kEntryMagic = 0x50494B55;  // "PIKU"
-  std::mt19937 rng(seed ^ kEntryMagic ^ (style * 0x85EBCA6Bu) ^
-                   (static_cast<uint32_t>(section_type) * 0x9E3779B9u));
+  const uint32_t keyed =
+      seed ^ (style * 0x85EBCA6Bu) ^ (static_cast<uint32_t>(section_type) * 0x9E3779B9u);
+  std::mt19937 rng(rng_util::saltedSeed(keyed, rng_util::stream_salt::kPhraseEntry));
   PhraseEntry entry;
   const float length = rng_util::rollUnit(rng);
   if (length < kEntryOnBarShare) {

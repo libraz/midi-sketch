@@ -130,6 +130,10 @@ inline constexpr uint32_t kBlueprint = 0x424C5052U;         // "BLPR"
 inline constexpr uint32_t kRhythmTemplate = 0x52544D50U;    // "RTMP"
 inline constexpr uint32_t kIntroStagger = 0x53544752U;      // "STGR"
 inline constexpr uint32_t kVelocityHumanize = 0x48554D56U;  // "HUMV"
+inline constexpr uint32_t kVocalChant = 0x4348414EU;        // "CHAN"
+inline constexpr uint32_t kVocalRecitation = 0x52454349U;   // "RECI"
+inline constexpr uint32_t kPhraseEntry = 0x50494B55U;       // "PIKU"
+inline constexpr uint32_t kRhythmCell = 0x43454C4CU;        // "CELL"
 /// One per track, indexed by TrackRole.
 inline constexpr std::array<uint32_t, kTrackCount> kTrack = {
     0x1B873593U,  // Vocal
