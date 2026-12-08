@@ -1210,48 +1210,91 @@ TEST_F(MotifRhythmLockTest, LockedPitchChorusReplaysTheFirstStatementPitches) {
 }
 
 TEST_F(MotifRhythmLockTest, InstrumentalBridgeAnswersTheRiffOnTheSameSubdivision) {
-  SongConfig config = createDefaultSongConfig(0);
-  config.blueprint_id = 1;
-  config.seed = 2;
-  config.bpm = 158;
-  config.target_duration_seconds = 233;
-  MidiSketch sketch;
-  sketch.generateFromConfig(config);
-  const auto& song = sketch.getSong();
-  const Section* bridge = findFirstMotifSection(song, SectionType::Bridge);
-  ASSERT_NE(bridge, nullptr);
-  ASSERT_EQ(bridge->bars, 16);
+  using OnsetVoices = std::map<Tick, std::vector<NoteEvent>>;
+  size_t answered_songs = 0;
+  size_t stab_songs = 0;
+  for (uint32_t seed = 1; seed <= 20; ++seed) {
+    SCOPED_TRACE(testing::Message() << "seed " << seed);
+    SongConfig config = createDefaultSongConfig(0);
+    config.blueprint_id = 1;
+    config.seed = seed;
+    config.bpm = 158;
+    config.target_duration_seconds = 233;
+    MidiSketch sketch;
+    sketch.generateFromConfig(config);
+    const auto& song = sketch.getSong();
+    const Section* bridge = findFirstMotifSection(song, SectionType::Bridge);
+    ASSERT_NE(bridge, nullptr);
+    ASSERT_EQ(bridge->bars, 16);
 
-  // Compare bars two and six: the same chord and the same place in the riff,
-  // after the staggered entry has finished.
-  std::map<Tick, NoteEvent> statement;
-  size_t matched = 0;
-  size_t lifted = 0;
-  for (const NoteEvent& note : song.motif().notes()) {
-    if (note.start_tick < bridge->start_tick || note.start_tick >= bridge->endTick()) continue;
-    const Tick relative = note.start_tick - bridge->start_tick;
-    const Tick bar = relative / TICKS_PER_BAR;
-    const Tick offset = relative % TICKS_PER_BAR;
+    // Compare bars two and six: the same chord and the same place in the riff,
+    // after the staggered entry has finished.
+    OnsetVoices statement;
+    OnsetVoices answer;
+    size_t sequence_steps = 0;
+    for (const NoteEvent& note : song.motif().notes()) {
+      if (note.start_tick < bridge->start_tick || note.start_tick >= bridge->endTick()) continue;
+      const Tick relative = note.start_tick - bridge->start_tick;
+      const Tick bar = relative / TICKS_PER_BAR;
+      const Tick offset = relative % TICKS_PER_BAR;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
-    for (size_t i = 0; i < note.transform_count; ++i) {
-      const auto& step = note.transform_steps[i];
-      if (step.type != TransformStepType::SequenceTranspose) continue;
-      EXPECT_TRUE(bar / 4 == 1 || bar / 4 == 3);
-      EXPECT_GE(offset, 2 * TICKS_PER_BEAT);
-      EXPECT_TRUE(step.output_pitch - step.input_pitch == 3 ||
-                  step.output_pitch - step.input_pitch == 4);
-    }
+      for (size_t i = 0; i < note.transform_count; ++i) {
+        const auto& step = note.transform_steps[i];
+        if (step.type != TransformStepType::SequenceTranspose) continue;
+        ++sequence_steps;
+        EXPECT_TRUE(bar / 4 == 1 || bar / 4 == 3);
+        EXPECT_GE(offset, 2 * TICKS_PER_BEAT);
+        EXPECT_TRUE(step.output_pitch - step.input_pitch == 3 ||
+                    step.output_pitch - step.input_pitch == 4);
+      }
 #endif
-    if (bar == 1) statement.emplace(offset, note);
-    if (bar != 5) continue;
-    auto original = statement.find(offset);
-    ASSERT_NE(original, statement.end());
-    EXPECT_EQ(note.duration, original->second.duration);
-    ++matched;
-    if (offset >= 2 * TICKS_PER_BEAT && note.note >= original->second.note + 2) ++lifted;
+      if (bar == 1) statement[offset].push_back(note);
+      if (bar == 5) answer[offset].push_back(note);
+    }
+
+    // A riff may sound two voices on one onset, so an onset is compared as a set.
+    auto by_pitch = [](const NoteEvent& a, const NoteEvent& b) { return a.note < b.note; };
+    for (auto& [offset, voices] : statement) {
+      std::sort(voices.begin(), voices.end(), by_pitch);
+      EXPECT_EQ(answer.count(offset), 1u) << "statement onset " << offset << " not restated";
+    }
+    size_t lifted = 0;
+    for (auto& [offset, voices] : answer) {
+      std::sort(voices.begin(), voices.end(), by_pitch);
+      const auto original = statement.find(offset);
+      ASSERT_NE(original, statement.end()) << "onset " << offset << " not in the statement";
+      for (const NoteEvent& voice : voices) {
+        EXPECT_TRUE(
+            std::any_of(original->second.begin(), original->second.end(),
+                        [&](const NoteEvent& stated) { return stated.duration == voice.duration; }))
+            << "onset " << offset;
+      }
+      if (offset < 2 * TICKS_PER_BEAT || voices.size() != original->second.size()) continue;
+      for (size_t i = 0; i < voices.size(); ++i) {
+        if (voices[i].note >= original->second[i].note + 2) ++lifted;
+      }
+    }
+
+    // A chord stab is the chord spelled as rhythm; a third higher it would
+    // leave the harmony it states, so the bridge restates it unanswered.
+    const bool stabs =
+        sketch.getParams().motif.rhythm_template == MotifRhythmTemplate::ChordPulseStabs;
+    if (stabs) {
+      ++stab_songs;
+      EXPECT_EQ(sequence_steps, 0u);
+    }
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+    // The step is the writer saying it answered; the lift is the answer heard.
+    if (sequence_steps > 0) {
+      ++answered_songs;
+      EXPECT_GT(lifted, 0u);
+    }
+#else
+    if (!stabs && lifted > 0) ++answered_songs;
+#endif
   }
-  EXPECT_EQ(matched, statement.size());
-  EXPECT_GT(lifted, 0u);
+  EXPECT_GT(stab_songs, 0u);
+  EXPECT_GT(answered_songs, 0u);
 }
 
 // Test that Motif notes are properly registered for collision detection
