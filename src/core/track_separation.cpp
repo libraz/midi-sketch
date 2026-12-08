@@ -703,7 +703,7 @@ void anchorBassStrongBeats(MidiTrack& bass, const std::vector<Section>& sections
 
 void breakLongPitchRuns(MidiTrack& track, const IHarmonyContext& harmony, uint8_t low, uint8_t high,
                         int max_run, TrackRole role, const std::vector<Section>& sections,
-                        uint8_t chorus_peak, uint8_t leap_budget) {
+                        const ChorusPeaks& chorus_peak, uint8_t leap_budget) {
   auto& notes = track.notes();
   if (notes.size() < static_cast<size_t>(max_run + 1)) {
     return;

@@ -899,30 +899,42 @@ void enforceSectionCeiling(std::vector<NoteEvent>& notes, const IHarmonyContext&
   }
 }
 
-uint8_t realizedChorusPeak(const std::vector<NoteEvent>& notes,
-                           const std::vector<Section>& sections) {
-  uint8_t peak = 0;
+ChorusPeaks realizedChorusPeaks(const std::vector<NoteEvent>& notes,
+                                const std::vector<Section>& sections) {
+  std::vector<uint8_t> hook(sections.size(), 0);
   for (const auto& note : notes) {
-    for (const auto& section : sections) {
+    for (size_t idx = 0; idx < sections.size(); ++idx) {
+      const Section& section = sections[idx];
       if (note.start_tick < section.start_tick || note.start_tick >= section.endTick()) continue;
       if (section.type == SectionType::Chorus || section.type == SectionType::Drop) {
-        peak = std::max(peak, note.note);
+        hook[idx] = std::max(hook[idx], note.note);
       }
       break;
     }
   }
-  return peak;
+  ChorusPeaks peaks;
+  peaks.led_into.assign(sections.size(), 0);
+  uint8_t next = 0;
+  for (size_t idx = sections.size(); idx-- > 0;) {
+    peaks.led_into[idx] = next;
+    if (hook[idx] > 0) next = hook[idx];
+    peaks.song = std::max(peaks.song, hook[idx]);
+  }
+  return peaks;
 }
 
-uint8_t vocalCeilingAt(Tick tick, const std::vector<Section>& sections, uint8_t chorus_peak,
+uint8_t vocalCeilingAt(Tick tick, const std::vector<Section>& sections, const ChorusPeaks& peaks,
                        uint8_t vocal_high) {
-  if (chorus_peak == 0) return vocal_high;
-  for (const auto& section : sections) {
+  if (peaks.song == 0) return vocal_high;
+  for (size_t idx = 0; idx < sections.size(); ++idx) {
+    const Section& section = sections[idx];
     if (tick < section.start_tick || tick >= section.endTick()) continue;
     if (section.type == SectionType::Chorus || section.type == SectionType::Drop) {
       return vocal_high;
     }
-    return static_cast<uint8_t>(std::min(static_cast<int>(vocal_high), chorus_peak - 1));
+    const uint8_t led_into = idx < peaks.led_into.size() ? peaks.led_into[idx] : 0;
+    const int reference = led_into > 0 ? led_into : peaks.song;
+    return static_cast<uint8_t>(std::min(static_cast<int>(vocal_high), reference - 1));
   }
   return vocal_high;
 }
@@ -1072,8 +1084,8 @@ void lowerSpanAsUnit(std::vector<NoteEvent>& line, size_t begin, size_t end,
 void capNonChorusBelowChorusPeak(std::vector<NoteEvent>& notes, const IHarmonyContext& harmony,
                                  const std::vector<Section>& sections,
                                  const std::vector<PhraseStart>& phrase_starts, uint8_t vocal_low) {
-  const uint8_t chorus_peak = realizedChorusPeak(notes, sections);
-  if (chorus_peak == 0) return;
+  const ChorusPeaks chorus_peak = realizedChorusPeaks(notes, sections);
+  if (chorus_peak.song == 0) return;
 
   // Lower each planned phrase that crosses its ceiling as a unit, so its
   // contour survives. A change of ceiling ends a phrase as well.

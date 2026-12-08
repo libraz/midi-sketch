@@ -1900,6 +1900,41 @@ TEST(NonChorusCapTest, ARepairAsksItsDirectionAcrossAPhraseStartWithNoBreath) {
   EXPECT_LT(joined[2].note, 76);
 }
 
+TEST(NonChorusCapTest, AVerseIsHeldUnderTheChorusItLeadsIntoNotTheSongsHighest) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 2, 4, 5, 7});
+
+  // Two verse-chorus pairs. The first chorus peaks at C5, the second at G5.
+  std::vector<Section> sections;
+  const SectionType types[] = {SectionType::A, SectionType::Chorus, SectionType::A,
+                               SectionType::Chorus};
+  for (uint8_t idx = 0; idx < 4; ++idx) {
+    Section section;
+    section.type = types[idx];
+    section.bars = 1;
+    section.start_bar = idx;
+    section.start_tick = idx * TICKS_PER_BAR;
+    sections.push_back(section);
+  }
+  std::vector<NoteEvent> notes;
+  appendQuarters(notes, 0, {67, 72, 74, 72});
+  appendQuarters(notes, TICKS_PER_BAR, {67, 72, 67});
+  appendQuarters(notes, 2 * TICKS_PER_BAR, {67, 72, 74, 72});
+  appendQuarters(notes, 3 * TICKS_PER_BAR, {72, 79, 76});
+  capNonChorusBelowChorusPeak(notes, harmony, sections, {}, 55);
+
+  for (size_t idx = 0; idx < 4; ++idx) {
+    EXPECT_LT(notes[idx].note, 72) << "first verse note " << idx << " reaches its chorus";
+  }
+  // The second verse sits under a chorus that goes higher, and stays as written.
+  EXPECT_EQ(notes[7].note, 67);
+  EXPECT_EQ(notes[8].note, 72);
+  EXPECT_EQ(notes[9].note, 74);
+  EXPECT_EQ(notes[10].note, 72);
+}
+
 TEST(RestateChorusHeadTest, ACopyDoesNotRepeatAnUncopiedNeighbourWhereTheHeadMoved) {
   test::StubHarmonyContext harmony;
   harmony.setAllPitchesSafe(true);
@@ -2175,7 +2210,8 @@ TEST(VocalBendRenderTest, AGlideAimsAtThePitchARunBreakLeftBehind) {
       decidedNote(kRunLength * TICK_QUARTER, TICK_QUARTER, kRunPitch + 1, BendDecision{}));
   harmony.registerTrack(vocal, TrackRole::Vocal);
 
-  breakLongPitchRuns(vocal, harmony, 55, 84, 4, TrackRole::Vocal, {}, 84, kDefaultMaxLeapSemitones);
+  breakLongPitchRuns(vocal, harmony, 55, 84, 4, TrackRole::Vocal, {}, ChorusPeaks{84, {}},
+                     kDefaultMaxLeapSemitones);
   size_t whole_or_half_steps = 0;
   bool broken = false;
   for (size_t idx = 0; idx + 1 < vocal.notes().size(); ++idx) {

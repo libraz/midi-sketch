@@ -32,6 +32,7 @@
 
 namespace midisketch {
 
+struct ChorusPeaks;
 class MidiTrack;
 class IHarmonyContext;
 
@@ -83,13 +84,13 @@ void anchorBassStrongBeats(MidiTrack& bass, const std::vector<Section>& sections
 /// count toward a run but are never moved, so a run they lengthen is broken at
 /// the latest unflagged note in it.
 ///
-/// @param chorus_peak The line's realized peak, so the break does not invent a
+/// @param chorus_peak The line's realized hook peaks, so the break does not invent a
 ///        new high point outside the shape the chorus already established
 /// @param leap_budget Song-wide leap budget (melody::resolveContextMaxLeap); a break keeps
 ///        the leaps to the notes it adjoins inside it, or the run stays
 void breakLongPitchRuns(MidiTrack& track, const IHarmonyContext& harmony, uint8_t low, uint8_t high,
                         int max_run, TrackRole role, const std::vector<Section>& sections,
-                        uint8_t chorus_peak, uint8_t leap_budget);
+                        const ChorusPeaks& chorus_peak, uint8_t leap_budget);
 
 }  // namespace midisketch
 

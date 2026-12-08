@@ -285,27 +285,32 @@ void enforceSectionCeiling(std::vector<NoteEvent>& notes, const IHarmonyContext&
                            uint8_t vocal_low, uint8_t vocal_high,
                            const std::vector<NoteEvent>* line = nullptr);
 
+/// Realized hook peaks of a vocal line.
+struct ChorusPeaks {
+  /// Highest note sung in any Chorus or Drop; 0 when none is
+  uint8_t song = 0;
+  /// Per section, the peak of the next sung hook; 0 when none follows
+  std::vector<uint8_t> led_into;
+};
+
 /**
- * @brief Highest pitch the hook sections (Chorus/Drop) actually reached.
+ * @brief Highest pitch the line reaches in its hook sections.
  *
- * The register ladder gives the Chorus headroom, but a conjunct Chorus melody
- * may never use it. What the Chorus sang, not what it was allowed to sing, is
- * what a Verse or Pre-chorus has to stay under.
- *
- * @param notes Vocal notes to measure
+ * @param notes Vocal notes (absolute ticks)
  * @param sections Arrangement sections
- * @return The realized peak, or 0 when no note falls in a hook section
+ * @return The song's hook peak, and per section the peak of the hook it leads into
  */
-uint8_t realizedChorusPeak(const std::vector<NoteEvent>& notes,
-                           const std::vector<Section>& sections);
+ChorusPeaks realizedChorusPeaks(const std::vector<NoteEvent>& notes,
+                                const std::vector<Section>& sections);
 
 /**
  * @brief Upper bound a vocal note may occupy for the peak to stay in the hook.
  *
- * Hook sections keep the configured ceiling; every other section stops one
- * semitone below the realized Chorus peak, so a tie cannot move the global
- * melodic peak out of the hook. A tick outside every section has no register
- * ladder to reason about and keeps the configured ceiling.
+ * Hook sections keep the configured ceiling. Every other section stops one
+ * semitone below the peak of the hook it leads into, so a verse or pre-chorus
+ * does not reach what its own chorus is about to; a section no hook follows
+ * stops below the song's hook peak. A tick outside every section has no
+ * register ladder to reason about and keeps the configured ceiling.
  *
  * Every pass that may RAISE a vocal pitch on the finished line asks this
  * instead of using the song-wide ceiling; bounding the search is what keeps
@@ -313,10 +318,10 @@ uint8_t realizedChorusPeak(const std::vector<NoteEvent>& notes,
  *
  * @param tick Note position
  * @param sections Arrangement sections
- * @param chorus_peak Realized Chorus peak (see realizedChorusPeak); 0 disables
+ * @param peaks Realized hook peaks (see realizedChorusPeaks); no sung hook disables
  * @param vocal_high Configured vocal range high limit
  */
-uint8_t vocalCeilingAt(Tick tick, const std::vector<Section>& sections, uint8_t chorus_peak,
+uint8_t vocalCeilingAt(Tick tick, const std::vector<Section>& sections, const ChorusPeaks& peaks,
                        uint8_t vocal_high);
 
 /**

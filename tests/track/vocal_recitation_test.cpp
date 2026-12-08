@@ -323,7 +323,8 @@ TEST(VocalHookChantTest, ChantSurvivesTheSamePitchRunGuards) {
   breakConsecutiveSamePitch(chanted, harmony, 55, 84, 2);
   MidiTrack track;
   for (const auto& note : chanted) track.addNote(note);
-  breakLongPitchRuns(track, harmony, 55, 84, 2, TrackRole::Vocal, {}, 84, kDefaultMaxLeapSemitones);
+  breakLongPitchRuns(track, harmony, 55, 84, 2, TrackRole::Vocal, {}, ChorusPeaks{84, {}},
+                     kDefaultMaxLeapSemitones);
   const auto& after = track.notes();
   for (int idx = 0; idx < placed; ++idx) {
     EXPECT_EQ(after[static_cast<size_t>(idx)].note, 64) << "chant note " << idx << " moved";
@@ -357,7 +358,8 @@ TEST(VocalRunBreakTest, ABreakNeverLandsOnAPitchAnotherTrackIsSounding) {
   bare.initialize(arrangement, getChordProgression(0), Mood::StraightPop);
   MidiTrack control = runTrack();
   bare.registerTrack(control, TrackRole::Vocal);
-  breakLongPitchRuns(control, bare, 55, 84, 4, TrackRole::Vocal, {}, 84, kDefaultMaxLeapSemitones);
+  breakLongPitchRuns(control, bare, 55, 84, 4, TrackRole::Vocal, {}, ChorusPeaks{84, {}},
+                     kDefaultMaxLeapSemitones);
   const NoteEvent& control_break = control.notes().back();
   ASSERT_NE(control_break.note, kRunPitch) << "the control must break the run";
 
@@ -368,7 +370,7 @@ TEST(VocalRunBreakTest, ABreakNeverLandsOnAPitchAnotherTrackIsSounding) {
                        TrackRole::Chord);
   MidiTrack guarded = runTrack();
   harmony.registerTrack(guarded, TrackRole::Vocal);
-  breakLongPitchRuns(guarded, harmony, 55, 84, 4, TrackRole::Vocal, {}, 84,
+  breakLongPitchRuns(guarded, harmony, 55, 84, 4, TrackRole::Vocal, {}, ChorusPeaks{84, {}},
                      kDefaultMaxLeapSemitones);
   EXPECT_NE(guarded.notes().back().note, control_break.note)
       << "the break doubled the chord voice at " << static_cast<int>(control_break.note);
@@ -393,8 +395,8 @@ TEST(VocalRunBreakTest, ABreakKeepsTheLeapToTheNoteBeforeItInsideTheBudget) {
                                              TICKS_PER_BEAT, kRunPitch, 90));
     }
     harmony.registerTrack(track, TrackRole::Vocal);
-    breakLongPitchRuns(track, harmony, 55, 84, 4, TrackRole::Vocal, arrangement.sections(), 84,
-                       leap_budget);
+    breakLongPitchRuns(track, harmony, 55, 84, 4, TrackRole::Vocal, arrangement.sections(),
+                       ChorusPeaks{84, {}}, leap_budget);
     return std::abs(static_cast<int>(track.notes().back().note) - kRunPitch);
   };
 
@@ -405,6 +407,50 @@ TEST(VocalRunBreakTest, ABreakKeepsTheLeapToTheNoteBeforeItInsideTheBudget) {
   // One semitone less than that choice needs: the break lands nearer or the run stays.
   const uint8_t budget = static_cast<uint8_t>(free_leap - 1);
   EXPECT_LE(brokenLeap(budget), budget);
+}
+
+TEST(VocalRunBreakTest, ABreakStaysUnderTheChorusTheVerseLeadsInto) {
+  // A verse, its chorus, then a later chorus that goes higher.
+  std::vector<Section> built;
+  const SectionType types[] = {SectionType::A, SectionType::Chorus, SectionType::Chorus};
+  for (uint8_t idx = 0; idx < 3; ++idx) {
+    Section section;
+    section.type = types[idx];
+    section.start_bar = static_cast<uint8_t>(2 * idx);
+    section.start_tick = 2 * idx * TICKS_PER_BAR;
+    section.bars = 2;
+    section.name = idx == 0 ? "A" : "Chorus";
+    built.push_back(section);
+  }
+  const Arrangement arrangement(built);
+  constexpr uint8_t kRunPitch = 71;  // one below the first chorus's C5
+  constexpr int kRunLength = 5;
+
+  auto highestAfterBreak = [&](const ChorusPeaks& peaks) {
+    HarmonyContext harmony;
+    harmony.initialize(arrangement, getChordProgression(0), Mood::StraightPop);
+    MidiTrack track;
+    for (int idx = 0; idx < kRunLength; ++idx) {
+      track.addNote(NoteEventBuilder::create(static_cast<Tick>(idx) * TICKS_PER_BEAT,
+                                             TICKS_PER_BEAT, kRunPitch, 90));
+    }
+    harmony.registerTrack(track, TrackRole::Vocal);
+    breakLongPitchRuns(track, harmony, 55, 84, 4, TrackRole::Vocal, arrangement.sections(), peaks,
+                       kDefaultMaxLeapSemitones);
+    uint8_t highest = 0;
+    bool broken = false;
+    for (const auto& note : track.notes()) {
+      highest = std::max(highest, note.note);
+      broken = broken || note.note != kRunPitch;
+    }
+    EXPECT_TRUE(broken) << "the run must be broken";
+    return highest;
+  };
+
+  // Control: told only the song's peak, the break's first choice is the step up.
+  ASSERT_GT(highestAfterBreak(ChorusPeaks{79, {}}), kRunPitch);
+
+  EXPECT_LE(highestAfterBreak(ChorusPeaks{79, {72, 79, 0}}), kRunPitch);
 }
 
 TEST(VocalHookChantTest, RestatedChorusHeadCarriesTheChant) {
