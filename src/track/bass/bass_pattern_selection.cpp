@@ -61,7 +61,8 @@ BassPattern adjustPatternSparser(BassPattern pattern) { return kBassTransformer.
 
 // RhythmSync-aware density adjustment: at high BPM (>=150), promote sparse patterns
 // to Driving (8th note pulse) for rhythmic drive. At mid-high BPM (140-149), allow
-// sparsification but prevent degradation to RootFifth/WholeNote. Below 140, conventional.
+// sparsification but prevent degradation to RootFifth/WholeNote. Below 140, thin one
+// level: that keeps the verse under the chorus and the held riff recurring.
 BassPattern applyRhythmSyncDensityAdjust(BassPattern pattern, uint16_t bpm) {
   if (bpm >= 150) {
     // High BPM: promote sparse patterns to Driving (8th note pulse)
@@ -76,7 +77,7 @@ BassPattern applyRhythmSyncDensityAdjust(BassPattern pattern, uint16_t bpm) {
     if (candidate == BassPattern::RootFifth || candidate == BassPattern::WholeNote) return pattern;
     return candidate;
   }
-  return adjustPatternSparser(pattern);  // Low BPM: conventional behavior
+  return adjustPatternSparser(pattern);  // Low BPM: section contrast and riff recurrence
 }
 
 // Adjust pattern one level denser (increase density/aggression)
@@ -340,10 +341,7 @@ BassPattern selectPatternWithPolicy(BassRiffCache& cache, const Section& section
                              section.getEffectiveBackingDensity(), rng);
       });
 
-  // RhythmSync paradigm: adjust bass density based on BPM.
-  // High BPM (>=150): promote sparse patterns to Driving for rhythmic pulse.
-  // Mid-high BPM (140-149): prevent degradation to RootFifth/WholeNote.
-  // Low BPM: conventional sparsification since motif drives the rhythm.
+  // RhythmSync: the tempo promotes or thins the pattern.
   if (params.paradigm == GenerationParadigm::RhythmSync) {
     base_pattern = applyRhythmSyncDensityAdjust(base_pattern, params.bpm);
   }
@@ -388,8 +386,7 @@ BassPattern selectPatternWithPolicyForVocal(BassRiffCache& cache, const Section&
       cache, section.type, sec_idx, params, rng,
       [&]() { return selectPatternForVocalDensity(vocal_density, section, params, rng); });
 
-  // RhythmSync paradigm: adjust bass density based on BPM.
-  // High BPM (>=150): promote sparse to Driving. Mid-high: prevent over-degradation.
+  // RhythmSync: the tempo promotes or thins the pattern.
   if (params.paradigm == GenerationParadigm::RhythmSync) {
     pattern = applyRhythmSyncDensityAdjust(pattern, params.bpm);
   }
