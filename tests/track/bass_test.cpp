@@ -1276,69 +1276,6 @@ TEST_F(BassTest, RnBSoulPatternGeneratesBass) {
 // Bass Articulation Tests
 // ============================================================================
 
-TEST_F(BassTest, DrivingPatternHasStaccatoOnEven8thNotes) {
-  // Driving pattern should have staccato (shorter notes) on even 8th positions
-  // This creates a punchy, driving bass feel
-
-  // Use EnergeticDance which tends to use Driving pattern
-  params_.mood = Mood::EnergeticDance;
-  params_.structure = StructurePattern::StandardPop;
-  params_.seed = 42;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().bass();
-  const auto& sections = gen.getSong().arrangement().sections();
-
-  // Find Chorus sections (where Driving pattern is most likely used)
-  for (const auto& section : sections) {
-    if (section.type != SectionType::Chorus) continue;
-
-    Tick section_end = section.endTick();
-
-    // Collect durations at different beat positions
-    std::vector<Tick> on_beat_durations;
-    std::vector<Tick> off_8th_durations;
-
-    for (const auto& note : track.notes()) {
-      if (note.start_tick >= section.start_tick && note.start_tick < section_end) {
-        Tick pos_in_bar = note.start_tick % TICKS_PER_BAR;
-        Tick pos_in_beat = pos_in_bar % TICKS_PER_BEAT;
-
-        // On-beat: position 0 within beat
-        if (pos_in_beat < TICKS_PER_BEAT / 8) {
-          on_beat_durations.push_back(note.duration);
-        }
-        // Even 8th off-beat: half-beat position (position 2 in 8th note grid per beat)
-        else if (static_cast<Tick>(std::abs(static_cast<int>(pos_in_beat) -
-                                            static_cast<int>(TICKS_PER_BEAT / 2))) <
-                 TICKS_PER_BEAT / 8) {
-          off_8th_durations.push_back(note.duration);
-        }
-      }
-    }
-
-    if (!on_beat_durations.empty() && !off_8th_durations.empty()) {
-      // Calculate average durations
-      auto calcAvg = [](const std::vector<Tick>& vec) -> double {
-        Tick total = 0;
-        for (Tick val : vec) total += val;
-        return static_cast<double>(total) / vec.size();
-      };
-
-      double avg_on_beat = calcAvg(on_beat_durations);
-      double avg_off_8th = calcAvg(off_8th_durations);
-
-      // Staccato notes should be shorter (gate ~0.6) than normal notes (gate ~1.0)
-      // We expect off-8th durations to be noticeably shorter
-      EXPECT_LT(avg_off_8th, avg_on_beat * 1.1)
-          << "Driving pattern: even 8th notes should be shorter (staccato) "
-          << "(on_beat=" << avg_on_beat << ", off_8th=" << avg_off_8th << ")";
-    }
-  }
-}
-
 TEST_F(BassTest, WholeNoteBalladHasLegato) {
   // Legato is how much of its space a note fills, not how many ticks it lasts.
   // Stated in ticks the claim moves whenever anything changes how often the
@@ -2354,18 +2291,24 @@ TEST(BassArticulationTest, NoArticulationHoldsANoteIntoTheNextOne) {
   for (int pattern = 0; pattern <= static_cast<int>(BassPattern::FastRun); ++pattern) {
     for (Mood mood : {Mood::StraightPop, Mood::Ballad}) {
       for (Tick step : {TICK_SIXTEENTH, TICK_EIGHTH, TICK_QUARTER, TICK_HALF}) {
-        for (bool legato_eighths : {false, true}) {
-          MidiTrack track = stepwiseLine(step);
-          applyBassArticulationBySection(track, {}, static_cast<BassPattern>(pattern), mood,
-                                         legato_eighths);
-          const auto& notes = track.notes();
-          for (size_t i = 0; i + 1 < notes.size(); ++i) {
-            EXPECT_LE(notes[i].start_tick + notes[i].duration, notes[i + 1].start_tick)
-                << "pattern " << pattern << " step " << step << " note " << i;
-          }
+        MidiTrack track = stepwiseLine(step);
+        applyBassArticulationBySection(track, {}, static_cast<BassPattern>(pattern), mood);
+        const auto& notes = track.notes();
+        for (size_t i = 0; i + 1 < notes.size(); ++i) {
+          EXPECT_LE(notes[i].start_tick + notes[i].duration, notes[i + 1].start_tick)
+              << "pattern " << pattern << " step " << step << " note " << i;
         }
       }
     }
+  }
+}
+
+// An eighth pulse is one note value: the off-beat is held as long as the beat.
+TEST(BassArticulationTest, AnEighthPulseHoldsTheOffBeatAsLongAsTheBeat) {
+  MidiTrack pulse = stepwiseLine(TICK_EIGHTH);
+  applyBassArticulation(pulse, BassPattern::Driving, Mood::EnergeticDance);
+  for (const auto& note : pulse.notes()) {
+    EXPECT_EQ(note.duration, TICK_EIGHTH - kBassRelease) << "at tick " << note.start_tick;
   }
 }
 

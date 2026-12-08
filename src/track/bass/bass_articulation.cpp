@@ -22,7 +22,6 @@ namespace midisketch {
 // Bass Articulation Post-Processing
 // ============================================================================
 // Applies articulation to bass notes based on pattern and position.
-// - Driving: staccato on even 8th notes
 // - Walking: legato when step interval is 2nd
 // - Syncopated: mute notes on off-beats
 // - WholeNote + Ballad: legato throughout
@@ -39,8 +38,7 @@ namespace {
 /// @param curr_pitch Current note pitch
 /// @return Appropriate articulation type
 BassArticulation determineArticulation(BassPattern pattern, Mood mood, Tick note_tick,
-                                       Tick bar_start, int prev_pitch, int curr_pitch,
-                                       bool legato_eighths) {
+                                       Tick bar_start, int prev_pitch, int curr_pitch) {
   Tick pos_in_bar = note_tick - bar_start;
   int beat_in_bar = static_cast<int>(pos_in_bar / TICK_QUARTER);
   int sixteenth_in_beat = static_cast<int>((pos_in_bar % TICK_QUARTER) / TICK_SIXTEENTH);
@@ -52,14 +50,6 @@ BassArticulation determineArticulation(BassPattern pattern, Mood mood, Tick note
 
   // Pattern-specific articulations
   switch (pattern) {
-    case BassPattern::Driving:
-      // Staccato on even 8th notes (positions 2, 4, 6 in the bar).
-      // RhythmSync references play full-length 8th pulses, so keep Normal.
-      if (!legato_eighths && pos_in_bar % TICK_QUARTER == TICK_EIGHTH) {
-        return BassArticulation::Staccato;
-      }
-      break;
-
     case BassPattern::Walking:
       // Legato when step interval is a 2nd (1 or 2 semitones)
       if (prev_pitch > 0) {
@@ -110,8 +100,7 @@ BassPattern findSectionPattern(Tick tick, const std::vector<BassSectionPattern>&
 }
 
 template <typename PatternResolver>
-void applyBassArticulationResolved(MidiTrack& track, PatternResolver resolve_pattern, Mood mood,
-                                   bool legato_eighths) {
+void applyBassArticulationResolved(MidiTrack& track, PatternResolver resolve_pattern, Mood mood) {
   auto& notes = track.notes();
   if (notes.empty()) return;
 
@@ -126,8 +115,8 @@ void applyBassArticulationResolved(MidiTrack& track, PatternResolver resolve_pat
     BassPattern pattern = resolve_pattern(note.start_tick);
 
     // Determine articulation
-    BassArticulation art = determineArticulation(pattern, mood, note.start_tick, bar_start,
-                                                 prev_pitch, note.note, legato_eighths);
+    BassArticulation art =
+        determineArticulation(pattern, mood, note.start_tick, bar_start, prev_pitch, note.note);
 
     // Apply gate modification
     float gate_mult = getArticulationGate(art);
@@ -171,19 +160,19 @@ void applyBassArticulationResolved(MidiTrack& track, PatternResolver resolve_pat
 // Public Articulation API
 // ============================================================================
 
-void applyBassArticulation(MidiTrack& track, BassPattern pattern, Mood mood, bool legato_eighths) {
-  applyBassArticulationResolved(track, [pattern](Tick) { return pattern; }, mood, legato_eighths);
+void applyBassArticulation(MidiTrack& track, BassPattern pattern, Mood mood) {
+  applyBassArticulationResolved(track, [pattern](Tick) { return pattern; }, mood);
 }
 
 void applyBassArticulationBySection(MidiTrack& track,
                                     const std::vector<BassSectionPattern>& section_patterns,
-                                    BassPattern fallback_pattern, Mood mood, bool legato_eighths) {
+                                    BassPattern fallback_pattern, Mood mood) {
   applyBassArticulationResolved(
       track,
       [&section_patterns, fallback_pattern](Tick tick) {
         return findSectionPattern(tick, section_patterns, fallback_pattern);
       },
-      mood, legato_eighths);
+      mood);
 }
 
 void placeBassOnGrid(std::vector<NoteEvent>& notes, const std::function<Tick(Tick)>& resolve,

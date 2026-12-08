@@ -759,7 +759,7 @@ TEST_F(BassWithVocalTest, ArticulationUsesPatternForEachSection) {
   second.start_tick = TICKS_PER_BAR;
   second.bars = 1;
   second.track_mask = TrackMask::Bass;
-  second.bass_style_hint = static_cast<uint8_t>(BassPattern::Driving) + 1;
+  second.bass_style_hint = static_cast<uint8_t>(BassPattern::Walking) + 1;
   sections.push_back(second);
 
   song.setArrangement(Arrangement(sections));
@@ -775,22 +775,26 @@ TEST_F(BassWithVocalTest, ArticulationUsesPatternForEachSection) {
   std::mt19937 rng(params_.seed);
   generateBassTrack(bass_track, song, params_, rng, harmony, nullptr, nullptr);
 
-  bool found_driving_off_eighth = false;
-  for (const auto& note : bass_track.notes()) {
-    if (note.start_tick < second.start_tick || note.start_tick >= second.endTick()) {
+  // Only Walking connects a step of a second to the note after it; any other
+  // pattern, the fallback included, releases before the next onset.
+  const auto& notes = bass_track.notes();
+  bool found_connected_step = false;
+  for (size_t i = 1; i + 1 < notes.size(); ++i) {
+    const auto& note = notes[i];
+    if (note.start_tick <= second.start_tick || note.start_tick >= second.endTick()) {
       continue;
     }
-    if ((note.start_tick % TICK_QUARTER) != TICK_EIGHTH) {
+    if (std::abs(static_cast<int>(note.note) - static_cast<int>(notes[i - 1].note)) > 2) {
       continue;
     }
 
-    found_driving_off_eighth = true;
-    EXPECT_LE(note.duration, static_cast<Tick>(TICK_EIGHTH * 0.6))
-        << "Second section should use its Driving pattern for staccato off-eighth articulation";
+    found_connected_step = true;
+    EXPECT_EQ(note.start_tick + note.duration, notes[i + 1].start_tick)
+        << "Second section should be articulated as its own Walking pattern, at tick "
+        << note.start_tick;
   }
 
-  EXPECT_TRUE(found_driving_off_eighth)
-      << "Driving section should generate off-eighth notes for articulation regression coverage";
+  EXPECT_TRUE(found_connected_step) << "Walking section should generate a step of a second";
 }
 
 // ============================================================================

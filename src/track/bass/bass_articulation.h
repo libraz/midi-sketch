@@ -30,11 +30,10 @@ class IHarmonyContext;
 
 /// @brief Bass articulation style affecting gate length and velocity.
 enum class BassArticulation : uint8_t {
-  Normal,    ///< written length less the release (default sustain)
-  Staccato,  ///< gate 50%, for Driving pattern
-  Legato,    ///< the full written length, no release
-  Mute,      ///< gate 25%, velocity -30%, funk ghost notes
-  Accent     ///< Normal's length, velocity +15%, beat head emphasis
+  Normal,  ///< written length less the release (default sustain)
+  Legato,  ///< the full written length, no release
+  Mute,    ///< gate 25%, velocity -30%, funk ghost notes
+  Accent   ///< Normal's length, velocity +15%, beat head emphasis
 };
 
 /// Silence a held note leaves before the next onset. Ten reference basses keep
@@ -47,8 +46,6 @@ constexpr Tick kBassRelease = TICK_SIXTEENTH / 12;
 /// @return Gate multiplier (0.25 - 1.0)
 inline float getArticulationGate(BassArticulation art) {
   switch (art) {
-    case BassArticulation::Staccato:
-      return 0.50f;  // Short, punchy
     case BassArticulation::Mute:
       return 0.25f;  // Very short, muted
     case BassArticulation::Legato:
@@ -81,8 +78,6 @@ inline int getArticulationVelocityDelta(BassArticulation art) {
       return -30;  // Much softer for ghost notes
     case BassArticulation::Accent:
       return +15;  // Emphasized
-    case BassArticulation::Staccato:
-      return -5;  // Slightly softer
     case BassArticulation::Legato:
       return -3;  // Slightly softer for smoothness
     case BassArticulation::Normal:
@@ -94,7 +89,6 @@ inline int getArticulationVelocityDelta(BassArticulation art) {
 /// @brief Apply articulation to bass notes for human-like performance.
 ///
 /// Pattern-specific articulations:
-/// - Driving: staccato on even 8th notes
 /// - Walking: legato when step interval is 2nd
 /// - Syncopated: mute notes on off-beats
 /// - WholeNote + Ballad: legato throughout
@@ -103,10 +97,7 @@ inline int getArticulationVelocityDelta(BassArticulation art) {
 /// @param track Bass track to modify (in-place)
 /// @param pattern Current bass pattern (affects articulation choices)
 /// @param mood Current mood (affects articulation for WholeNote)
-/// @param legato_eighths RhythmSync: skip Driving off-8th staccato (references
-/// play full-length 8th pulses; short_pulse_ratio 0.0)
-void applyBassArticulation(MidiTrack& track, BassPattern pattern, Mood mood,
-                           bool legato_eighths = false);
+void applyBassArticulation(MidiTrack& track, BassPattern pattern, Mood mood);
 
 /// @brief Articulate a whole track from the patterns its sections generated.
 ///
@@ -115,8 +106,7 @@ void applyBassArticulation(MidiTrack& track, BassPattern pattern, Mood mood,
 /// falls back to the pattern given here.
 void applyBassArticulationBySection(MidiTrack& track,
                                     const std::vector<BassSectionPattern>& section_patterns,
-                                    BassPattern fallback_pattern, Mood mood,
-                                    bool legato_eighths = false);
+                                    BassPattern fallback_pattern, Mood mood);
 
 /// @brief Move bass notes onto the rhythm section's grid.
 ///
