@@ -77,6 +77,12 @@ struct PhraseEntry {
   Tick pickupTicks() const { return pickup_eighths * TICK_EIGHTH; }
 };
 
+/// @brief Where a planned phrase begins in the finished line.
+struct PhraseStart {
+  Tick tick = 0;      ///< Onset the phrase is entered at, its pickup included
+  bool soft = false;  ///< The locked rhythm has no rest here, so the line runs on across it
+};
+
 /// @brief Complete phrase plan for a section.
 ///
 /// Contains all phrases for a single section along with section metadata.

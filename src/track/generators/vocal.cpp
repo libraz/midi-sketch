@@ -339,16 +339,18 @@ CachedRhythmPattern* VocalGenerator::resolveRhythmLock(
   return current_rhythm_lock;
 }
 
-void VocalGenerator::postProcessVocalNotes(
-    std::vector<NoteEvent>& all_notes, MidiTrack& track, const Song& song,
-    const GeneratorParams& params, IHarmonyContext& harmony, std::mt19937& rng,
-    float velocity_scale, uint8_t effective_vocal_low, uint8_t effective_vocal_high,
-    const std::vector<SectionCeiling>& section_ceilings) const {
+void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, MidiTrack& track,
+                                           const Song& song, const GeneratorParams& params,
+                                           IHarmonyContext& harmony, std::mt19937& rng,
+                                           float velocity_scale, uint8_t effective_vocal_low,
+                                           uint8_t effective_vocal_high,
+                                           const std::vector<SectionCeiling>& section_ceilings,
+                                           std::vector<PhraseStart> phrase_starts) const {
   // Apply section-end sustain - extend final notes of each section
   applySectionEndSustain(all_notes, song.arrangement().sections(), harmony);
 
   // Apply groove feel timing adjustments
-  applyGrooveFeel(all_notes, params.vocal_groove);
+  applyGrooveFeel(all_notes, params.vocal_groove, phrase_starts);
 
   // Remove overlapping notes
   // UltraVocaloid allows 32nd notes (60 ticks), standard vocals need 16th notes (120 ticks)
@@ -436,7 +438,7 @@ void VocalGenerator::postProcessVocalNotes(
   }
 
   // Guarantee the global melodic peak lands in a Chorus.
-  capNonChorusBelowChorusPeak(all_notes, harmony, song.arrangement().sections(),
+  capNonChorusBelowChorusPeak(all_notes, harmony, song.arrangement().sections(), phrase_starts,
                               effective_vocal_low);
 
   // Develop repeated Chorus heads after the global constraint passes. Cached
@@ -688,6 +690,14 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   // Collect per-section pitch ceilings for the final, song-wide ceiling pass.
   std::vector<SectionCeiling> section_ceilings;
 
+  // Where each planned phrase is entered, in tick order, for the same pass.
+  // A phrase is entered over its pickup, so that is where it starts.
+  std::vector<PhraseStart> phrase_starts;
+  std::vector<PhraseStart> planned;  ///< Bar-line starts of the plan last built
+  auto enterPhrase = [&](Tick bar_line, Tick pickup, bool soft) {
+    phrase_starts.push_back({bar_line - std::min(bar_line, pickup), soft});
+  };
+
   // First occurrence of each section type, restated by every later one
   std::unordered_map<SectionType, CachedPhrase> phrase_cache;
   const bool cache_native_idol_hyper_flow =
@@ -857,6 +867,11 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       // Hand the plan to the designer so the rhythm-lock reconciliation and the
       // density surge above reach generation instead of being re-derived there.
       sctx.phrase_plan = &phrase_plan;
+      planned.clear();
+      for (const PlannedPhrase& phrase : phrase_plan.phrases) {
+        planned.push_back({phrase.start_tick, phrase.soft_boundary});
+        enterPhrase(phrase.start_tick, phrase_plan.entry.pickupTicks(), phrase.soft_boundary);
+      }
 
       // Run-based onset selection for RhythmSync (skip for UltraVocaloid)
       CachedRhythmPattern run_filtered_pattern;
@@ -1006,6 +1021,11 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       restated->reuse_count++;
       restated->exact_run = variation == PhraseVariation::Exact ? restated->exact_run + 1 : 0;
 
+      for (const PhraseStart& start : restated->phrase_starts) {
+        if (section_start + start.tick < head_end) {
+          enterPhrase(section_start + start.tick, entryOf(section.type).pickupTicks(), start.soft);
+        }
+      }
       for (NoteEvent note : shiftTiming(restated->notes, harmony, section_start)) {
         if (note.start_tick >= head_end) continue;
         note.duration = std::min(note.duration, head_end - note.start_tick);
@@ -1117,6 +1137,9 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       cache_entry.vocal_high = section_vocal_high;
       cache_entry.density = section_density;
       cache_entry.contains_hook = designer.hookRepetitionCount() > hook_count_before_section;
+      for (const PhraseStart& start : planned) {
+        cache_entry.phrase_starts.push_back({start.tick - section_start, start.soft});
+      }
       phrase_cache[section.type] = std::move(cache_entry);
     }
 
@@ -1364,7 +1387,8 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   // Final post-processing: sustain, groove, overlaps, breath, merge, velocity,
   // pitch constraints, same-pitch breaks, and pitch bend expressions
   postProcessVocalNotes(all_notes, track, song, params, harmony, rng, velocity_scale,
-                        effective_vocal_low, effective_vocal_high, section_ceilings);
+                        effective_vocal_low, effective_vocal_high, section_ceilings,
+                        std::move(phrase_starts));
 }
 
 }  // namespace midisketch

@@ -309,6 +309,9 @@ TEST_F(RemoveOverlapsTest, ChainedOverlapsHandled) {
 // Note: Full integration tests for chord boundary handling are in vocal_test.cpp
 // These tests focus on the specific minimum duration behavior
 
+/// The callers below move notes only; none of them plans a phrase.
+std::vector<PhraseStart> no_phrase_starts;
+
 // ============================================================================
 // applyGrooveFeel Tests - Unsigned Underflow Prevention
 // ============================================================================
@@ -336,7 +339,7 @@ TEST_F(ApplyGrooveFeelTest, SyncopatedGrooveDoesNotCauseUnderflow) {
   });
 
   // This should NOT cause underflow (previously shift wrapped to ~4 billion)
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   // Notes should be shifted earlier (anticipation), not to billions of ticks
   EXPECT_LT(notes[0].start_tick, 480u)
@@ -357,7 +360,7 @@ TEST_F(ApplyGrooveFeelTest, Driving16thGrooveDoesNotCauseUnderflow) {
   });
 
   // This should NOT cause underflow
-  applyGrooveFeel(notes, VocalGrooveFeel::Driving16th);
+  applyGrooveFeel(notes, VocalGrooveFeel::Driving16th, no_phrase_starts);
 
   // All note start_ticks should be less than UINT32_MAX / 2 (reasonable values)
   constexpr Tick kMaxReasonableTick = 1000000;  // 1 million ticks is reasonable
@@ -384,7 +387,7 @@ TEST_F(ApplyGrooveFeelTest, AllGrooveTypesProduceValidOutput) {
         {1920, 240, 68},  // Start of next bar
     });
 
-    applyGrooveFeel(notes, groove);
+    applyGrooveFeel(notes, groove, no_phrase_starts);
 
     // All notes should have reasonable values
     constexpr Tick kMaxReasonableTick = 10000000;  // 10 million ticks
@@ -412,7 +415,7 @@ TEST_F(ApplyGrooveFeelTest, SyncopatedGrooveAdjustsPreviousNoteDuration) {
       {480, 240, 62},  // Note B: on beat 2, will be shifted earlier
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   // Note B should be shifted earlier (by ~60 ticks)
   EXPECT_LT(notes[1].start_tick, 480u) << "Note B should be shifted earlier";
@@ -441,7 +444,7 @@ TEST_F(ApplyGrooveFeelTest, GrooveShiftPreservesShiftedNoteDuration) {
 
   Tick original_note_b_duration = notes[1].duration;
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   // Note B should keep its original duration (or very close to it)
   // because we shortened Note A instead of Note B
@@ -467,7 +470,7 @@ TEST_F(ApplyGrooveFeelTest, NoOverlapsAfterGrooveApplication) {
         {1920, 240, 68},  // Next bar
     });
 
-    applyGrooveFeel(notes, groove);
+    applyGrooveFeel(notes, groove, no_phrase_starts);
 
     // Verify no overlaps
     for (size_t i = 0; i + 1 < notes.size(); ++i) {
@@ -499,7 +502,7 @@ TEST_F(ApplyGrooveFeelTest, FirstNoteShiftedHasNoPreviousToAdjust) {
       {960, 240, 62},  // Beat 3
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   // First note should be shifted earlier
   EXPECT_LT(notes[0].start_tick, 480u) << "First note should be shifted earlier";
@@ -518,7 +521,7 @@ TEST_F(ApplyGrooveFeelTest, MultipleConsecutiveShiftsHandledCorrectly) {
       {1440, 240, 64},  // Beat 4 - also shifted
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   // Verify no overlaps
   for (size_t i = 0; i + 1 < notes.size(); ++i) {
@@ -542,7 +545,7 @@ TEST_F(ApplyGrooveFeelTest, PreviousNoteAlreadyShortProtected) {
       {480, 240, 62},  // On beat 2 - will try to shift to ~420
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   // Previous note should not go below minimum duration
   constexpr Tick kMinDuration = 60;
@@ -558,7 +561,7 @@ TEST_F(ApplyGrooveFeelTest, Driving16thAdjustsPreviousNoteDuration) {
       {120, 240, 62},  // At 16th position - will shift earlier by ~30
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Driving16th);
+  applyGrooveFeel(notes, VocalGrooveFeel::Driving16th, no_phrase_starts);
 
   // Verify no overlap
   Tick note_a_end = notes[0].start_tick + notes[0].duration;
@@ -578,7 +581,7 @@ TEST_F(ApplyGrooveFeelTest, MinimumGapMaintainedBetweenNotes) {
       {480, 240, 62},  // On beat 2 - shifts to ~420
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   // Ticks are unsigned, so the subtraction that used to stand here turned an
   // overlap into a gap of about 4.29e9 and then compared it against zero. The
@@ -603,7 +606,7 @@ TEST_F(ApplyGrooveFeelTest, PositiveShiftDoesNotAffectPreviousNote) {
 
   Tick original_duration_a = notes[0].duration;
 
-  applyGrooveFeel(notes, VocalGrooveFeel::OffBeat);
+  applyGrooveFeel(notes, VocalGrooveFeel::OffBeat, no_phrase_starts);
 
   // Note A's duration should remain unchanged (positive shift doesn't affect it)
   EXPECT_EQ(notes[0].duration, original_duration_a)
@@ -625,7 +628,7 @@ TEST_F(ApplyGrooveFeelTest, SwingGrooveDelaysSecondEighth) {
       {480, 200, 64},  // First 8th of next beat
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Swing);
+  applyGrooveFeel(notes, VocalGrooveFeel::Swing, no_phrase_starts);
 
   // Second note should be shifted later
   EXPECT_GT(notes[1].start_tick, 240u) << "Second 8th should be delayed for swing";
@@ -644,7 +647,7 @@ TEST_F(ApplyGrooveFeelTest, StraightGrooveNoModification) {
 
   std::vector<NoteEvent> original = notes;
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Straight);
+  applyGrooveFeel(notes, VocalGrooveFeel::Straight, no_phrase_starts);
 
   // All notes should be unchanged
   for (size_t i = 0; i < notes.size(); ++i) {
@@ -661,7 +664,7 @@ TEST_F(ApplyGrooveFeelTest, SingleNoteHandledCorrectly) {
       {480, 240, 60},  // On beat 2 - would be shifted by syncopation
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   // Single note should be shifted but remain valid
   EXPECT_LT(notes[0].start_tick, 480u) << "Single note should be shifted";
@@ -676,7 +679,7 @@ TEST_F(ApplyGrooveFeelTest, UnsortedInputSortedCorrectly) {
       {480, 240, 62},  // Second chronologically
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   // Notes should be sorted by start_tick after processing
   for (size_t i = 0; i + 1 < notes.size(); ++i) {
@@ -690,7 +693,7 @@ TEST_F(ApplyGrooveFeelTest, EmptyNotesHandledGracefully) {
   std::vector<NoteEvent> notes;
 
   // Should not crash
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   EXPECT_TRUE(notes.empty()) << "Empty vector should remain empty";
 }
@@ -703,7 +706,7 @@ TEST_F(ApplyGrooveFeelTest, Bouncy8thShortensFirstEighthDuration) {
       {300, 240, 62},  // Second 8th (beat_pos >= 240) - should be delayed
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Bouncy8th);
+  applyGrooveFeel(notes, VocalGrooveFeel::Bouncy8th, no_phrase_starts);
 
   // First note duration should be shortened to 85% of original
   // Original: 300, 85% = 255
@@ -721,7 +724,7 @@ TEST_F(ApplyGrooveFeelTest, VeryLongNoteProperlyTruncated) {
       {480, 240, 62},  // On beat 2 - will shift to ~420
   });
 
-  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated);
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, no_phrase_starts);
 
   // Note A should be truncated to not overlap
   Tick note_a_end = notes[0].start_tick + notes[0].duration;
@@ -730,6 +733,24 @@ TEST_F(ApplyGrooveFeelTest, VeryLongNoteProperlyTruncated) {
   // Note A should still have significant duration (not tiny)
   EXPECT_GE(notes[0].duration, 350u)
       << "Long note should retain most of its duration up to the shift point";
+}
+
+TEST_F(ApplyGrooveFeelTest, APhraseStartMovesWithTheNoteThatOpensIt) {
+  // Beat 2 of the second bar is anticipated; beat 1 of the third is not.
+  const Tick anticipated = TICKS_PER_BAR + TICKS_PER_BEAT;
+  std::vector<NoteEvent> notes = {
+      NoteEventTestHelper::create(0, TICK_QUARTER, 60, 90),
+      NoteEventTestHelper::create(anticipated, TICK_QUARTER, 64, 90),
+      NoteEventTestHelper::create(2 * TICKS_PER_BAR, TICK_QUARTER, 67, 90),
+  };
+  std::vector<PhraseStart> starts = {{anticipated, false}, {2 * TICKS_PER_BAR, true}};
+
+  applyGrooveFeel(notes, VocalGrooveFeel::Syncopated, starts);
+
+  ASSERT_LT(notes[1].start_tick, anticipated);
+  EXPECT_EQ(starts[0].tick, notes[1].start_tick);
+  EXPECT_EQ(starts[1].tick, notes[2].start_tick);
+  EXPECT_TRUE(starts[1].soft);
 }
 
 // ============================================================================
@@ -1631,7 +1652,8 @@ TEST(RestateChorusHeadTest, ShortChorusIsLeftAlone) {
 // ============================================================================
 
 /// A verse phrase written over the chorus peak, followed by a chorus that peaks
-/// at C5. Every diatonic tone is a chord tone, so only the cap decides pitches.
+/// at C5. The stub keeps five tones of the set it is given, so C to G are chord
+/// tones in the callers below and A and B are not.
 std::vector<NoteEvent> verseOverChorusPeak(std::vector<Section>& sections) {
   Section verse;
   verse.type = SectionType::A;
@@ -1666,7 +1688,7 @@ TEST(NonChorusCapTest, APhraseOverTheChorusPeakKeepsItsContour) {
   std::vector<Section> sections;
   std::vector<NoteEvent> notes = verseOverChorusPeak(sections);
   const std::vector<NoteEvent> before = notes;
-  capNonChorusBelowChorusPeak(notes, harmony, sections, 55);
+  capNonChorusBelowChorusPeak(notes, harmony, sections, {}, 55);
 
   std::vector<int> written;
   std::vector<int> sung;
@@ -1694,7 +1716,7 @@ TEST(NonChorusCapTest, APhraseNoShiftCanPlaceStillEndsUnderTheCeiling) {
   std::vector<Section> sections;
   std::vector<NoteEvent> notes = verseOverChorusPeak(sections);
   // A floor right under the ceiling leaves no room to move the phrase whole.
-  capNonChorusBelowChorusPeak(notes, harmony, sections, 69);
+  capNonChorusBelowChorusPeak(notes, harmony, sections, {}, 69);
 
   for (const auto& note : notes) {
     if (note.start_tick >= 2 * TICKS_PER_BAR) continue;
@@ -1719,7 +1741,7 @@ TEST(NonChorusCapTest, AShiftedPhraseDoesNotLandOnThePitchBeforeIt) {
   chorus.start_tick = 2 * TICKS_PER_BAR;
   const std::vector<Section> sections = {verse, chorus};
 
-  // E4, a rest, then C5-E5 over the C5 chorus peak. The smallest shift the
+  // E4, then a phrase C5-E5 over the C5 chorus peak. The smallest shift the
   // chord admits puts the phrase's first note on that E4.
   std::vector<NoteEvent> notes = {
       NoteEventTestHelper::create(0, TICK_EIGHTH, 64, 90),
@@ -1727,13 +1749,155 @@ TEST(NonChorusCapTest, AShiftedPhraseDoesNotLandOnThePitchBeforeIt) {
       NoteEventTestHelper::create(TICKS_PER_BAR + TICK_EIGHTH, TICK_EIGHTH, 76, 90),
       NoteEventTestHelper::create(2 * TICKS_PER_BAR, TICK_QUARTER, 72, 90),
   };
-  capNonChorusBelowChorusPeak(notes, harmony, sections, 55);
+  capNonChorusBelowChorusPeak(notes, harmony, sections, {{TICKS_PER_BAR, false}}, 55);
 
   ASSERT_EQ(notes[0].note, 64);
   EXPECT_NE(notes[1].note, notes[0].note) << "the shift made the phrase repeat the note before it";
   EXPECT_LT(notes[1].note, 72);
   EXPECT_LT(notes[2].note, 72);
   EXPECT_LT(notes[1].note, notes[2].note);
+}
+
+/// A two-bar verse ahead of a two-bar chorus.
+std::vector<Section> verseThenChorus() {
+  Section verse;
+  verse.type = SectionType::A;
+  verse.bars = 2;
+  verse.start_bar = 0;
+  verse.start_tick = 0;
+  Section chorus;
+  chorus.type = SectionType::Chorus;
+  chorus.bars = 2;
+  chorus.start_bar = 2;
+  chorus.start_tick = 2 * TICKS_PER_BAR;
+  return {verse, chorus};
+}
+
+/// Quarter notes from @p start, one per pitch.
+void appendQuarters(std::vector<NoteEvent>& notes, Tick start,
+                    std::initializer_list<uint8_t> pitches) {
+  for (uint8_t pitch : pitches) {
+    notes.push_back(NoteEventTestHelper::create(start, TICK_QUARTER, pitch, 90));
+    start += TICK_QUARTER;
+  }
+}
+
+TEST(NonChorusCapTest, APhraseAShiftCanRepairIsNotDroppedAnOctave) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 4, 7});
+
+  // G4 C5 E5 C5 under a held C chord, over a chorus that peaks at C5. A third
+  // down fits the ceiling but lands two notes off the chord; the octave is the
+  // only shift that keeps all four on it.
+  const std::vector<Section> sections = verseThenChorus();
+  std::vector<NoteEvent> notes;
+  appendQuarters(notes, 0, {67, 72, 76, 72});
+  appendQuarters(notes, 2 * TICKS_PER_BAR, {64, 72});
+  const std::vector<NoteEvent> before = notes;
+  capNonChorusBelowChorusPeak(notes, harmony, sections, {}, 55);
+
+  for (size_t idx = 0; idx < 4; ++idx) {
+    EXPECT_LT(notes[idx].note, 72) << "note " << idx << " still reaches the chorus peak";
+    EXPECT_LT(before[idx].note - notes[idx].note, 12) << "note " << idx << " fell an octave";
+    EXPECT_NE(
+        melody::classifyVocalTone(harmony, notes[idx].note, melody::neighborhoodAt(notes, idx)),
+        melody::ToneLegality::Illegal)
+        << "note " << idx << " was left on a tone the chord refuses";
+  }
+}
+
+TEST(NonChorusCapTest, ARepairedNoteStaysOnItsSideOfBothNeighbours) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 4, 7});
+
+  // G4 C5 E5 rising into a chorus that peaks at E5. One step down leaves the
+  // last note on D, whose nearest chord tone is the C the note before it took.
+  const std::vector<Section> sections = verseThenChorus();
+  std::vector<NoteEvent> notes;
+  appendQuarters(notes, 0, {67, 72, 76});
+  appendQuarters(notes, 2 * TICKS_PER_BAR, {76, 72});
+  capNonChorusBelowChorusPeak(notes, harmony, sections, {}, 55);
+
+  EXPECT_LT(notes[2].note, 76);
+  EXPECT_LT(notes[0].note, notes[1].note) << "the rise into the second note was flattened";
+  EXPECT_LT(notes[1].note, notes[2].note) << "the rise into the third note was flattened";
+}
+
+TEST(NonChorusCapTest, APlannedPhraseIsLoweredWithoutThePhraseBeforeIt) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 2, 4, 7, 9});
+
+  // No rest separates the two phrases; only the plan says where the second
+  // starts. A third down would fit both, so nothing but the plan keeps the
+  // first where it was written.
+  const std::vector<Section> sections = verseThenChorus();
+  std::vector<NoteEvent> notes;
+  appendQuarters(notes, 0, {67, 69, 67, 64});
+  appendQuarters(notes, TICKS_PER_BAR, {72, 74, 72});
+  appendQuarters(notes, 2 * TICKS_PER_BAR, {67, 72});
+  capNonChorusBelowChorusPeak(notes, harmony, sections, {{TICKS_PER_BAR, false}}, 55);
+
+  EXPECT_EQ(notes[0].note, 67);
+  EXPECT_EQ(notes[1].note, 69);
+  EXPECT_EQ(notes[2].note, 67);
+  EXPECT_EQ(notes[3].note, 64);
+  for (size_t idx = 4; idx < 7; ++idx) EXPECT_LT(notes[idx].note, 72) << "note " << idx;
+  EXPECT_LT(notes[4].note, notes[5].note);
+  EXPECT_GT(notes[5].note, notes[6].note);
+}
+
+TEST(NonChorusCapTest, APhraseThatRunsOnFromTheLastIsStillLoweredAsOne) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 2, 4, 5, 7});
+
+  // B4 runs straight into a phrase C5 E5 C5. Every shift that fits puts the
+  // phrase's first note below that B4, which is the price of lowering it.
+  const std::vector<Section> sections = verseThenChorus();
+  std::vector<NoteEvent> notes;
+  appendQuarters(notes, 3 * TICK_QUARTER, {71});
+  appendQuarters(notes, TICKS_PER_BAR, {72, 76, 72});
+  appendQuarters(notes, 2 * TICKS_PER_BAR, {67, 72});
+  capNonChorusBelowChorusPeak(notes, harmony, sections, {{TICKS_PER_BAR, true}}, 55);
+
+  EXPECT_EQ(notes[0].note, 71);
+  for (size_t idx = 1; idx < 4; ++idx) EXPECT_LT(notes[idx].note, 72) << "note " << idx;
+  EXPECT_LT(notes[1].note, notes[2].note) << "the phrase lost its rise";
+  EXPECT_GT(notes[2].note, notes[3].note) << "the phrase lost its fall";
+}
+
+TEST(NonChorusCapTest, ARepairAsksItsDirectionAcrossAPhraseStartWithNoBreath) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 4, 7});
+
+  // F4 rises into a phrase G4 E5 ahead of a chorus that peaks at E5. One step
+  // down leaves the G on F, and the chord tone nearest to that is the E below
+  // the note the phrase rose from.
+  const std::vector<Section> sections = verseThenChorus();
+  std::vector<NoteEvent> written;
+  appendQuarters(written, TICKS_PER_BAR + TICK_QUARTER, {65});
+  appendQuarters(written, TICKS_PER_BAR + TICK_HALF, {67, 76});
+  appendQuarters(written, 2 * TICKS_PER_BAR, {72, 76});
+  const Tick phrase_start = TICKS_PER_BAR + TICK_HALF;
+
+  std::vector<NoteEvent> breathed = written;
+  capNonChorusBelowChorusPeak(breathed, harmony, sections, {{phrase_start, false}}, 55);
+  EXPECT_LT(breathed[1].note, breathed[0].note) << "a phrase after a breath may start lower";
+  EXPECT_LT(breathed[2].note, 76);
+
+  std::vector<NoteEvent> joined = written;
+  capNonChorusBelowChorusPeak(joined, harmony, sections, {{phrase_start, true}}, 55);
+  EXPECT_GT(joined[1].note, joined[0].note) << "the repair turned the line where it runs on";
+  EXPECT_LT(joined[2].note, 76);
 }
 
 TEST(RestateChorusHeadTest, ACopyDoesNotRepeatAnUncopiedNeighbourWhereTheHeadMoved) {

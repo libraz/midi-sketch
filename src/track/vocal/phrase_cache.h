@@ -51,6 +51,7 @@ struct CachedPhrase {
   /// contains one are hook occurrences too, and the betrayal threshold counts
   /// what reaches the output rather than what was generated.
   bool contains_hook = false;
+  std::vector<PhraseStart> phrase_starts;  ///< Bar-line phrase starts, relative to section start
 };
 
 // ============================================================================

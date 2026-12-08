@@ -483,13 +483,21 @@ int32_t calculateGrooveShift(const NoteEvent& note, VocalGrooveFeel groove) {
 
 }  // namespace
 
-void applyGrooveFeel(std::vector<NoteEvent>& notes, VocalGrooveFeel groove) {
+void applyGrooveFeel(std::vector<NoteEvent>& notes, VocalGrooveFeel groove,
+                     std::vector<PhraseStart>& phrase_starts) {
   if (groove == VocalGrooveFeel::Straight || notes.empty()) {
     return;  // No adjustment for straight timing
   }
 
   // Sort notes by start tick (pre-shift order)
   NoteTimeline::sortByStartTick(notes);
+
+  // The first note written at or after each phrase start owns it.
+  std::vector<size_t> owners(phrase_starts.size(), notes.size());
+  for (size_t idx = 0, note = 0; idx < phrase_starts.size(); ++idx) {
+    while (note < notes.size() && notes[note].start_tick < phrase_starts[idx].tick) ++note;
+    owners[idx] = note;
+  }
 
   constexpr int32_t TICK_8TH = TICKS_PER_BEAT / 2;  // 240 ticks
   constexpr Tick kMinGap = 10;                      // Minimum gap between notes
@@ -540,6 +548,9 @@ void applyGrooveFeel(std::vector<NoteEvent>& notes, VocalGrooveFeel groove) {
       int64_t new_tick = static_cast<int64_t>(notes[i].start_tick) + shift;
       notes[i].start_tick = static_cast<Tick>(std::max(static_cast<int64_t>(0), new_tick));
     }
+  }
+  for (size_t idx = 0; idx < phrase_starts.size(); ++idx) {
+    if (owners[idx] < notes.size()) phrase_starts[idx].tick = notes[owners[idx]].start_tick;
   }
 
   // Final pass: ensure no overlaps remain (safety net)
@@ -927,19 +938,63 @@ int diatonicDown(int pitch, int steps) {
   return pitch;
 }
 
+/// One end of a span being lowered, as the note outside it sees it.
+struct SpanEdge {
+  bool continues = false;  ///< The line runs on across this end: no planned breath separates it
+};
+
+int directionOf(int from, int to) { return (to > from) - (to < from); }
+
+/// Whether @p trial may stand at @p pos: clear of the other tracks, and no
+/// tone the chord admitted in @p written turned into one it refuses.
+bool standsAfterShift(const std::vector<NoteEvent>& written, const std::vector<NoteEvent>& trial,
+                      size_t pos, const IHarmonyContext& harmony) {
+  const NoteEvent& note = trial[pos];
+  if (!harmony.isConsonantWithOtherTracks(note.note, note.start_tick, note.duration,
+                                          TrackRole::Vocal)) {
+    return false;
+  }
+  const bool was_legal =
+      melody::classifyVocalTone(harmony, written[pos].note, melody::neighborhoodAt(written, pos)) !=
+      melody::ToneLegality::Illegal;
+  return !was_legal ||
+         melody::classifyVocalTone(harmony, note.note, melody::neighborhoodAt(trial, pos)) !=
+             melody::ToneLegality::Illegal;
+}
+
+/// Whether trial[pos] is on the side of each neighbour inside [first, last]
+/// that @p written had it on.
+bool keepsDirections(const std::vector<NoteEvent>& written, const std::vector<NoteEvent>& trial,
+                     size_t pos, size_t first, size_t last) {
+  if (pos > first && directionOf(trial[pos - 1].note, trial[pos].note) !=
+                         directionOf(written[pos - 1].note, written[pos].note)) {
+    return false;
+  }
+  return pos >= last || directionOf(trial[pos].note, trial[pos + 1].note) ==
+                            directionOf(written[pos].note, written[pos + 1].note);
+}
+
 /// Lower line[begin, end) as one unit so its peak fits under @p ceiling.
 ///
-/// The smallest diatonic shift that fits is tried first, then larger ones up
-/// to an octave. A shift is taken only when every note stays at or above
-/// @p low, clears the other tracks, no tone the chord admitted becomes one it
-/// refuses, and neither edge lands on the pitch of its outside neighbour.
-/// Returns whether the span moved.
-bool lowerSpanAsUnit(std::vector<NoteEvent>& line, size_t begin, size_t end,
-                     const IHarmonyContext& harmony, uint8_t low, uint8_t ceiling) {
+/// The smallest diatonic shift that fits is tried first and the octave last.
+/// A shifted note that no longer stands is moved by up to a third to the
+/// nearest scale tone that does and that keeps its side of both neighbours; a
+/// shift is refused when a note has no such landing, when a note falls under
+/// @p low, or when either end lands on the pitch of its outside neighbour.
+/// A span no shift places is left as written.
+void lowerSpanAsUnit(std::vector<NoteEvent>& line, size_t begin, size_t end,
+                     const IHarmonyContext& harmony, uint8_t low, uint8_t ceiling, SpanEdge before,
+                     SpanEdge after) {
+  constexpr int kMaxRepair = 4;
   int peak = 0;
   for (size_t pos = begin; pos < end; ++pos) peak = std::max<int>(peak, line[pos].note);
   int steps = 1;
   while (steps <= 7 && diatonicDown(peak, steps) > ceiling) ++steps;
+
+  // A repair is asked its direction across an end the line continues over.
+  // The shift is not: lowering a phrase moves it against what it runs on from.
+  const size_t first = before.continues && begin > 0 ? begin - 1 : begin;
+  const size_t last = after.continues && end < line.size() ? end : end - 1;
 
   for (; steps <= 7; ++steps) {
     std::vector<NoteEvent> trial = line;
@@ -947,20 +1002,43 @@ bool lowerSpanAsUnit(std::vector<NoteEvent>& line, size_t begin, size_t end,
     for (size_t pos = begin; pos < end && admitted; ++pos) {
       const int moved = diatonicDown(trial[pos].note, steps);
       admitted = moved >= low;
-      trial[pos].note = static_cast<uint8_t>(moved);
+      trial[pos].note = static_cast<uint8_t>(std::max(moved, 0));
     }
     for (size_t pos = begin; pos < end && admitted; ++pos) {
-      const NoteEvent& note = trial[pos];
-      admitted = harmony.isConsonantWithOtherTracks(note.note, note.start_tick, note.duration,
-                                                    TrackRole::Vocal);
-      const bool was_legal =
-          melody::classifyVocalTone(harmony, line[pos].note, melody::neighborhoodAt(line, pos)) !=
-          melody::ToneLegality::Illegal;
-      if (admitted && was_legal) {
-        admitted =
-            melody::classifyVocalTone(harmony, note.note, melody::neighborhoodAt(trial, pos)) !=
-            melody::ToneLegality::Illegal;
+      if (standsAfterShift(line, trial, pos, harmony)) continue;
+      // A repeated pitch is one note sung again, so its run is repaired as one.
+      size_t run_begin = pos;
+      while (run_begin > begin && line[run_begin - 1].note == line[pos].note) --run_begin;
+      size_t run_end = pos + 1;
+      while (run_end < end && line[run_end].note == line[pos].note) ++run_end;
+      const int shifted = trial[pos].note;
+      auto runStands = [&](int landing) {
+        for (size_t at = run_begin; at < run_end; ++at)
+          trial[at].note = static_cast<uint8_t>(landing);
+        for (size_t at = run_begin; at < run_end; ++at) {
+          if (!keepsDirections(line, trial, at, first, last) ||
+              !standsAfterShift(line, trial, at, harmony)) {
+            return false;
+          }
+        }
+        return true;
+      };
+      admitted = false;
+      for (int distance = 1; distance <= kMaxRepair && !admitted; ++distance) {
+        for (int landing : {shifted - distance, shifted + distance}) {
+          if (landing < low || landing > ceiling || !isScaleTone(landing % 12)) continue;
+          if (runStands(landing)) {
+            admitted = true;
+            break;
+          }
+        }
       }
+      pos = run_end - 1;
+    }
+    // A repair changes what its neighbours resolve to, so the span is read once more whole.
+    for (size_t pos = begin; pos < end && admitted; ++pos) {
+      admitted = keepsDirections(line, trial, pos, begin, end - 1) &&
+                 standsAfterShift(line, trial, pos, harmony);
     }
     // An edge that lands on the pitch of the note outside the span turns two
     // notes written apart into a repeat.
@@ -985,46 +1063,51 @@ bool lowerSpanAsUnit(std::vector<NoteEvent>& line, size_t begin, size_t end,
 #endif
       line[pos].note = trial[pos].note;
     }
-    return true;
+    return;
   }
-  return false;
 }
 
 }  // namespace
 
 void capNonChorusBelowChorusPeak(std::vector<NoteEvent>& notes, const IHarmonyContext& harmony,
-                                 const std::vector<Section>& sections, uint8_t vocal_low) {
+                                 const std::vector<Section>& sections,
+                                 const std::vector<PhraseStart>& phrase_starts, uint8_t vocal_low) {
   const uint8_t chorus_peak = realizedChorusPeak(notes, sections);
   if (chorus_peak == 0) return;
 
-  // Lower each phrase that crosses its ceiling as a unit, so its contour
-  // survives. A phrase ends at a rest longer than a beat or where the ceiling
-  // changes; when no shift of the whole phrase is admissible, the stretch from
-  // its first to its last note over the ceiling is tried on its own.
+  // Lower each planned phrase that crosses its ceiling as a unit, so its
+  // contour survives. A change of ceiling ends a phrase as well.
   std::vector<NoteEvent> line = notes;
   std::stable_sort(line.begin(), line.end(), [](const NoteEvent& a, const NoteEvent& b) {
     return a.start_tick < b.start_tick;
   });
+  // The planned start that ends the phrase a note at @p tick belongs to.
+  auto nextStart = [&](Tick tick) {
+    return std::upper_bound(phrase_starts.begin(), phrase_starts.end(), tick,
+                            [](Tick at, const PhraseStart& start) { return at < start.tick; });
+  };
   size_t begin = 0;
+  bool entered_soft = false;
   while (begin < line.size()) {
     const uint8_t ceiling = vocalCeilingAt(line[begin].start_tick, sections, chorus_peak, 127);
+    const auto closing = nextStart(line[begin].start_tick);
     size_t end = begin + 1;
     while (end < line.size() &&
-           line[end].start_tick <=
-               line[end - 1].start_tick + line[end - 1].duration + TICKS_PER_BEAT &&
+           (closing == phrase_starts.end() || line[end].start_tick < closing->tick) &&
            vocalCeilingAt(line[end].start_tick, sections, chorus_peak, 127) == ceiling) {
       ++end;
     }
-    size_t first = begin;
-    while (first < end && line[first].note <= ceiling) ++first;
-    if (first < end && ceiling >= vocal_low &&
-        !lowerSpanAsUnit(line, begin, end, harmony, vocal_low, ceiling)) {
-      size_t last = end;
-      while (line[last - 1].note <= ceiling) --last;
-      if (last - first >= 2 && (first != begin || last != end)) {
-        lowerSpanAsUnit(line, first, last, harmony, vocal_low, ceiling);
-      }
+    const bool leaves_soft =
+        end < line.size() && closing != phrase_starts.end() && closing->soft &&
+        line[end].start_tick >= closing->tick &&
+        vocalCeilingAt(line[end].start_tick, sections, chorus_peak, 127) == ceiling;
+    const bool crosses = std::any_of(line.begin() + begin, line.begin() + end,
+                                     [&](const NoteEvent& note) { return note.note > ceiling; });
+    if (crosses && ceiling >= vocal_low) {
+      lowerSpanAsUnit(line, begin, end, harmony, vocal_low, ceiling, SpanEdge{entered_soft},
+                      SpanEdge{leaves_soft});
     }
+    entered_soft = leaves_soft;
     begin = end;
   }
   notes = std::move(line);

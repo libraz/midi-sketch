@@ -19,6 +19,7 @@
 #include "core/section_types.h"
 #include "core/timing_constants.h"
 #include "core/types.h"
+#include "track/vocal/phrase_plan.h"
 
 namespace midisketch {
 
@@ -229,10 +230,15 @@ constexpr Tick kMaxEarlyVocalGrooveShift =
  * Syllabic rearticulations keep their onsets: they were spaced to a singable
  * floor, and a per-position shift closes some of those gaps to a 32nd.
  *
+ * A phrase starts where its first note sounds, so a start moves with the note
+ * that owns it.
+ *
  * @param notes Notes to modify (in-place)
  * @param groove Groove feel to apply
+ * @param phrase_starts Planned phrase starts in tick order, moved with their first notes
  */
-void applyGrooveFeel(std::vector<NoteEvent>& notes, VocalGrooveFeel groove);
+void applyGrooveFeel(std::vector<NoteEvent>& notes, VocalGrooveFeel groove,
+                     std::vector<PhraseStart>& phrase_starts);
 
 /**
  * @brief Apply collision avoidance with interval constraint.
@@ -317,19 +323,22 @@ uint8_t vocalCeilingAt(Tick tick, const std::vector<Section>& sections, uint8_t 
  * @brief Keep the global melodic peak inside a Chorus.
  *
  * Lowers every note that sits at or above the realized Chorus peak outside a
- * hook section. A phrase that crosses the ceiling moves down as a unit by the
- * smallest diatonic shift (up to an octave) that keeps every note in range,
- * clear of the other tracks and as legal over its chord as it was; clipping
- * note by note flattened distinct pitches onto the one ceiling pitch. Notes
- * no shift can place are clamped one at a time by enforceSectionCeiling.
+ * hook section. A planned phrase that crosses the ceiling moves down as a unit
+ * by the smallest diatonic shift that fits, the octave last. A shifted note
+ * the chord now refuses, or that meets another track, is repaired to the
+ * nearest pitch on the same side of both its neighbours; clipping note by
+ * note flattened distinct pitches onto the one ceiling pitch. Notes no shift
+ * can place are clamped one at a time by enforceSectionCeiling.
  *
  * @param notes Notes to modify (in-place)
  * @param harmony Harmony context for collision-safety verification
  * @param sections Arrangement sections, used to identify the hook sections
+ * @param phrase_starts Planned phrase starts in tick order; a phrase runs from one to the next
  * @param vocal_low Vocal range low limit
  */
 void capNonChorusBelowChorusPeak(std::vector<NoteEvent>& notes, const IHarmonyContext& harmony,
-                                 const std::vector<Section>& sections, uint8_t vocal_low);
+                                 const std::vector<Section>& sections,
+                                 const std::vector<PhraseStart>& phrase_starts, uint8_t vocal_low);
 
 /**
  * @brief Merge same-pitch notes with short gaps (tie/legato).

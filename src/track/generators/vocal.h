@@ -107,7 +107,8 @@ class VocalGenerator : public TrackBase {
                              const GeneratorParams& params, IHarmonyContext& harmony,
                              std::mt19937& rng, float velocity_scale, uint8_t effective_vocal_low,
                              uint8_t effective_vocal_high,
-                             const std::vector<SectionCeiling>& section_ceilings) const;
+                             const std::vector<SectionCeiling>& section_ceilings,
+                             std::vector<PhraseStart> phrase_starts) const;
 };
 
 // =============================================================================
