@@ -813,11 +813,12 @@ void breakLongPitchRuns(MidiTrack& track, const IHarmonyContext& harmony, uint8_
     };
     for (int offset : kOffsets) {
       int target = static_cast<int>(original) + offset;
-      if (target < static_cast<int>(low) || target > static_cast<int>(note_high)) {
-        continue;
-      }
       uint8_t candidate =
           clampScalePitchAvoidingChord(target, note.start_tick, harmony, low, note_high);
+      // The bounds are asked of the pitch written: the scale tone beside the target, or nothing.
+      if (std::abs(static_cast<int>(candidate) - target) > 1) {
+        continue;
+      }
       if (candidate == original) {
         continue;
       }

@@ -453,6 +453,49 @@ TEST(VocalRunBreakTest, ABreakStaysUnderTheChorusTheVerseLeadsInto) {
   EXPECT_LE(highestAfterBreak(ChorusPeaks{79, {72, 79, 0}}), kRunPitch);
 }
 
+TEST(VocalRunBreakTest, ABreakAsksTheCeilingOfThePitchItWouldWrite) {
+  std::vector<Section> built;
+  const SectionType types[] = {SectionType::A, SectionType::Chorus};
+  for (uint8_t idx = 0; idx < 2; ++idx) {
+    Section section;
+    section.type = types[idx];
+    section.start_bar = static_cast<uint8_t>(2 * idx);
+    section.start_tick = 2 * idx * TICKS_PER_BAR;
+    section.bars = 2;
+    section.name = idx == 0 ? "A" : "Chorus";
+    built.push_back(section);
+  }
+  const Arrangement arrangement(built);
+  constexpr uint8_t kRunPitch = 69;  // A4
+  constexpr uint8_t kCeiling = 72;   // C5
+  constexpr int kRunLength = 5;
+
+  auto pitchAfterBreak = [&](const ChorusPeaks& peaks) {
+    HarmonyContext harmony;
+    harmony.initialize(arrangement, getChordProgression(0), Mood::StraightPop);
+    MidiTrack track;
+    for (int idx = 0; idx < kRunLength; ++idx) {
+      track.addNote(NoteEventBuilder::create(static_cast<Tick>(idx) * TICK_EIGHTH, TICK_EIGHTH,
+                                             kRunPitch, 90));
+    }
+    harmony.registerTrack(track, TrackRole::Vocal);
+    // Another part holds the run's own pitch, so every step lands a second from it.
+    MidiTrack held;
+    held.addNote(NoteEventBuilder::create(0, TICKS_PER_BAR, kRunPitch, 80));
+    harmony.registerTrack(held, TrackRole::Aux);
+    breakLongPitchRuns(track, harmony, 55, 84, 4, TrackRole::Vocal, arrangement.sections(), peaks,
+                       kDefaultMaxLeapSemitones);
+    return track.notes().back().note;
+  };
+
+  // Control: with room above, the major third up is off the scale and is written as C5.
+  ASSERT_EQ(pitchAfterBreak(ChorusPeaks{84, {}}), kCeiling);
+
+  // Under a verse ceiling of C5 it is still C5: the C#5 is never written, so it is not
+  // what the ceiling is asked of.
+  EXPECT_EQ(pitchAfterBreak(ChorusPeaks{kCeiling + 1, {}}), kCeiling);
+}
+
 TEST(VocalHookChantTest, RestatedChorusHeadCarriesTheChant) {
   // An eight-bar chorus restates its two-bar head at the midpoint; the copy of
   // a chanted head is a chant too, flagged so the run guards leave it.
