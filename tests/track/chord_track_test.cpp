@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <map>
 #include <random>
 #include <set>
@@ -1946,10 +1947,10 @@ TEST_F(ChordTrackTest, ChordVoicingConsidersFullBarMotifNotes) {
 // ============================================================================
 
 TEST_F(ChordTrackTest, SusResolvesToItsThirdWithinTheSameBar) {
-  // A suspension is only a suspension if it resolves. The 4th sounds in the
-  // first half of the bar and the 3rd it displaced arrives in the second, over
-  // the same root. The chord rhythm is unaffected: the harmony changes at the
-  // half bar, the pulse does not stop.
+  // A suspension is only a suspension if it resolves. A bar that opens on a
+  // suspended chord (root, 4th or 2nd, 5th) reaches the third it displaced at
+  // the next chord struck in that bar. The resolution may leave the root out,
+  // as it does under a vocal a major 7th above it, but adds no other tone.
   params_.chord_extension.enable_sus = true;
   params_.chord_extension.sus_probability = 1.0f;  // Force sus when possible
   params_.chord_extension.enable_7th = false;
@@ -1963,56 +1964,56 @@ TEST_F(ChordTrackTest, SusResolvesToItsThirdWithinTheSameBar) {
   const auto& sections = gen.getSong().arrangement().sections();
   ASSERT_FALSE(chord_track.empty());
 
-  int resolutions_found = 0;
+  int suspended_bars = 0;
+  int resolved_bars = 0;
   for (const auto& sec : sections) {
     for (uint8_t bar = 0; bar < sec.bars; ++bar) {
       Tick bar_start = sec.start_tick + bar * TICKS_PER_BAR;
-      Tick half_start = bar_start + TICKS_PER_BAR / 2;
       Tick bar_end = bar_start + TICKS_PER_BAR;
 
-      std::set<int> first_half_pcs;
-      std::set<int> second_half_pcs;
+      std::map<Tick, std::set<int>> pcs_by_onset;
       for (const auto& note : chord_track.notes()) {
-        if (note.start_tick >= bar_start && note.start_tick < half_start) {
-          first_half_pcs.insert(note.note % 12);
-        } else if (note.start_tick >= half_start && note.start_tick < bar_end) {
-          second_half_pcs.insert(note.note % 12);
+        if (note.start_tick >= bar_start && note.start_tick < bar_end) {
+          pcs_by_onset[note.start_tick].insert(note.note % 12);
         }
       }
-      if (first_half_pcs.empty() || second_half_pcs.empty()) continue;
+      if (pcs_by_onset.empty() || pcs_by_onset.begin()->first != bar_start) continue;
+      const std::set<int>& opening = pcs_by_onset.begin()->second;
 
-      // A suspended fourth in the first half that gives way to a third in the
-      // second, over a root both halves share and with nothing else changing.
-      for (int candidate_root = 0; candidate_root < 12; ++candidate_root) {
-        const int fourth = (candidate_root + 5) % 12;
-        const int major_third = (candidate_root + 4) % 12;
-        const int minor_third = (candidate_root + 3) % 12;
-
-        bool shares_root =
-            first_half_pcs.count(candidate_root) != 0 && second_half_pcs.count(candidate_root) != 0;
-        bool suspended = first_half_pcs.count(fourth) != 0 &&
-                         first_half_pcs.count(major_third) == 0 &&
-                         first_half_pcs.count(minor_third) == 0;
-        bool resolved =
-            second_half_pcs.count(fourth) == 0 &&
-            (second_half_pcs.count(major_third) != 0 || second_half_pcs.count(minor_third) != 0);
-        if (!shares_root || !suspended || !resolved) continue;
-
-        // Everything but the moving voice stays where it was.
-        std::set<int> held_before = first_half_pcs;
-        std::set<int> held_after = second_half_pcs;
-        held_before.erase(fourth);
-        held_after.erase(major_third);
-        held_after.erase(minor_third);
-        if (held_before == held_after) {
-          ++resolutions_found;
+      // The next chord struck in the bar; single notes between are the figure.
+      const std::set<int>* next_chord = nullptr;
+      for (auto it = std::next(pcs_by_onset.begin()); it != pcs_by_onset.end(); ++it) {
+        if (it->second.size() >= 2) {
+          next_chord = &it->second;
           break;
         }
       }
+
+      bool suspended = false;
+      bool resolved = false;
+      for (int root = 0; root < 12 && !suspended; ++root) {
+        const int fifth = (root + 7) % 12;
+        const int major_third = (root + 4) % 12;
+        const int minor_third = (root + 3) % 12;
+        for (int suspension : {5, 2}) {
+          const int suspended_tone = (root + suspension) % 12;
+          if (opening != std::set<int>{root, suspended_tone, fifth}) continue;
+          suspended = true;
+          if (next_chord == nullptr || next_chord->count(suspended_tone) != 0) break;
+          if (next_chord->count(major_third) == 0 && next_chord->count(minor_third) == 0) break;
+          resolved = std::all_of(next_chord->begin(), next_chord->end(), [&](int pc) {
+            return pc == root || pc == fifth || pc == major_third || pc == minor_third;
+          });
+          break;
+        }
+      }
+      if (suspended) ++suspended_bars;
+      if (resolved) ++resolved_bars;
     }
   }
 
-  EXPECT_GT(resolutions_found, 0)
+  EXPECT_GT(suspended_bars, 0) << "A configuration that always suspends must suspend";
+  EXPECT_EQ(resolved_bars, suspended_bars)
       << "A configuration that always suspends must produce a suspension that resolves";
 }
 
