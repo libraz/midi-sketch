@@ -488,8 +488,11 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
   Tick section_start = section.start_tick;
   Tick section_end = section_start + section.bars * TICKS_PER_BAR;
   Tick final_beat_start = section_end - TICKS_PER_BEAT;
-  // Bass and kit are on the grid: their final beat begins where it is played.
-  const Tick final_hit_start = std::min(rhythm_grid(final_beat_start), final_beat_start);
+  // Bass and kit are on the grid: their final beat is where it is played. A
+  // note already there is found from the earlier of the two ticks, and a note
+  // this pass strikes goes on the played one.
+  const Tick played_final_beat = rhythm_grid(final_beat_start);
+  const Tick final_hit_start = std::min(played_final_beat, final_beat_start);
 
   constexpr uint8_t FINAL_HIT_VEL = 110;
   constexpr uint8_t BD_NOTE = 36;     // Bass drum
@@ -525,8 +528,8 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
           getPitchClass(degreeToRoot(harmony.getChordDegreeAt(final_beat_start), Key::C)));
 
       NoteOptions opts;
-      opts.start = final_beat_start;
-      opts.duration = TICKS_PER_BEAT;
+      opts.start = played_final_beat;
+      opts.duration = section_end - played_final_beat;
       opts.desired_pitch = final_root;
       opts.velocity = FINAL_HIT_VEL;
       opts.role = TrackRole::Bass;
@@ -543,8 +546,8 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
       // is invisible to the harmony context is what later passes reason wrongly
       // from.
       if (!added) {
-        NoteEvent final_bass =
-            createNoteWithoutHarmony(final_beat_start, TICKS_PER_BEAT, final_root, FINAL_HIT_VEL);
+        NoteEvent final_bass = createNoteWithoutHarmony(
+            played_final_beat, section_end - played_final_beat, final_root, FINAL_HIT_VEL);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
         final_bass.prov_chord_degree = harmony.getChordDegreeAt(final_beat_start);
         final_bass.prov_lookup_tick = final_beat_start;
@@ -552,7 +555,8 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
         final_bass.prov_original_pitch = final_root;
 #endif
         bass_track->addNote(final_bass);
-        harmony.registerNote(final_beat_start, TICKS_PER_BEAT, final_root, TrackRole::Bass);
+        harmony.registerNote(played_final_beat, section_end - played_final_beat, final_root,
+                             TrackRole::Bass);
       }
     }
   }
@@ -586,13 +590,13 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     // Add kick if missing
     if (!has_final_kick) {
       NoteEvent kick;
-      kick.start_tick = final_beat_start;
+      kick.start_tick = played_final_beat;
       kick.duration = TICKS_PER_BEAT / 2;
       kick.note = BD_NOTE;
       kick.velocity = FINAL_HIT_VEL;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       kick.prov_chord_degree = -1;
-      kick.prov_lookup_tick = final_beat_start;
+      kick.prov_lookup_tick = played_final_beat;
       kick.prov_source = static_cast<uint8_t>(NoteSource::PostProcess);
       kick.prov_original_pitch = BD_NOTE;
 #endif
@@ -602,13 +606,13 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     // Add crash if missing
     if (!has_final_crash) {
       NoteEvent crash;
-      crash.start_tick = final_beat_start;
+      crash.start_tick = played_final_beat;
       crash.duration = TICKS_PER_BEAT;
       crash.note = CRASH_NOTE;
       crash.velocity = FINAL_HIT_VEL;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       crash.prov_chord_degree = -1;
-      crash.prov_lookup_tick = final_beat_start;
+      crash.prov_lookup_tick = played_final_beat;
       crash.prov_source = static_cast<uint8_t>(NoteSource::PostProcess);
       crash.prov_original_pitch = CRASH_NOTE;
 #endif

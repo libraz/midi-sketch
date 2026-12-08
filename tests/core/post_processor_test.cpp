@@ -548,6 +548,30 @@ TEST_F(EnhancedFinalHitTest, AKickAndCrashPlayedEarlyAreTheFinalHit) {
   }
 }
 
+// A note the pass strikes goes where the grid plays the final beat, so the
+// added kick, crash and bass root share one tick with the rest of the kit.
+TEST_F(EnhancedFinalHitTest, AddedNotesAreStruckOnThePlayedFinalBeat) {
+  const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
+  const Tick played = kEarlyGrid(final_beat_start);
+  MidiTrack bass_track;
+  MidiTrack drum_track;
+  drum_track.addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT / 2, KICK, 80));
+
+  PostProcessor::applyEnhancedFinalHit(&bass_track, &drum_track, nullptr, section_, harmony_,
+                                       kEarlyGrid);
+
+  ASSERT_EQ(bass_track.notes().size(), 1u);
+  EXPECT_EQ(bass_track.notes()[0].start_tick, played);
+  EXPECT_EQ(bass_track.notes()[0].start_tick + bass_track.notes()[0].duration, 4 * TICKS_PER_BAR);
+  size_t struck = 0;
+  for (const auto& note : drum_track.notes()) {
+    if (note.start_tick == 0) continue;
+    ++struck;
+    EXPECT_EQ(note.start_tick, played) << "note " << int(note.note);
+  }
+  EXPECT_EQ(struck, 2u);
+}
+
 TEST(EnhancedFinalHitCorpusTest, NoSectionEndsOnAChordVoiceFromTheChordBefore) {
   // Read off generated songs rather than a fixture: the sustain is written into
   // the last bar of every section that ends on a final hit, and a voice carried
