@@ -510,11 +510,11 @@ inline ModifierProperties getModifierProperties(SectionModifier modifier) {
 
 /// @brief Represents a section in the song structure.
 struct Section {
-  SectionType type;                                 ///< Section type
+  SectionType type = SectionType::A;                ///< Section type
   std::string name;                                 ///< Display name (INTRO / A / B / CHORUS)
-  uint8_t bars;                                     ///< Number of bars
-  Tick start_bar;                                   ///< Start position in bars
-  Tick start_tick;                                  ///< Start position in ticks (computed)
+  uint8_t bars = 0;                                 ///< Number of bars
+  Tick start_bar = 0;                               ///< Start position in bars
+  Tick start_tick = 0;                              ///< Start position in ticks (computed)
   VocalDensity vocal_density = VocalDensity::Full;  ///< Vocal density
   BackingDensity backing_density = BackingDensity::Normal;  ///< Backing density
 
