@@ -13,6 +13,7 @@
 #ifndef MIDISKETCH_CORE_POST_PROCESSING_PIPELINE_H
 #define MIDISKETCH_CORE_POST_PROCESSING_PIPELINE_H
 
+#include <functional>
 #include <random>
 #include <vector>
 
@@ -56,6 +57,8 @@ class PostProcessingPipeline {
     std::mt19937& rng;
     const ProductionBlueprint* blueprint;
     const EmotionCurve& emotion_curve;
+    /// Played tick of a written tick on the grid the bass and the kit are on.
+    std::function<Tick(Tick)> rhythm_grid;
   };
 
   /**

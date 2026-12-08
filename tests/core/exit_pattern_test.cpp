@@ -506,7 +506,8 @@ TEST(ExitPatternFinalHitTest, AddedBassIsTheRootOfTheFinalChord) {
   const Section section = makeSection(SectionType::Chorus, 4, 0, ExitPattern::FinalHit);
 
   MidiTrack bass;
-  PostProcessor::applyEnhancedFinalHit(&bass, nullptr, nullptr, section, harmony);
+  PostProcessor::applyEnhancedFinalHit(&bass, nullptr, nullptr, section, harmony,
+                                       [](Tick tick) { return tick; });
 
   const Tick final_beat = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
   size_t on_final_beat = 0;
@@ -532,7 +533,8 @@ TEST(ExitPatternFinalHitTest, FinalCrashTakesTheTimekeepingHand) {
   drums_track.addNote(
       NoteEventBuilder::create(final_beat - TICK_EIGHTH, TICK_EIGHTH, drums::CHH, 70));
 
-  PostProcessor::applyEnhancedFinalHit(nullptr, &drums_track, nullptr, section, harmony);
+  PostProcessor::applyEnhancedFinalHit(nullptr, &drums_track, nullptr, section, harmony,
+                                       [](Tick tick) { return tick; });
 
   bool crash = false;
   int hands = 0;

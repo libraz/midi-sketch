@@ -704,8 +704,10 @@ void Generator::applyPostProcessingEffects() {
 
   // Run the post-processing pipeline (staggered entry, velocity shaping,
   // transitions, final adjustments, expression curves, humanization)
-  PostProcessingPipeline::Context pp_ctx{song_, params_,    *harmony_context_,
-                                         rng_,  blueprint_, emotion_curve_};
+  PostProcessingPipeline::Context pp_ctx{
+      song_, params_, *harmony_context_, rng_, blueprint_, emotion_curve_, [&](Tick written) {
+        return rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(), written);
+      }};
   post_pipeline_.run(pp_ctx);
 
   if (isRhythmSyncLeadSetting(params_, resolved_blueprint_id_)) {

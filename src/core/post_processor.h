@@ -6,6 +6,7 @@
 #ifndef MIDISKETCH_CORE_POST_PROCESSOR_H
 #define MIDISKETCH_CORE_POST_PROCESSOR_H
 
+#include <functional>
 #include <random>
 #include <vector>
 
@@ -148,9 +149,12 @@ class PostProcessor {
   /// @param section The section with FinalHit exit pattern
   /// @param harmony Harmony context for clash detection and registration of the
   ///        bass note this may create
+  /// @param rhythm_grid Played tick of a written tick on the grid the bass and
+  ///        the kit are on
   static void applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum_track,
                                     MidiTrack* chord_track, const Section& section,
-                                    IHarmonyContext& harmony);
+                                    IHarmonyContext& harmony,
+                                    const std::function<Tick(Tick)>& rhythm_grid);
 
   // ============================================================================
   // Motif-Vocal Clash Resolution

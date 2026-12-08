@@ -208,7 +208,7 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
   for (const auto& section : sections) {
     if (section.exit_pattern == ExitPattern::FinalHit) {
       PostProcessor::applyEnhancedFinalHit(&ctx.song.bass(), drum_track, &ctx.song.chord(), section,
-                                           ctx.harmony);
+                                           ctx.harmony, ctx.rhythm_grid);
     }
   }
 

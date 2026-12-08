@@ -9,6 +9,7 @@
  */
 
 #include <algorithm>
+#include <functional>
 
 #include "core/chord.h"
 #include "core/chord_utils.h"
@@ -478,7 +479,8 @@ void PostProcessor::applyRitDecrescendo(std::vector<MidiTrack*>& tracks,
 
 void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum_track,
                                           MidiTrack* chord_track, const Section& section,
-                                          IHarmonyContext& harmony) {
+                                          IHarmonyContext& harmony,
+                                          const std::function<Tick(Tick)>& rhythm_grid) {
   if (section.exit_pattern != ExitPattern::FinalHit) {
     return;
   }
@@ -486,6 +488,8 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
   Tick section_start = section.start_tick;
   Tick section_end = section_start + section.bars * TICKS_PER_BAR;
   Tick final_beat_start = section_end - TICKS_PER_BEAT;
+  // Bass and kit are on the grid: their final beat begins where it is played.
+  const Tick final_hit_start = std::min(rhythm_grid(final_beat_start), final_beat_start);
 
   constexpr uint8_t FINAL_HIT_VEL = 110;
   constexpr uint8_t BD_NOTE = 36;     // Bass drum
@@ -497,7 +501,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     bool has_final_bass = false;
 
     for (auto& note : bass_notes) {
-      if (note.start_tick >= final_beat_start && note.start_tick < section_end) {
+      if (note.start_tick >= final_hit_start && note.start_tick < section_end) {
 #ifdef MIDISKETCH_NOTE_PROVENANCE
         if (note.velocity < FINAL_HIT_VEL) {
           note.addTransformStep(TransformStepType::PostProcessVelocity, note.velocity,
@@ -563,7 +567,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     // Only boost core kit elements (kick, snare, crash) - not auxiliary percussion
     constexpr uint8_t SD_NOTE = 38;  // Snare drum
     for (auto& note : drum_notes) {
-      if (note.start_tick >= final_beat_start && note.start_tick < section_end) {
+      if (note.start_tick >= final_hit_start && note.start_tick < section_end) {
         // Only boost kick, snare, and crash velocity
         if (note.note == BD_NOTE || note.note == SD_NOTE || note.note == CRASH_NOTE) {
 #ifdef MIDISKETCH_NOTE_PROVENANCE
@@ -616,7 +620,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     // tick asks for three hands.
     std::vector<Tick> crash_ticks;
     for (const auto& note : drum_notes) {
-      if (note.note == CRASH_NOTE && note.start_tick >= final_beat_start &&
+      if (note.note == CRASH_NOTE && note.start_tick >= final_hit_start &&
           note.start_tick < section_end) {
         crash_ticks.push_back(note.start_tick);
       }
@@ -653,6 +657,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
       return std::min(proposed_end, note.start_tick + info.safe_duration);
     };
 
+    // The chord track is not on the rhythm grid: its final beat is the written one.
     for (auto& note : chord_notes) {
       if (note.start_tick >= final_beat_start && note.start_tick < section_end) {
         // Extend duration, but check for clashes against every registered track first
