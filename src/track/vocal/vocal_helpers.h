@@ -9,6 +9,7 @@
 #ifndef MIDISKETCH_TRACK_VOCAL_VOCAL_HELPERS_H
 #define MIDISKETCH_TRACK_VOCAL_VOCAL_HELPERS_H
 
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
@@ -208,6 +209,17 @@ int headLiftPitch(const std::vector<NoteEvent>& notes, size_t idx, uint8_t ceili
  */
 void restateChorusHead(std::vector<NoteEvent>& notes, Tick section_start, uint8_t section_bars,
                        const IHarmonyContext& harmony);
+
+/// Onset displacement each vocal groove feel applies, in ticks (negative is early).
+constexpr int32_t kOffBeatGrooveShift = static_cast<int32_t>(TICK_SIXTEENTH) / 2;
+constexpr int32_t kSwingGrooveShift = static_cast<int32_t>(TICK_SIXTEENTH) / 2;
+constexpr int32_t kSyncopatedGrooveShift = -static_cast<int32_t>(TICK_SIXTEENTH) / 2;
+constexpr int32_t kDriving16thGrooveShift = -static_cast<int32_t>(TICK_SIXTEENTH) / 4;
+constexpr int32_t kBouncy8thGrooveShift = static_cast<int32_t>(TICK_SIXTEENTH) / 3;
+
+/// The furthest a vocal groove feel moves an onset ahead of its written slot.
+constexpr Tick kMaxEarlyVocalGrooveShift =
+    static_cast<Tick>(std::max(-kSyncopatedGrooveShift, -kDriving16thGrooveShift));
 
 /**
  * @brief Apply groove timing adjustments.

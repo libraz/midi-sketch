@@ -437,7 +437,7 @@ int32_t calculateGrooveShift(const NoteEvent& note, VocalGrooveFeel groove) {
     case VocalGrooveFeel::OffBeat:
       // Shift on-beat notes slightly late, emphasize off-beats
       if (beat_pos < static_cast<Tick>(TICK_16TH)) {
-        return TICK_16TH / 2;  // Push on-beats late
+        return kOffBeatGrooveShift;  // Push on-beats late
       }
       break;
 
@@ -445,7 +445,7 @@ int32_t calculateGrooveShift(const NoteEvent& note, VocalGrooveFeel groove) {
       // Swing: delay second 8th note of each beat pair
       if (beat_pos >= static_cast<Tick>(TICK_8TH - TICK_16TH) &&
           beat_pos < static_cast<Tick>(TICK_8TH + TICK_16TH)) {
-        return TICK_16TH / 2;
+        return kSwingGrooveShift;
       }
       break;
 
@@ -456,21 +456,21 @@ int32_t calculateGrooveShift(const NoteEvent& note, VocalGrooveFeel groove) {
            bar_pos < TICKS_PER_BEAT + static_cast<Tick>(TICK_16TH)) ||
           (bar_pos >= TICKS_PER_BEAT * 3 - static_cast<Tick>(TICK_16TH) &&
            bar_pos < TICKS_PER_BEAT * 3 + static_cast<Tick>(TICK_16TH))) {
-        return -TICK_16TH / 2;  // Anticipate
+        return kSyncopatedGrooveShift;  // Anticipate
       }
     } break;
 
     case VocalGrooveFeel::Driving16th:
       // Slight rush on all 16th notes (energetic feel)
       if (beat_pos % static_cast<Tick>(TICK_16TH) < static_cast<Tick>(TICK_16TH / 4)) {
-        return -TICK_16TH / 4;  // Slight rush
+        return kDriving16thGrooveShift;  // Slight rush
       }
       break;
 
     case VocalGrooveFeel::Bouncy8th:
       // Bouncy: second 8th delayed (first 8th duration is handled separately)
       if (beat_pos >= static_cast<Tick>(TICK_8TH)) {
-        return TICK_16TH / 3;
+        return kBouncy8thGrooveShift;
       }
       break;
 
