@@ -512,7 +512,9 @@ inline CachedRhythmPattern buildRunBasedOnsetMap(
     // breath the last onset also needs room for a phrase-end note, or that note
     // runs over the breath to the next onset.
     Tick onset_limit = phrase.singable_end;
-    const Tick reserved = std::max(phrase.breath_after, kMinBreathTicks) + kMinPhraseEndTicks;
+    // A phrase a pickup follows ends on a note of a beat, the length the pickup leaves it.
+    const Tick end_note = phrase.pickup_room > 0 ? TICKS_PER_BEAT : kMinPhraseEndTicks;
+    const Tick reserved = std::max(phrase.breath_after, kMinBreathTicks) + end_note;
     if (phrase.breath_after > 0 && phrase.end_tick >= phrase.start_tick + reserved) {
       onset_limit = phrase.end_tick - reserved + 1;  // an onset exactly at the limit fits
     }

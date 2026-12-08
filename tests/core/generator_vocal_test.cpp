@@ -547,37 +547,28 @@ TEST(VocalMelodyTest, ChorusHookRepetition) {
 }
 
 TEST(VocalMelodyTest, VocalNoteDurationMinimum) {
-  // Test that average vocal note duration is at least 0.75 beats (360 ticks).
-  // This ensures singable melody with proper phrasing, not machine-gun notes.
-  Generator gen;
-  GeneratorParams params{};
-  params.structure = StructurePattern::StandardPop;
-  params.mood = Mood::StraightPop;
-  params.seed = 12345;
-  params.vocal_low = 48;
-  params.vocal_high = 72;
+  // The default vocal style does not degenerate into a stream of sixteenths, and a melody
+  // asked to be sparse holds its notes longer than one asked to be dense.
+  auto averageDuration = [](float note_density) {
+    Generator gen;
+    GeneratorParams params{};
+    params.structure = StructurePattern::StandardPop;
+    params.mood = Mood::StraightPop;
+    params.seed = 12345;
+    params.vocal_low = 48;
+    params.vocal_high = 72;
+    if (note_density > 0.0f) params.melody_params.note_density = note_density;
+    gen.generate(params);
+    const auto& notes = gen.getSong().vocal().notes();
+    Tick total_duration = 0;
+    for (const auto& note : notes) total_duration += note.duration;
+    return notes.empty() ? 0.0 : static_cast<double>(total_duration) / notes.size();
+  };
 
-  gen.generate(params);
-  const auto& notes = gen.getSong().vocal().notes();
-
-  ASSERT_FALSE(notes.empty()) << "Vocal track should have notes";
-
-  // Calculate average duration
-  Tick total_duration = 0;
-  for (const auto& note : notes) {
-    total_duration += note.duration;
-  }
-
-  double average_duration = static_cast<double>(total_duration) / notes.size();
-  // With harmonic rhythm alignment (phrases aligned to chord changes),
-  // average duration may be slightly shorter but still singable.
-  // 0.625 beats (300 ticks) ensures comfortable singing without machine-gun notes.
-  constexpr double MIN_AVERAGE_DURATION = 300.0;  // 0.625 beats in ticks
-
-  EXPECT_GE(average_duration, MIN_AVERAGE_DURATION)
-      << "Average vocal note duration " << average_duration << " ticks is below minimum "
-      << MIN_AVERAGE_DURATION << " ticks (0.625 beats). Total notes: " << notes.size()
-      << ", Total duration: " << total_duration << " ticks";
+  // Reference vocals average 148 to 422 ticks a note (10 songs, 3 under an eighth); the
+  // floor guards against the sixteenth stream, it is not a norm of the style.
+  EXPECT_GE(averageDuration(0.0f), static_cast<double>(TICK_EIGHTH));
+  EXPECT_GT(averageDuration(0.4f), averageDuration(1.6f));
 }
 
 // ============================================================================

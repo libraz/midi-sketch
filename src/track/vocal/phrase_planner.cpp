@@ -40,7 +40,8 @@ PhrasePlan PhrasePlanner::buildPlan(SectionType section_type, Tick section_start
                                     uint8_t section_bars, Mood mood, VocalStylePreset vocal_style,
                                     const CachedRhythmPattern* rhythm_pattern, uint16_t bpm,
                                     uint8_t phrase_length_bars,
-                                    AnticipationRestMode anticipation_rest) {
+                                    AnticipationRestMode anticipation_rest, PhraseEntry entry,
+                                    Tick lead_out_ticks) {
   PhrasePlan plan;
   plan.section_type = section_type;
   plan.section_start = section_start;
@@ -48,6 +49,8 @@ PhrasePlan PhrasePlanner::buildPlan(SectionType section_type, Tick section_start
   plan.section_bars = section_bars;
   plan.phrase_length_bars = phrase_length_bars;
   plan.anticipation_rest = anticipation_rest;
+  plan.entry = entry;
+  plan.lead_out_ticks = lead_out_ticks;
 
   // Step 1: Determine phrase count and antecedent-consequent structure
   determinePhraseStructure(plan);
@@ -192,7 +195,16 @@ void PhrasePlanner::assignPhraseTiming(PhrasePlan& plan, Mood mood, VocalStylePr
 
     // Breath is a tail guard (no-sing zone at phrase end)
     phrase.breath_before = 0;
-    phrase.breath_after = (idx < phrase_count - 1) ? std::max(breath, anticipation_guard) : 0;
+    // The pickup into what follows is sung after the breath; an anticipation mode sets its least
+    // room. Under an eighth of rest the pickup does not stand apart from the phrase before it.
+    const bool inside = idx < phrase_count - 1;
+    phrase.pickup_room =
+        inside ? std::max(plan.entry.pickupTicks(), anticipation_guard) : plan.lead_out_ticks;
+    if (phrase.pickup_room > 0) {
+      phrase.breath_after = std::max<Tick>(breath, TICK_EIGHTH) + phrase.pickup_room;
+    } else {
+      phrase.breath_after = inside ? breath : 0;
+    }
 
     // Beat count
     Tick phrase_duration = phrase.end_tick - phrase.start_tick;

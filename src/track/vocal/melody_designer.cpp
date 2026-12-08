@@ -36,6 +36,7 @@
 #include "track/melody/rhythm_generator.h"
 #include "track/melody/skeleton.h"
 #include "track/vocal/phrase_landing.h"
+#include "track/vocal/phrase_pickup.h"
 #include "track/vocal/phrase_planner.h"
 #include "track/vocal/vocal_helpers.h"
 
@@ -73,20 +74,6 @@ constexpr uint8_t DEFAULT_VELOCITY = 100;
 // Local wrapper - uses submodule function
 int getEffectiveMaxInterval(SectionType section_type, uint8_t ctx_max_leap) {
   return melody::getEffectiveMaxInterval(section_type, ctx_max_leap);
-}
-
-Tick getPickupDuration(AnticipationRestMode mode) {
-  switch (mode) {
-    case AnticipationRestMode::Subtle:
-      return TICK_SIXTEENTH;
-    case AnticipationRestMode::Moderate:
-      return TICK_EIGHTH;
-    case AnticipationRestMode::Pronounced:
-      return TICK_QUARTER;
-    case AnticipationRestMode::Off:
-    default:
-      return 0;
-  }
 }
 
 // Import additional submodule functions
@@ -301,6 +288,7 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
     for (auto& phrase : plan.phrases) {
       phrase.breath_before = 0;
       phrase.breath_after = 0;
+      phrase.pickup_room = 0;
       phrase.singable_end = phrase.end_tick;
     }
   }
@@ -326,9 +314,6 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
     phrase_ctx.density_modifier *= planned.density_modifier;
 
     Tick phrase_start = planned.start_tick;
-    // TODO(anacrusis): Future pickup note implementation should place notes
-    // BEFORE phrase_start (in the previous phrase's tail guard zone),
-    // not delay phrase_start forward. See AnticipationRestMode.
 
     // Generate hook or melody phrase
     // Skip hook for UltraVocaloid (high thirtysecond_ratio) - needs continuous machine-gun passages
@@ -366,55 +351,22 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
                                  ctx.key_offset, ctx.vocal_low, ctx.vocal_high);
 
     // Close the phrase: landing note, its pitch and length, and the step into it
+    if (planned.pickup_room > 0) {
+      clearPickupRoom(phrase_result.notes, 0, phrase_result.notes.size(), phraseHoldEnd(planned));
+    }
     landPhrase(phrase_result.notes, 0, phrase_result.notes.size(),
                phraseCloseOf(planned, plan.phrases.size()), phrase_start, phraseHoldEnd(planned),
                harmony, ctx.vocal_low, ctx.vocal_high);
 
-    // Optional anacrusis/pickup: place a short note just before non-initial phrases
-    // when an anticipation rest mode reserves enough tail space.
-    Tick pickup_duration = getPickupDuration(phrase_ctx.anticipation_rest);
-    if (pickup_duration > 0 && planned.phrase_index > 0 && !phrase_result.notes.empty() &&
-        phrase_start >= ctx.section_start + pickup_duration) {
-      Tick pickup_start = phrase_start - pickup_duration;
-      bool has_space = true;
-      if (!result.empty()) {
-        Tick prev_end = result.back().start_tick + result.back().duration;
-        has_space = (prev_end + TICK_SIXTEENTH <= pickup_start);
-        if (!has_space && pickup_start > TICK_SIXTEENTH) {
-          Tick max_prev_end = pickup_start - TICK_SIXTEENTH;
-          NoteEvent& prev_note = result.back();
-          if (max_prev_end >= prev_note.start_tick + TICK_SIXTEENTH) {
-            prev_note.duration = max_prev_end - prev_note.start_tick;
-            has_space = true;
-          }
-        }
-      }
-
-      if (has_space) {
-        const NoteEvent& first_note = phrase_result.notes.front();
-        const ChordTones pickup_tones = melody::vocalSnapTonesAt(harmony, pickup_start);
-        int pickup_pitch = melody::nearestPitchInSet(pickup_tones, first_note.note, 0, 127);
-        pickup_pitch = std::clamp(pickup_pitch, static_cast<int>(ctx.vocal_low),
-                                  static_cast<int>(ctx.vocal_high));
-        if (!result.empty()) {
-          pickup_pitch = melody::nearestPitchInSetWithinInterval(
-              pickup_tones, pickup_pitch, result.back().note,
-              getEffectiveMaxInterval(ctx.section_type, ctx.max_leap_semitones), ctx.vocal_low,
-              ctx.vocal_high, &ctx.tessitura);
-        }
-
-        uint8_t pickup_velocity =
-            static_cast<uint8_t>(std::max(1, static_cast<int>(first_note.velocity) - 12));
-        NoteEvent pickup = createNoteWithoutHarmony(
-            pickup_start, pickup_duration, static_cast<uint8_t>(pickup_pitch), pickup_velocity);
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-        pickup.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
-        pickup.prov_chord_degree = harmony.getChordDegreeAt(pickup_start);
-        pickup.prov_lookup_tick = pickup_start;
-        pickup.prov_original_pitch = static_cast<uint8_t>(pickup_pitch);
-#endif
-        phrase_result.notes.insert(phrase_result.notes.begin(), pickup);
-      }
+    // Pickup into a phrase after the first, over the room the phrase before kept for it
+    const PickupShape pickup_shape = pickupShapeOf(plan, planned.phrase_index);
+    if (pickup_shape.note_ticks > 0 && !phrase_result.notes.empty() &&
+        phrase_result.notes.front().start_tick == phrase_start) {
+      const std::vector<NoteEvent> pickup =
+          writePickup(result.empty() ? nullptr : &result.back(), phrase_result.notes.front(),
+                      pickup_shape.count, pickup_shape.note_ticks, plan.entry.side,
+                      ctx.section_start, harmony, ctx.vocal_low, ctx.vocal_high);
+      phrase_result.notes.insert(phrase_result.notes.begin(), pickup.begin(), pickup.end());
     }
 
     // Append notes to result, enforcing interval constraint between phrases

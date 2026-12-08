@@ -985,17 +985,21 @@ TEST(GeneratorTest, ShortRefrainReturnsOverASoundingInstrumentalBridge) {
   EXPECT_GT(middle_count, 0);
   EXPECT_LT(middle_count, first_count);
   EXPECT_EQ(attacks(song.vocal(), 72, 74), attacks(song.vocal(), 40, 42));
-  EXPECT_EQ(attacks(song.vocal(), 88, 96), first_count);
-  EXPECT_EQ(attacks(song.vocal(), 80, 88), 2);
-  const Tick pickup_start = 88 * TICKS_PER_BAR - TICK_EIGHTH;
-  for (Tick tick : {pickup_start, pickup_start + TICK_SIXTEENTH}) {
-    const auto& notes = song.vocal().notes();
-    const auto pickup = std::find_if(notes.begin(), notes.end(), [tick](const NoteEvent& note) {
-      return note.start_tick == tick;
-    });
-    ASSERT_NE(pickup, notes.end());
-    EXPECT_LE(pickup->duration, TICK_SIXTEENTH);
+  // The voice returns over two sixteenths that lead into the refrain's first sung note,
+  // wherever in its first bar the refrain enters.
+  EXPECT_EQ(attacks(song.vocal(), 80, 96), first_count + 2);
+  std::vector<NoteEvent> returning;
+  for (const NoteEvent& note : song.vocal().notes()) {
+    if (note.start_tick >= 80 * TICKS_PER_BAR) returning.push_back(note);
   }
+  std::sort(returning.begin(), returning.end(),
+            [](const NoteEvent& a, const NoteEvent& b) { return a.start_tick < b.start_tick; });
+  ASSERT_GE(returning.size(), 3u);
+  EXPECT_EQ(returning[1].start_tick, returning[0].start_tick + TICK_SIXTEENTH);
+  EXPECT_EQ(returning[2].start_tick, returning[0].start_tick + TICK_EIGHTH);
+  EXPECT_LE(returning[0].duration, TICK_SIXTEENTH);
+  EXPECT_LE(returning[1].duration, TICK_SIXTEENTH);
+  EXPECT_LT(returning[2].start_tick, 89 * TICKS_PER_BAR);
   for (Tick bar = 80; bar < 88; ++bar) {
     EXPECT_GT(attacks(song.drums(), bar, bar + 1), 0) << bar;
     EXPECT_GT(attacks(song.motif(), bar, bar + 1), 0) << bar;
@@ -1011,7 +1015,7 @@ TEST(GeneratorTest, ShortRefrainReturnsOverASoundingInstrumentalBridge) {
   config.melody_use_leading_tone = 1;
   Generator without_pickup;
   without_pickup.generateFromConfig(config);
-  EXPECT_EQ(attacks(without_pickup.getSong().vocal(), 80, 88), 0);
+  EXPECT_EQ(attacks(without_pickup.getSong().vocal(), 80, 96), first_count);
 }
 
 TEST(GeneratorTest, IdolBlueprintsCarryTheirCallsWhenCallsAreOn) {

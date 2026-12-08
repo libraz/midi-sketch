@@ -16,6 +16,7 @@
 
 #include "core/melody_types.h"
 #include "core/section_types.h"
+#include "core/timing_constants.h"
 #include "core/types.h"
 
 namespace midisketch {
@@ -53,6 +54,7 @@ struct PlannedPhrase {
   Tick breath_after = 0;   ///< Tail guard: no-sing zone at phrase end
   Tick singable_end = 0;   ///< end_tick - breath_after (convenience, set by PhrasePlanner)
                            ///< Generators should use this instead of computing manually
+  Tick pickup_room = 0;    ///< End of breath_after kept for the pickup into what follows
 
   // Density (J-POP mora hints)
   uint8_t target_note_count = 12;  ///< Target notes for this phrase (mora count hint)
@@ -67,6 +69,14 @@ struct PlannedPhrase {
   bool soft_boundary = false;  ///< true = no natural gap in rhythm, use duration subtraction
 };
 
+/// @brief How the phrases of one section type enter: on the bar line or over a pickup.
+struct PhraseEntry {
+  uint8_t pickup_eighths = 0;  ///< Eighths sung before the bar line (0 = enters on it)
+  int8_t side = -1;            ///< Side the pickup reaches the downbeat from: -1 below, +1 above
+
+  Tick pickupTicks() const { return pickup_eighths * TICK_EIGHTH; }
+};
+
 /// @brief Complete phrase plan for a section.
 ///
 /// Contains all phrases for a single section along with section metadata.
@@ -79,6 +89,8 @@ struct PhrasePlan {
   uint8_t phrase_length_bars = 0;  ///< Optional user/style override (0=default planner)
   AnticipationRestMode anticipation_rest =
       AnticipationRestMode::Off;  ///< Optional pickup reservation before phrase starts
+  PhraseEntry entry;              ///< Pickup every phrase after the first is entered over
+  Tick lead_out_ticks = 0;        ///< Room kept at the section end for the next section's pickup
   std::vector<PlannedPhrase> phrases;
   uint8_t pair_count = 0;
 };

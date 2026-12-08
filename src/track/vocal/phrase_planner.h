@@ -44,13 +44,17 @@ class PhrasePlanner {
   /// @param bpm Tempo for breath calculation
   /// @param phrase_length_bars Optional phrase length override (0=default planner)
   /// @param anticipation_rest Optional pickup reservation before phrase starts
+  /// @param entry Pickup the section's phrases are entered over; its room comes off the
+  ///        phrase before
+  /// @param lead_out_ticks Pickup of the section that follows, kept free at this one's end
   /// @return Complete phrase plan for the section
   static PhrasePlan buildPlan(SectionType section_type, Tick section_start, Tick section_end,
                               uint8_t section_bars, Mood mood,
                               VocalStylePreset vocal_style = VocalStylePreset::Standard,
                               const CachedRhythmPattern* rhythm_pattern = nullptr,
                               uint16_t bpm = 120, uint8_t phrase_length_bars = 0,
-                              AnticipationRestMode anticipation_rest = AnticipationRestMode::Off);
+                              AnticipationRestMode anticipation_rest = AnticipationRestMode::Off,
+                              PhraseEntry entry = {}, Tick lead_out_ticks = 0);
 
   /// @brief Density multiplier for the phrase that bursts out of a hold.
   static constexpr float kHoldBurstDensityBoost = 1.3f;

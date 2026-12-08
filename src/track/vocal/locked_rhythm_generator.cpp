@@ -20,6 +20,7 @@
 #include "track/melody/motif_support.h"
 #include "track/vocal/phrase_cache.h"
 #include "track/vocal/phrase_landing.h"
+#include "track/vocal/phrase_pickup.h"
 #include "track/vocal/phrase_planner.h"
 #include "track/vocal/rhythm_lock_evaluator.h"
 #include "track/vocal/vocal_pitch_hints.h"
@@ -406,6 +407,7 @@ std::vector<NoteEvent> generateLockedRhythmCandidate(
 
   if (phrase_plan != nullptr) {
     landPlannedPhrases(notes, *phrase_plan, harmony, ctx.vocal_low, ctx.vocal_high);
+    addPlannedPickups(notes, *phrase_plan, harmony, ctx.vocal_low, ctx.vocal_high);
   }
 
   return notes;

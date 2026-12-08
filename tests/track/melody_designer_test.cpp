@@ -26,6 +26,7 @@
 #include "track/melody/pitch_resolver.h"
 #include "track/melody/rhythm_generator.h"
 #include "track/vocal/phrase_landing.h"
+#include "track/vocal/phrase_pickup.h"
 #include "track/vocal/phrase_planner.h"
 
 namespace midisketch {
@@ -489,6 +490,37 @@ TEST(PhraseLandingTest, TwoStatementsOverTheSameChordLandAlike) {
   EXPECT_GE(notes[half - 1].duration, TICKS_PER_BEAT);
 }
 
+TEST(PhraseLandingTest, APhraseLeavesTheRoomItsPlanKeepsForThePickup) {
+  HarmonyContext harmony;
+  initSingleChord(harmony, 0);
+  for (const Tick room : {TICK_EIGHTH, TICK_EIGHTH * 2, TICK_EIGHTH * 3}) {
+    PhrasePlan plan;
+    PlannedPhrase phrase;
+    phrase.end_tick = TICKS_PER_BAR * 2;
+    phrase.pickup_room = room;
+    phrase.breath_after = TICK_EIGHTH + room;
+    phrase.pair_role = PhrasePairRole::Antecedent;
+    plan.phrases.push_back(phrase);
+    plan.phrases.push_back(PlannedPhrase{});
+    plan.phrases.back().start_tick = plan.phrases.back().end_tick = TICKS_PER_BAR * 2;
+    plan.phrases.back().phrase_index = 1;
+
+    // Eighths sung to the bar line, each held into the next.
+    std::vector<NoteEvent> notes;
+    for (Tick tick = 0; tick < TICKS_PER_BAR * 2; tick += TICK_EIGHTH) {
+      notes.push_back(NoteEventTestHelper::create(tick, TICK_EIGHTH, 64, 90));
+    }
+    landPlannedPhrases(notes, plan, harmony, 48, 84);
+
+    const Tick hold_end = phraseHoldEnd(phrase);
+    ASSERT_FALSE(notes.empty());
+    for (const NoteEvent& note : notes) {
+      EXPECT_LE(note.start_tick + note.duration, hold_end) << "room " << room;
+    }
+    EXPECT_GE(notes.back().duration, TICK_EIGHTH) << "room " << room;
+  }
+}
+
 TEST(MelodyDesignerTest, SectionPhrasesLandOnTheirChord) {
   const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::PlateauTalk);
   auto ctx = createTestContext();
@@ -524,6 +556,155 @@ TEST(MelodyDesignerTest, SectionPhrasesLandOnTheirChord) {
       }
     }
   }
+}
+
+// ============================================================================
+// Phrase pickup
+// ============================================================================
+
+/// One eight-bar A section whose bars alternate two chords.
+void initChordPair(HarmonyContext& harmony, int8_t leaving, int8_t arriving) {
+  std::vector<Section> sections;
+  Section section;
+  section.type = SectionType::A;
+  section.bars = 8;
+  section.start_tick = 0;
+  section.name = "A";
+  sections.push_back(section);
+  ChordProgression progression{};
+  progression.degrees[0] = leaving;
+  progression.degrees[1] = arriving;
+  progression.length = 2;
+  harmony.initialize(Arrangement(sections), progression, Mood::StraightPop);
+}
+
+bool chordHolds(const ChordTones& tones, int pitch) {
+  return std::find(tones.begin(), tones.end(), pitch % 12) != tones.end();
+}
+
+TEST(PhrasePickupTest, EveryPickupOpensOnAChordToneAndWalksIntoItsDownbeat) {
+  // vi stands in for the subdominant: a verse's IV is voiced as ii by design.
+  const std::pair<int8_t, int8_t> chords[] = {{0, 5}, {5, 4}, {4, 0}, {0, 0}};
+  const uint8_t downbeats[] = {60, 64, 67, 71, 72};
+  constexpr uint8_t kLow = 48;
+  constexpr uint8_t kHigh = 84;
+  for (const auto& [leaving, arriving] : chords) {
+    HarmonyContext harmony;
+    initChordPair(harmony, leaving, arriving);
+    for (uint8_t count = 1; count <= 3; ++count) {
+      for (int side : {-1, 1}) {
+        for (uint8_t pitch : downbeats) {
+          SCOPED_TRACE(testing::Message()
+                       << "chords " << int(leaving) << ">" << int(arriving) << " count "
+                       << int(count) << " side " << side << " downbeat " << int(pitch));
+          const NoteEvent downbeat =
+              NoteEventTestHelper::create(TICKS_PER_BAR, TICKS_PER_BEAT, pitch, 90);
+          const auto pickup =
+              writePickup(nullptr, downbeat, count, TICK_EIGHTH, side, 0, harmony, kLow, kHigh);
+          ASSERT_FALSE(pickup.empty());
+          ASSERT_LE(pickup.size(), count);
+          for (size_t i = 0; i < pickup.size(); ++i) {
+            EXPECT_EQ(pickup[i].start_tick,
+                      TICKS_PER_BAR - static_cast<Tick>(pickup.size() - i) * TICK_EIGHTH);
+            EXPECT_EQ(pickup[i].duration, TICK_EIGHTH);
+            EXPECT_GE(pickup[i].note, kLow);
+            EXPECT_LE(pickup[i].note, kHigh);
+            const int next = i + 1 < pickup.size() ? pickup[i + 1].note : downbeat.note;
+            const int interval = std::abs(next - static_cast<int>(pickup[i].note));
+            if (i == 0) {
+              // The opening note belongs to a chord: the one under it, or for a
+              // single note the one it arrives on.
+              const bool sounding =
+                  chordHolds(harmony.getChordTonesAt(pickup[i].start_tick), pickup[i].note);
+              const bool arrives =
+                  pickup.size() == 1 &&
+                  chordHolds(harmony.getChordTonesAt(TICKS_PER_BAR), pickup[i].note);
+              EXPECT_TRUE(sounding || arrives) << "opening pitch " << int(pickup[i].note);
+              EXPECT_LE(interval, 5);
+            } else {
+              EXPECT_TRUE(interval == 1 || interval == 2) << "note " << i << " moves " << interval;
+              EXPECT_TRUE(isDiatonic(pickup[i].note));
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST(PhrasePickupTest, ThePickupLeavesTheNoteBeforeItABeatAndABreath) {
+  HarmonyContext harmony;
+  initChordPair(harmony, 0, 5);
+  const NoteEvent downbeat = NoteEventTestHelper::create(TICKS_PER_BAR, TICKS_PER_BEAT, 64, 90);
+  // Note held up to the bar line from this many eighths before it: pickup notes that fit.
+  const std::pair<Tick, size_t> cases[] = {{8, 3}, {5, 2}, {4, 1}, {3, 0}};
+  for (const auto& [eighths_before, fits] : cases) {
+    SCOPED_TRACE(testing::Message() << "held from " << eighths_before << " eighths before");
+    const Tick held = eighths_before * TICK_EIGHTH;
+    NoteEvent before = NoteEventTestHelper::create(TICKS_PER_BAR - held, held, 60, 90);
+    const auto pickup = writePickup(&before, downbeat, 3, TICK_EIGHTH, -1, 0, harmony, 48, 84);
+    ASSERT_EQ(pickup.size(), fits);
+    if (pickup.empty()) {
+      EXPECT_EQ(before.duration, held) << "a note the pickup does not follow is left alone";
+      continue;
+    }
+    EXPECT_GE(before.duration, TICKS_PER_BEAT);
+    EXPECT_LE(before.start_tick + before.duration + TICK_EIGHTH, pickup.front().start_tick);
+  }
+}
+
+TEST(PhrasePickupTest, EveryEntryLengthIsDrawnAndADrawRepeats) {
+  std::set<int> lengths;
+  for (uint32_t seed = 1; seed <= 200; ++seed) {
+    const PhraseEntry entry = makePhraseEntry(seed, 3, SectionType::Chorus);
+    const PhraseEntry again = makePhraseEntry(seed, 3, SectionType::Chorus);
+    EXPECT_EQ(entry.pickup_eighths, again.pickup_eighths);
+    EXPECT_EQ(entry.side, again.side);
+    EXPECT_LE(entry.pickup_eighths, 3);
+    EXPECT_TRUE(entry.side == -1 || entry.side == 1);
+    lengths.insert(entry.pickup_eighths);
+  }
+  EXPECT_EQ(lengths.size(), 4u) << "an entry length the draw never reaches";
+}
+
+TEST(MelodyDesignerTest, SectionPhrasesEnterOverThePickupTheirPlanKeepsRoomFor) {
+  const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::PlateauTalk);
+  auto ctx = createTestContext();
+  ctx.section_end = TICKS_PER_BAR * 8;
+  ctx.section_bars = 8;
+  PhraseEntry entry;
+  entry.pickup_eighths = 2;
+  const PhrasePlan plan = PhrasePlanner::buildPlan(
+      ctx.section_type, ctx.section_start, ctx.section_end, ctx.section_bars, ctx.mood,
+      VocalStylePreset::Standard, nullptr, 120, 0, AnticipationRestMode::Off, entry);
+  ctx.phrase_plan = &plan;
+  ctx.enable_embellishment = false;
+  HarmonyContext harmony;
+  initSingleChord(harmony, 0);
+
+  int entered = 0;
+  for (uint32_t seed = 1; seed <= 20; ++seed) {
+    MelodyDesigner designer;
+    std::mt19937 rng(seed);
+    const auto notes = designer.generateSection(tmpl, ctx, harmony, rng);
+    for (size_t p = 1; p < plan.phrases.size(); ++p) {
+      SCOPED_TRACE(testing::Message() << "seed " << seed << " phrase " << p);
+      const Tick start = plan.phrases[p].start_tick;
+      const Tick room_start = start - entry.pickupTicks();
+      const NoteEvent* before = nullptr;
+      size_t in_room = 0;
+      for (const auto& note : notes) {
+        if (note.start_tick < room_start) before = &note;
+        if (note.start_tick >= room_start && note.start_tick < start) ++in_room;
+      }
+      ASSERT_NE(before, nullptr);
+      // What the phrase before sings ends a breath ahead of the room.
+      EXPECT_LE(before->start_tick + before->duration + TICK_EIGHTH, room_start);
+      EXPECT_LE(in_room, entry.pickup_eighths);
+      if (in_room > 0) ++entered;
+    }
+  }
+  EXPECT_GT(entered, 0) << "no phrase was entered over a pickup";
 }
 
 TEST(MelodyDesignerTest, GenerateMelodyPhraseNotesInRange) {

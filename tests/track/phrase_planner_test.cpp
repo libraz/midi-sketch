@@ -771,6 +771,35 @@ TEST(PhrasePlannerTest, AnticipationRestReservesPickupTailGuard) {
             moderate_plan.phrases[0].end_tick - moderate_plan.phrases[0].breath_after);
 }
 
+TEST(PhrasePlannerTest, AnEntryPickupComesOffThePhraseBeforeIt) {
+  const auto planWith = [](PhraseEntry entry, Tick lead_out) {
+    return PhrasePlanner::buildPlan(SectionType::A, kSectionStart, k8BarEnd, 8, Mood::StraightPop,
+                                    VocalStylePreset::Standard, nullptr, 120, 0,
+                                    AnticipationRestMode::Off, entry, lead_out);
+  };
+  const PhrasePlan plain = planWith({}, 0);
+  PhraseEntry entry;
+  entry.pickup_eighths = 3;
+  const PhrasePlan entered = planWith(entry, TICK_EIGHTH);
+
+  ASSERT_GE(plain.phrases.size(), 2u);
+  ASSERT_EQ(entered.phrases.size(), plain.phrases.size());
+  const size_t last = plain.phrases.size() - 1;
+  for (size_t idx = 0; idx < last; ++idx) {
+    EXPECT_EQ(plain.phrases[idx].pickup_room, 0u);
+    EXPECT_EQ(entered.phrases[idx].pickup_room, entry.pickupTicks());
+    EXPECT_EQ(entered.phrases[idx].breath_after,
+              std::max<Tick>(plain.phrases[idx].breath_after, TICK_EIGHTH) + entry.pickupTicks());
+    EXPECT_EQ(entered.phrases[idx].singable_end,
+              entered.phrases[idx].end_tick - entered.phrases[idx].breath_after);
+  }
+  // The section's last phrase plans no breath of its own, only one ahead of a pickup.
+  EXPECT_EQ(plain.phrases[last].breath_after, 0u);
+  EXPECT_EQ(entered.phrases[last].pickup_room, TICK_EIGHTH);
+  EXPECT_EQ(entered.phrases[last].breath_after,
+            std::max<Tick>(plain.phrases[0].breath_after, TICK_EIGHTH) + TICK_EIGHTH);
+}
+
 TEST(PhrasePlannerTest, PhraseCountClampedToTotalBars) {
   // 3 bars section with determinePhraseStructure returning > 3 phrases
   // section_bars=3 -> phrase_count=1 (since < 4), but let's test clamp logic

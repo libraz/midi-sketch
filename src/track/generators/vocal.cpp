@@ -40,6 +40,7 @@
 #include "track/vocal/locked_rhythm_generator.h"
 #include "track/vocal/melody_designer.h"
 #include "track/vocal/phrase_cache.h"
+#include "track/vocal/phrase_pickup.h"
 #include "track/vocal/phrase_planner.h"
 #include "track/vocal/phrase_variation.h"
 #include "track/vocal/rhythm_lock_evaluator.h"
@@ -101,20 +102,20 @@ static void breatheBefore(std::vector<NoteEvent>& line, Tick next_onset, Tick br
   }
 }
 
-/// Rearticulate a bridge chord tone on the last half-beat into the sung downbeat.
-static void addRefrainReturnPickup(const NoteEvent& downbeat, std::vector<NoteEvent>& output,
+/// Rearticulate a bridge chord tone on the half-beat before the refrain's first sung note.
+static void addRefrainReturnPickup(const NoteEvent& entry, std::vector<NoteEvent>& output,
                                    const IHarmonyContext& harmony, uint8_t low, uint8_t high,
                                    int max_interval) {
-  const Tick start = downbeat.start_tick - TICK_EIGHTH;
+  const Tick start = entry.start_tick - TICK_EIGHTH;
   const ChordTones tones = melody::vocalSnapTonesAt(harmony, start);
   const ChordTones next_tones = melody::vocalSnapTonesAt(harmony, start + TICK_SIXTEENTH);
-  const int target_pitch = downbeat.note - 2;
+  const int target_pitch = entry.note - 2;
   int best_distance = 128;
   int pickup_pitch = -1;
   for (int pitch = low; pitch <= high; ++pitch) {
     const int distance = std::abs(pitch - target_pitch);
     const int pc = getPitchClass(pitch);
-    if (distance >= best_distance || std::abs(pitch - downbeat.note) > max_interval ||
+    if (distance >= best_distance || std::abs(pitch - entry.note) > max_interval ||
         !melody::isPitchClassInSet(tones, pc) || !melody::isPitchClassInSet(next_tones, pc) ||
         !harmony.isConsonantWithOtherTracks(pitch, start, TICK_EIGHTH, TrackRole::Vocal)) {
       continue;
@@ -126,7 +127,7 @@ static void addRefrainReturnPickup(const NoteEvent& downbeat, std::vector<NoteEv
 
   for (Tick tick : {start, start + TICK_SIXTEENTH}) {
     auto pickup = createNoteWithoutHarmony(tick, TICK_SIXTEENTH, pickup_pitch,
-                                           vel::scale(downbeat.velocity, 0.85f));
+                                           vel::scale(entry.velocity, 0.85f));
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     pickup.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
     pickup.prov_chord_degree = harmony.getChordDegreeAt(tick);
@@ -724,6 +725,19 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
     if (bridge != arrangement.end()) refrain_bridge = &*bridge;
   }
 
+  // How each section type's phrases enter, and the room the section before keeps for it.
+  auto entryOf = [&](SectionType type) {
+    return makePhraseEntry(params.seed, static_cast<uint32_t>(params.mood), type);
+  };
+  auto leadOutAt = [&](Tick end_tick) -> Tick {
+    for (const auto& next : arrangement) {
+      if (next.start_tick != end_tick) continue;
+      const bool sung = sectionHasVocals(next.type) && !shouldSkipSection(next);
+      return sung ? entryOf(next.type).pickupTicks() : 0;
+    }
+    return 0;
+  };
+
   // Process each section
   for (const auto& section : arrangement) {
     // Skip sections without vocals (by type)
@@ -825,10 +839,10 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       }
 
       // Build phrase plan for this section (uses rhythm lock if available)
-      PhrasePlan phrase_plan =
-          PhrasePlanner::buildPlan(part.type, part_start, part_end, part.bars, params.mood,
-                                   params.vocal_style, current_rhythm_lock, params.bpm,
-                                   params.melody_params.phrase_length_bars, sctx.anticipation_rest);
+      PhrasePlan phrase_plan = PhrasePlanner::buildPlan(
+          part.type, part_start, part_end, part.bars, params.mood, params.vocal_style,
+          current_rhythm_lock, params.bpm, params.melody_params.phrase_length_bars,
+          sctx.anticipation_rest, entryOf(part.type), leadOutAt(part_end));
 
       // A Chorus entered straight out of a Pre-chorus bursts from that section's
       // hold, which PhrasePlanner cannot see: it plans one section at a time.
@@ -1127,6 +1141,39 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       song.addPhraseBoundary(boundary);
     }
 
+    // The section's entry leads into its first phrase as well, over the tail of
+    // what came before. A call section stays vocal-free, and the bridge return
+    // has a pickup of its own.
+    const PhraseEntry entry = entryOf(section.type);
+    const bool bridge_return = refrain_bridge && section_start == refrain_bridge->endTick();
+    if (entry.pickup_eighths > 0 && !bridge_return && !section_notes.empty() &&
+        section_notes.front().start_tick == section_start) {
+      Tick earliest = section_start;
+      uint8_t pickup_high = section_vocal_high;
+      for (const auto& before : arrangement) {
+        if (before.endTick() != section_start) continue;
+        if (before.type != SectionType::Chant && before.type != SectionType::MixBreak) {
+          earliest = before.start_tick;
+        }
+      }
+      // The pickup is sung in the section before and is held to that section's ceiling.
+      for (const auto& ceiling : section_ceilings) {
+        if (ceiling.end_tick == section_start) pickup_high = std::min(pickup_high, ceiling.high);
+      }
+      // A leading tone already on the last sixteenth gives way to the pickup when it fits.
+      const bool leading_tone =
+          !all_notes.empty() && all_notes.back().start_tick + TICK_SIXTEENTH >= section_start;
+      NoteEvent* before = nullptr;
+      if (all_notes.size() > (leading_tone ? 1u : 0u)) {
+        before = &all_notes[all_notes.size() - (leading_tone ? 2 : 1)];
+      }
+      const std::vector<NoteEvent> pickup =
+          writePickup(before, section_notes.front(), entry.pickup_eighths, TICK_EIGHTH, entry.side,
+                      earliest, harmony, section_vocal_low, pickup_high);
+      if (leading_tone && !pickup.empty()) all_notes.pop_back();
+      section_notes.insert(section_notes.begin(), pickup.begin(), pickup.end());
+    }
+
     // Ensure inter-section breath gap by shortening previous section's last note
     if (has_prev_vocal_section && !all_notes.empty() && !section_notes.empty()) {
       Tick next_start = section_notes.front().start_tick;
@@ -1282,8 +1329,7 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
         continue;
       }
       if (ni == 0 && refrain_bridge && params.melody_params.use_leading_tone &&
-          section.type == SectionType::Chorus && section_start == refrain_bridge->endTick() &&
-          note.start_tick == section_start) {
+          section.type == SectionType::Chorus && section_start == refrain_bridge->endTick()) {
         addRefrainReturnPickup(
             section_notes.front(), all_notes, harmony, section_vocal_low, section_vocal_high,
             melody::getEffectiveMaxInterval(section.type, melody::resolveContextMaxLeap(params)));

@@ -201,6 +201,24 @@ inline size_t landPhrase(std::vector<NoteEvent>& notes, size_t first, size_t las
   return dropped;
 }
 
+/// @brief Clear the room a plan keeps for the pickup that follows notes[first, last).
+/// @return Number of onsets dropped: those that leave less than an eighth before @p hold_end
+inline size_t clearPickupRoom(std::vector<NoteEvent>& notes, size_t first, size_t last,
+                              Tick hold_end) {
+  size_t end = last;
+  while (end > first + 1 && notes[end - 1].start_tick + TICK_EIGHTH > hold_end) --end;
+  notes.erase(notes.begin() + static_cast<std::ptrdiff_t>(end),
+              notes.begin() + static_cast<std::ptrdiff_t>(last));
+  return last - end;
+}
+
+/// @brief End @p note where the sung part ends, when it runs on into the pickup's room.
+inline void endAtHoldEnd(NoteEvent& note, Tick hold_end) {
+  if (note.start_tick + TICK_SIXTEENTH < hold_end && note.start_tick + note.duration > hold_end) {
+    note.duration = hold_end - note.start_tick;
+  }
+}
+
 /// @brief Land every phrase of @p plan found in a section's notes (sorted by start).
 inline void landPlannedPhrases(std::vector<NoteEvent>& notes, const PhrasePlan& plan,
                                const IHarmonyContext& harmony, uint8_t vocal_low,
@@ -212,9 +230,13 @@ inline void landPlannedPhrases(std::vector<NoteEvent>& notes, const PhrasePlan& 
     const auto begin =
         std::lower_bound(notes.begin(), notes.end(), phrase.start_tick, starts_before);
     const auto end = std::lower_bound(begin, notes.end(), phrase.end_tick, starts_before);
-    landPhrase(notes, static_cast<size_t>(begin - notes.begin()),
-               static_cast<size_t>(end - notes.begin()), phraseCloseOf(phrase, plan.phrases.size()),
-               phrase.start_tick, phraseHoldEnd(phrase), harmony, vocal_low, vocal_high);
+    const size_t first = static_cast<size_t>(begin - notes.begin());
+    size_t last = static_cast<size_t>(end - notes.begin());
+    const Tick hold_end = phraseHoldEnd(phrase);
+    if (phrase.pickup_room > 0) last -= clearPickupRoom(notes, first, last, hold_end);
+    last -= landPhrase(notes, first, last, phraseCloseOf(phrase, plan.phrases.size()),
+                       phrase.start_tick, hold_end, harmony, vocal_low, vocal_high);
+    if (phrase.pickup_room > 0 && last > first) endAtHoldEnd(notes[last - 1], hold_end);
   }
 }
 

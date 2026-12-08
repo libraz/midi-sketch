@@ -4537,8 +4537,8 @@ class VocalBreathGenerationTest : public test::GeneratorTestFixture {};
 
 TEST_F(VocalBreathGenerationTest, SectionBoundariesKeepABreath) {
   // Every section boundary that the vocal sings across has a breath: after the
-  // last note, or in front of it when that note is the pickup into the next
-  // section. Measured on the locked-rhythm blueprints, whose generator and post
+  // last note, or in front of the pickup that leads into the next section.
+  // Measured on the locked-rhythm blueprints, whose generator and post
   // passes used to leave 0- and 120-tick gaps there.
   size_t boundaries = 0;
   for (uint8_t bp : {1, 5, 7}) {
@@ -4559,21 +4559,24 @@ TEST_F(VocalBreathGenerationTest, SectionBoundariesKeepABreath) {
         });
         if (next == vocal.end() || next == vocal.begin()) continue;
         if (next->start_tick >= section.start_tick + TICKS_PER_BAR) continue;
-        const NoteEvent& last = *(next - 1);
-        if (last.start_tick + TICKS_PER_BAR < section.start_tick) continue;
+        if ((next - 1)->start_tick + TICKS_PER_BAR < section.start_tick) continue;
         ++boundaries;
-        const Tick last_end = last.start_tick + last.duration;
-        const Tick rest_after = next->start_tick > last_end ? next->start_tick - last_end : 0;
-        if (rest_after >= kMinBreathTicks) continue;
-        // The pickup case: the breath sits in front of the last note.
-        ASSERT_NE(next - 1, vocal.begin());
-        const NoteEvent& before = *(next - 2);
-        const Tick before_end = before.start_tick + before.duration;
-        const Tick rest_before = last.start_tick > before_end ? last.start_tick - before_end : 0;
-        EXPECT_GE(rest_before, kMinBreathTicks)
-            << "bp " << int(bp) << " seed " << seed << " boundary at " << section.start_tick
-            << ": rest " << rest_after << " after the last note, " << rest_before
-            << " in front of it";
+        // Walk back over the notes that lead in; a pickup is never longer than half a bar.
+        bool breathes = false;
+        for (auto note = next;; --note) {
+          if (note == vocal.begin()) {
+            breathes = true;  // the song's first sung notes
+            break;
+          }
+          const NoteEvent& before = *(note - 1);
+          if (note->start_tick >= before.start_tick + before.duration + kMinBreathTicks) {
+            breathes = true;
+            break;
+          }
+          if (before.start_tick + TICK_HALF < section.start_tick) break;
+        }
+        EXPECT_TRUE(breathes) << "bp " << int(bp) << " seed " << seed << " boundary at "
+                              << section.start_tick << ": no breath in the half bar before it";
       }
     }
   }
