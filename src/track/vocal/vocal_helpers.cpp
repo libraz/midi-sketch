@@ -934,7 +934,10 @@ uint8_t vocalCeilingAt(Tick tick, const std::vector<Section>& sections, const Ch
     }
     const uint8_t led_into = idx < peaks.led_into.size() ? peaks.led_into[idx] : 0;
     const int reference = led_into > 0 ? led_into : peaks.song;
-    return static_cast<uint8_t>(std::min(static_cast<int>(vocal_high), reference - 1));
+    // A top is a note of the scale, so a line written up to it is not pulled off it afterwards.
+    int top = std::min(static_cast<int>(vocal_high), reference - 1);
+    while (top > 0 && !isScaleTone(getPitchClass(static_cast<uint8_t>(top)))) --top;
+    return static_cast<uint8_t>(top);
   }
   return vocal_high;
 }

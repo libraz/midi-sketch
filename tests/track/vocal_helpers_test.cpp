@@ -2265,5 +2265,36 @@ TEST(VocalBendRenderTest, RenderingTwiceLeavesOneSetOfBends) {
   EXPECT_EQ(vocal.pitchBendEvents().size(), once);
 }
 
+TEST(VocalCeilingTest, TheTopUnderAHookIsTheHighestScaleToneBelowItsPeak) {
+  std::vector<Section> built;
+  const SectionType types[] = {SectionType::B, SectionType::Chorus};
+  for (uint8_t idx = 0; idx < 2; ++idx) {
+    Section section;
+    section.type = types[idx];
+    section.start_bar = static_cast<uint8_t>(2 * idx);
+    section.start_tick = 2 * idx * TICKS_PER_BAR;
+    section.bars = 2;
+    built.push_back(section);
+  }
+  int snapped = 0;
+  for (uint8_t vocal_high : {76, 78, 84}) {
+    for (int peak = 62; peak <= 86; ++peak) {
+      const ChorusPeaks peaks{static_cast<uint8_t>(peak), {}};
+      const int bound = std::min<int>(vocal_high, peak - 1);
+      const int top = vocalCeilingAt(0, built, peaks, vocal_high);
+      EXPECT_TRUE(isScaleTone(top % 12)) << "peak " << peak << " high " << int{vocal_high};
+      EXPECT_LE(top, bound) << "peak " << peak << " high " << int{vocal_high};
+      for (int between = top + 1; between <= bound; ++between) {
+        EXPECT_FALSE(isScaleTone(between % 12)) << "peak " << peak << " high " << int{vocal_high}
+                                                << ": " << between << " is a higher top";
+      }
+      if (top < bound) ++snapped;
+      // The hook itself keeps the configured range.
+      EXPECT_EQ(vocalCeilingAt(2 * TICKS_PER_BAR, built, peaks, vocal_high), vocal_high);
+    }
+  }
+  EXPECT_GT(snapped, 0) << "No peak asked had a non-scale tone under it";
+}
+
 }  // namespace
 }  // namespace midisketch

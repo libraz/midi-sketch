@@ -9,6 +9,7 @@
 #include "track/generators/vocal.h"
 
 #include <algorithm>
+#include <optional>
 #include <set>
 #include <unordered_map>
 
@@ -759,7 +760,9 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   };
 
   // Writes or restates one section. Reads nothing of the line joined so far.
-  auto composeSection = [&](const Section& section) -> ComposedSection {
+  // `led_into`: the hook this section leads into, as composed; null when it leads into none.
+  auto composeSection = [&](const Section& section,
+                            const std::vector<NoteEvent>* led_into) -> ComposedSection {
     std::mt19937 section_rng(section_seeds[static_cast<size_t>(&section - arrangement.data())]);
     entered.clear();
 
@@ -796,11 +799,11 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
     // permitted by the configured range.
     // ========================================================================
     int section_ceiling = static_cast<int>(effective_vocal_high);
-    // RhythmSync exception: the locked-rhythm Chorus is pitch-constrained by the
-    // motif grid and rarely reaches its ceiling, so the Pre-chorus (B) gives up
-    // one semitone to keep the peak from tying it.
-    if (params.paradigm == GenerationParadigm::RhythmSync && section.type == SectionType::B) {
-      section_ceiling -= 1;
+    // A section leading into a hook is written under that hook's peak.
+    if (led_into != nullptr) {
+      section_ceiling =
+          vocalCeilingAt(section_start, arrangement, realizedChorusPeaks(*led_into, arrangement),
+                         effective_vocal_high);
     }
 
     // Register shift adjusts the preferred center but must not exceed the
@@ -1143,6 +1146,21 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
                            restated == nullptr};
   };
 
+  // The sung hook a section runs straight into, if any.
+  auto hookLedInto = [&](const Section& section) -> const Section* {
+    if (section.type == SectionType::Chorus || section.type == SectionType::Drop) return nullptr;
+    for (const auto& next : arrangement) {
+      if (next.start_tick != section.endTick()) continue;
+      const bool hook = next.type == SectionType::Chorus || next.type == SectionType::Drop;
+      return hook && sectionHasVocals(next.type) && !shouldSkipSection(next) ? &next : nullptr;
+    }
+    return nullptr;
+  };
+  // A hook is composed ahead of the section that leads into it, which is written under its peak.
+  std::optional<ComposedSection> ahead;
+  const Section* ahead_of = nullptr;
+  bool composed_any = false;
+
   // Process each section
   for (const auto& section : arrangement) {
     // Skip sections without vocals (by type)
@@ -1154,7 +1172,23 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       continue;
     }
 
-    ComposedSection composed = composeSection(section);
+    std::optional<ComposedSection> held;
+    if (ahead_of == &section) {
+      held = std::move(ahead);
+      ahead_of = nullptr;
+    } else {
+      // The song's first section is written first: its rhythm is the one the rest may lock to.
+      const Section* hook = composed_any ? hookLedInto(section) : nullptr;
+      if (hook != nullptr) {
+        ahead = composeSection(*hook, nullptr);
+        ahead_of = hook;
+        held = composeSection(section, &ahead->notes);
+      } else {
+        held = composeSection(section, nullptr);
+      }
+    }
+    composed_any = true;
+    ComposedSection& composed = *held;
     std::vector<NoteEvent>& section_notes = composed.notes;
     const Tick section_start = section.start_tick;
     const Tick section_end = section.endTick();

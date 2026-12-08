@@ -4354,6 +4354,110 @@ TEST(VocalRegisterCorpusTest, AnAccentedDissonanceSurvivesARearticulatedResoluti
       << "the input does not distinguish the two readings";
 }
 
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+// Not verified in the shipping build: that a section leading into a hook is
+// written under the hook's peak. Written and repaired lines end at the same
+// pitches; only the recorded clamp tells them apart.
+TEST(VocalLeadInTest, ALeadInIsWrittenUnderItsHookRatherThanClampedUnderIt) {
+  struct LeadInCase {
+    StructurePattern structure;
+    uint8_t blueprint;
+    VocalStylePreset style;
+    uint32_t seed;
+  };
+  // Pairwise over structure x blueprint x vocal style x seed.
+  const LeadInCase kCases[] = {
+      {StructurePattern::RepeatChorus, 2, VocalStylePreset::Vocaloid, 3333},
+      {StructurePattern::StandardPop, 0, VocalStylePreset::Ballad, 11},
+      {StructurePattern::FullPop, 9, VocalStylePreset::Auto, 3333},
+      {StructurePattern::FullPop, 2, VocalStylePreset::Idol, 11},
+      {StructurePattern::Ballad, 1, VocalStylePreset::Auto, 11},
+      {StructurePattern::StandardPop, 4, VocalStylePreset::Vocaloid, 222},
+      {StructurePattern::Ballad, 0, VocalStylePreset::Idol, 222},
+      {StructurePattern::RepeatChorus, 1, VocalStylePreset::Ballad, 222},
+      {StructurePattern::AnthemStyle, 2, VocalStylePreset::Auto, 222},
+      {StructurePattern::DriveUpbeat, 0, VocalStylePreset::Auto, 3333},
+      {StructurePattern::AnthemStyle, 1, VocalStylePreset::Idol, 3333},
+      {StructurePattern::DriveUpbeat, 9, VocalStylePreset::Idol, 222},
+      {StructurePattern::FullPop, 0, VocalStylePreset::Vocaloid, 222},
+      {StructurePattern::RepeatChorus, 4, VocalStylePreset::Auto, 11},
+      {StructurePattern::DriveUpbeat, 1, VocalStylePreset::Vocaloid, 222},
+      {StructurePattern::RepeatChorus, 9, VocalStylePreset::Vocaloid, 11},
+      {StructurePattern::Ballad, 4, VocalStylePreset::Ballad, 3333},
+      {StructurePattern::RepeatChorus, 0, VocalStylePreset::Idol, 3333},
+      {StructurePattern::Ballad, 9, VocalStylePreset::Vocaloid, 11},
+      {StructurePattern::StandardPop, 1, VocalStylePreset::Auto, 3333},
+      {StructurePattern::FullPop, 1, VocalStylePreset::Ballad, 222},
+      {StructurePattern::AnthemStyle, 0, VocalStylePreset::Vocaloid, 11},
+      {StructurePattern::DriveUpbeat, 4, VocalStylePreset::Idol, 11},
+      {StructurePattern::FullPop, 4, VocalStylePreset::Auto, 11},
+      {StructurePattern::StandardPop, 9, VocalStylePreset::Ballad, 11},
+      {StructurePattern::DriveUpbeat, 2, VocalStylePreset::Auto, 222},
+      {StructurePattern::StandardPop, 2, VocalStylePreset::Idol, 11},
+      {StructurePattern::Ballad, 2, VocalStylePreset::Ballad, 3333},
+      {StructurePattern::AnthemStyle, 4, VocalStylePreset::Ballad, 11},
+      {StructurePattern::DriveUpbeat, 1, VocalStylePreset::Ballad, 222},
+      {StructurePattern::AnthemStyle, 9, VocalStylePreset::Ballad, 11},
+  };
+  auto isSung = [](const Section& section) {
+    return sectionHasVocals(section.type) && hasTrack(section.track_mask, TrackMask::Vocal);
+  };
+  auto isHook = [](const Section& section) {
+    return section.type == SectionType::Chorus || section.type == SectionType::Drop;
+  };
+  int examined = 0;
+  for (const LeadInCase& lead_in_case : kCases) {
+    GeneratorParams params;
+    params.structure = lead_in_case.structure;
+    params.blueprint_id = lead_in_case.blueprint;
+    params.vocal_style = lead_in_case.style;
+    params.seed = lead_in_case.seed;
+    Generator gen;
+    gen.generate(params);
+    const auto& sections = gen.getSong().arrangement().sections();
+    const auto& notes = gen.getSong().vocal().notes();
+
+    std::set<SectionType> written;
+    bool sung_before = false;
+    for (size_t idx = 0; idx + 1 < sections.size(); ++idx) {
+      const Section& section = sections[idx];
+      if (!isSung(section)) continue;
+      // A restatement keeps the top it was first written under, and the song's
+      // first sung section is written before any hook.
+      const bool first_written = written.insert(section.type).second;
+      const bool first_sung = !sung_before;
+      sung_before = true;
+      const Section& hook = sections[idx + 1];
+      if (!first_written || first_sung || isHook(section) || !isHook(hook) || !isSung(hook)) {
+        continue;
+      }
+      int hook_peak = 0;
+      for (const auto& note : notes) {
+        if (note.start_tick >= hook.start_tick && note.start_tick < hook.endTick()) {
+          hook_peak = std::max<int>(hook_peak, note.note);
+        }
+      }
+      if (hook_peak == 0) continue;
+      ++examined;
+      for (const auto& note : notes) {
+        if (note.start_tick < section.start_tick || note.start_tick >= section.endTick()) continue;
+        for (uint8_t step = 0; step < note.transform_count; ++step) {
+          const TransformStep& moved = note.transform_steps[step];
+          EXPECT_FALSE(moved.type == TransformStepType::RangeClamp &&
+                       moved.input_pitch >= hook_peak && moved.output_pitch < hook_peak)
+              << "structure " << static_cast<int>(lead_in_case.structure) << " blueprint "
+              << static_cast<int>(lead_in_case.blueprint) << " style "
+              << static_cast<int>(lead_in_case.style) << " seed " << lead_in_case.seed << ": "
+              << section.name << " note at tick " << note.start_tick << " was lowered from "
+              << static_cast<int>(moved.input_pitch) << " under a hook peaking at " << hook_peak;
+        }
+      }
+    }
+  }
+  EXPECT_GT(examined, 0) << "No case holds a section written after another and leading into a hook";
+}
+#endif  // MIDISKETCH_NOTE_PROVENANCE
+
 }  // namespace
 }  // namespace midisketch
 
