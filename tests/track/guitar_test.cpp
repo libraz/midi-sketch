@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -23,6 +24,7 @@
 #include "core/i_harmony_coordinator.h"
 #include "core/i_track_base.h"
 #include "core/note_source.h"
+#include "core/pitch_utils.h"
 #include "core/preset_data.h"
 #include "core/preset_types.h"
 #include "core/section_types.h"
@@ -1498,34 +1500,47 @@ TEST_F(GuitarGenerationTest, TremoloPickNoteSpacing) {
   }
 }
 
-TEST_F(GuitarGenerationTest, TremoloPickUsesCMajorPassingTones) {
+// The run steps through C major, and where the sounding chord alters a key
+// tone (G# in E7) it takes the chord's tone in its place.
+TEST_F(GuitarGenerationTest, TremoloPickRunsOnTheKeyAndTheSoundingChord) {
   params_.blueprint_id = 1;  // RhythmLock final chorus uses TremoloPick.
   params_.mood = Mood::LightRock;
-  params_.seed = 42;
 
-  Generator gen;
-  gen.generate(params_);
-
-  const Section* tremolo_section = nullptr;
-  for (const auto& section : gen.getSong().arrangement().sections()) {
-    if (section.type == SectionType::Chorus && section.guitar_style_hint == 6) {
-      tremolo_section = &section;
-    }
-  }
-  ASSERT_NE(tremolo_section, nullptr);
-
-  const std::set<int> c_major_pitch_classes = {0, 2, 4, 5, 7, 9, 11};
   int note_count = 0;
-  for (const auto& note : gen.getSong().guitar().notes()) {
-    if (note.start_tick < tremolo_section->start_tick ||
-        note.start_tick >= tremolo_section->endTick()) {
-      continue;
+  int altered_count = 0;
+  for (uint32_t seed = 1; seed <= 40; ++seed) {
+    params_.seed = seed;
+    Generator gen;
+    gen.generate(params_);
+
+    const Section* tremolo_section = nullptr;
+    for (const auto& section : gen.getSong().arrangement().sections()) {
+      if (section.type == SectionType::Chorus && section.guitar_style_hint == 6) {
+        tremolo_section = &section;
+      }
     }
-    ++note_count;
-    EXPECT_TRUE(c_major_pitch_classes.count(note.note % 12) > 0)
-        << "TremoloPick passing tone must remain in C major";
+    ASSERT_NE(tremolo_section, nullptr) << "seed " << seed;
+
+    const IHarmonyContext& harmony = gen.getHarmonyContext();
+    for (const auto& note : gen.getSong().guitar().notes()) {
+      if (note.start_tick < tremolo_section->start_tick ||
+          note.start_tick >= tremolo_section->endTick()) {
+        continue;
+      }
+      ++note_count;
+      const int pitch_class = getPitchClass(note.note);
+      if (isScaleTone(pitch_class)) continue;
+      const ChordTones chord_tones = harmony.getChordTonesAt(note.start_tick);
+      const bool in_chord =
+          std::find(chord_tones.begin(), chord_tones.end(), pitch_class) != chord_tones.end();
+      EXPECT_TRUE(in_chord) << "seed " << seed << " tick " << note.start_tick << " pitch "
+                            << static_cast<int>(note.note);
+      if (in_chord) ++altered_count;
+    }
   }
   EXPECT_GT(note_count, 0);
+  // Without a chord that alters the key in the sweep, the chord clause is untested.
+  EXPECT_GT(altered_count, 0);
 }
 
 TEST_F(GuitarGenerationTest, SweepArpeggioHintProducesHighDensity) {
