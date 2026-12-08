@@ -100,19 +100,27 @@ void resolveNotesTheChordRefuses(std::vector<NoteEvent>& all_notes, const IHarmo
                                  uint8_t vocal_low, const std::vector<Section>* sections = nullptr,
                                  uint8_t ctx_max_leap = 9);
 
-/// @brief Apply pitch bend expressions to vocal track.
+/// @brief Draw which pitch-bend gestures each vocal note carries.
 ///
-/// A portamento glide reaches the next note's pitch exactly: it is written only
-/// for steps inside the +/-2 semitone bend range, and no vibrato bend of the
-/// same note falls inside its window.
-/// @param track Track to add pitch bends to
-/// @param all_notes All notes for pitch bend application
+/// Records the draws in NoteEvent::bend_decisions and writes no event. Draws
+/// nothing below VocalAttitude::Expressive or for a style with no pitch bend.
+/// @param notes Vocal notes in onset order
 /// @param params Generation parameters
 /// @param rng Random number generator
+void decideVocalPitchBends(std::vector<NoteEvent>& notes, const GeneratorParams& params,
+                           std::mt19937& rng);
+
+/// @brief Replace the track's pitch bends with the gestures its notes carry.
+///
+/// A gesture is written only where the note still meets the condition it was
+/// drawn under, so the bends describe the notes as they are now. A glide
+/// reaches the next note's pitch exactly: it is written only for steps inside
+/// the +/-2 semitone bend range, and no vibrato bend falls inside its window.
+/// @param track Vocal track
+/// @param params Generation parameters
 /// @param sections Song sections for section-type aware vibrato (nullptr to skip)
-void applyVocalPitchBendExpressions(MidiTrack& track, const std::vector<NoteEvent>& all_notes,
-                                    const GeneratorParams& params, std::mt19937& rng,
-                                    const std::vector<Section>* sections = nullptr);
+void renderVocalPitchBends(MidiTrack& track, const GeneratorParams& params,
+                           const std::vector<Section>* sections = nullptr);
 
 }  // namespace midisketch
 

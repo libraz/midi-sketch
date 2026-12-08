@@ -54,7 +54,7 @@ namespace midisketch {
 
 // Note: enforceVocalPitchConstraints, breakConsecutiveSamePitch,
 // breakSameDirectionLeapChains,
-// and applyVocalPitchBendExpressions are in track/vocal/vocal_post_process.cpp
+// decideVocalPitchBends and renderVocalPitchBends are in track/vocal/vocal_post_process.cpp
 
 // ============================================================================
 // Rhythm Lock Support
@@ -659,13 +659,11 @@ void VocalGenerator::postProcessVocalNotes(
   // Add notes to track
   // Note: Registration with HarmonyContext is handled by Coordinator after generateFullTrack()
   // to avoid double registration and ensure MidiTrack and HarmonyContext are in sync
+  // The gestures are drawn here; the generator renders them from the finished notes.
+  decideVocalPitchBends(all_notes, params, rng);
   for (const auto& note : all_notes) {
     track.addNote(note);
   }
-
-  // Apply pitch bend expressions (scoop-up, fall-off, vibrato, portamento)
-  const auto* sections_ptr = &song.arrangement().sections();
-  applyVocalPitchBendExpressions(track, all_notes, params, rng, sections_ptr);
 }
 
 void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContext& ctx) {

@@ -72,6 +72,11 @@ void deduplicatePitchOnsets(MidiTrack& track);
 // A transition can mute the note that connected the verse to a repeated
 // chorus syllable. Keep the chorus figure intact and approach it from the
 // register already sung in the preceding section.
+// Called after the last pass of an entry that moves or shortens a vocal note.
+void renderVocalBends(Song& song, const GeneratorParams& params) {
+  renderVocalPitchBends(song.vocal(), params, &song.arrangement().sections());
+}
+
 void connectChorusEntries(Song& song, const GeneratorParams& params, IHarmonyContext& harmony) {
   auto& notes = song.vocal().notes();
   const auto& arrangement = song.arrangement();
@@ -1051,6 +1056,7 @@ void Generator::applyPostProcessingEffects() {
   // give way to. The gate re-registers what it leaves behind, so the context
   // still describes the song after it runs.
   trimClashingNoteTails(song_, *harmony_context_);
+  renderVocalBends(song_, params_);
 }
 
 void Generator::generate(const GeneratorParams& params) {
@@ -1109,6 +1115,7 @@ void Generator::generateVocal(const GeneratorParams& params) {
   }
 
   vocal_gen.generateFullTrack(song_.vocal(), ctx);
+  renderVocalBends(song_, params_);
 
   replayable_ = false;
   vocal_first_pending_ = true;
@@ -1158,6 +1165,7 @@ void Generator::regenerateVocalTake(uint32_t seed, bool regenerate_motif) {
   }
 
   vocal_gen.generateFullTrack(song_.vocal(), ctx);
+  renderVocalBends(song_, params_);
   harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
 }
 
@@ -1260,6 +1268,7 @@ void Generator::generateAccompanimentForVocal() {
     harmony_context_->clearNotesForTrack(TrackRole::Vocal);
     harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
   }
+  renderVocalBends(song_, params_);
 
   // Completing an untouched vocal-first song gives what generate() gives.
   replayable_ = vocal_first_pending_;

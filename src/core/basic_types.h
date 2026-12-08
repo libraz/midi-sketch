@@ -222,6 +222,17 @@ inline void addDrumNote(MidiTrack& track, Tick start, Tick duration, uint8_t not
                         uint8_t velocity);
 }  // namespace drums
 
+/// @brief Pitch-bend gestures drawn for a vocal note, as bits of NoteEvent::bend_decisions.
+///
+/// Drawn when the vocal is written and rendered from the finished notes, so a
+/// note that is removed takes its gestures with it.
+enum class BendDecision : uint8_t {
+  Scoop = 1 << 0,    ///< Attack bend into a phrase start
+  Fall = 1 << 1,     ///< Fall-off out of a phrase end
+  Vibrato = 1 << 2,  ///< Vibrato on the sustain
+  Glide = 1 << 3,    ///< Portamento into the next note
+};
+
 /// @brief Note event (combines note-on/off for easy editing).
 struct NoteEvent {
   Tick start_tick;                       ///< Start time in ticks
@@ -229,6 +240,7 @@ struct NoteEvent {
   uint8_t note;                          ///< MIDI note number (0-127)
   uint8_t velocity;                      ///< MIDI velocity (0-127)
   bool is_syllabic_subdivision = false;  ///< Intentional lyric syllable rearticulation
+  uint8_t bend_decisions = 0;            ///< BendDecision bits (vocal only)
 
 #ifdef MIDISKETCH_NOTE_PROVENANCE
   // === Provenance tracking for debugging ===

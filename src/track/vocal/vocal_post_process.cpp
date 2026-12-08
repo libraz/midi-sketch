@@ -401,155 +401,160 @@ void resolveNotesTheChordRefuses(std::vector<NoteEvent>& all_notes, const IHarmo
   }
 }
 
-void applyVocalPitchBendExpressions(MidiTrack& track, const std::vector<NoteEvent>& all_notes,
-                                    const GeneratorParams& params, std::mt19937& rng,
-                                    const std::vector<Section>* sections) {
-  VocalPhysicsParams physics = getVocalPhysicsParams(params.vocal_style);
+namespace {
 
-  // Skip pitch bend entirely if scale is 0 (UltraVocaloid)
-  if (params.vocal_attitude < VocalAttitude::Expressive || physics.pitch_bend_scale <= 0.0f) {
-    return;
+constexpr Tick kPhraseGapThreshold = TICKS_PER_BEAT;
+constexpr Tick kVibratoMinDuration = TICKS_PER_BEAT / 2;
+constexpr Tick kVibratoDelay = TICKS_PER_BEAT / 4;
+/// The bend range PitchBend::kSemitone assumes; no RPN 0 widens it.
+constexpr int kBendRangeSemitones = 2;
+
+bool hasBend(const NoteEvent& note, BendDecision decision) {
+  return (note.bend_decisions & static_cast<uint8_t>(decision)) != 0;
+}
+
+bool vocalBendsEnabled(const GeneratorParams& params, const VocalPhysicsParams& physics) {
+  return params.vocal_attitude >= VocalAttitude::Expressive && physics.pitch_bend_scale > 0.0f;
+}
+
+/// One vocal note between its neighbours, read the way both the draw and the render read it.
+struct BendSite {
+  const NoteEvent* prev;
+  const NoteEvent& note;
+  const NoteEvent* next;
+
+  Tick end() const { return note.start_tick + note.duration; }
+  bool phraseStart() const {
+    return prev == nullptr ||
+           note.start_tick - (prev->start_tick + prev->duration) >= kPhraseGapThreshold;
   }
+  bool phraseEnd() const {
+    return next == nullptr || next->start_tick - end() >= kPhraseGapThreshold;
+  }
+  bool takesScoop() const { return phraseStart() && note.duration >= TICK_EIGHTH; }
+  bool takesFall() const { return phraseEnd() && note.duration >= TICK_HALF; }
+  bool takesVibrato() const { return note.duration >= kVibratoMinDuration && !phraseEnd(); }
+  int stepToNext() const { return static_cast<int>(next->note) - static_cast<int>(note.note); }
+  /// A close note follows without a breath: where a glide is drawn.
+  bool takesGlideDraw() const {
+    if (next == nullptr) return false;
+    const Tick gap = next->start_tick > end() ? next->start_tick - end() : 0;
+    const int step = std::abs(stepToNext());
+    return step > 0 && step <= 5 && gap < TICK_EIGHTH;
+  }
+  /// A drawn glide the bend range can carry to the next pitch.
+  bool takesGlide() const {
+    return takesGlideDraw() && std::abs(stepToNext()) <= kBendRangeSemitones &&
+           note.duration > TICK_SIXTEENTH;
+  }
+};
 
-  constexpr Tick kPhraseGapThreshold = TICKS_PER_BEAT;
+}  // namespace
 
-  for (size_t note_idx = 0; note_idx < all_notes.size(); ++note_idx) {
-    const auto& note = all_notes[note_idx];
+void decideVocalPitchBends(std::vector<NoteEvent>& notes, const GeneratorParams& params,
+                           std::mt19937& rng) {
+  const VocalPhysicsParams physics = getVocalPhysicsParams(params.vocal_style);
+  if (!vocalBendsEnabled(params, physics)) return;
 
-    // Determine if this is a phrase start
-    bool is_phrase_start = (note_idx == 0);
-    if (note_idx > 0) {
-      Tick prev_note_end = all_notes[note_idx - 1].start_tick + all_notes[note_idx - 1].duration;
-      if (note.start_tick - prev_note_end >= kPhraseGapThreshold) {
-        is_phrase_start = true;
+  const bool raw = params.vocal_attitude == VocalAttitude::Raw;
+  const float scale = physics.pitch_bend_scale;
+  for (size_t idx = 0; idx < notes.size(); ++idx) {
+    const BendSite site{idx > 0 ? &notes[idx - 1] : nullptr, notes[idx],
+                        idx + 1 < notes.size() ? &notes[idx + 1] : nullptr};
+    uint8_t drawn = 0;
+    auto draw = [&](BendDecision decision, float probability) {
+      if (rng_util::rollProbability(rng, probability * scale)) {
+        drawn |= static_cast<uint8_t>(decision);
       }
-    }
+    };
+    if (site.takesScoop()) draw(BendDecision::Scoop, raw ? 0.8f : 0.5f);
+    if (site.takesFall()) draw(BendDecision::Fall, raw ? 0.7f : 0.4f);
+    if (site.takesVibrato()) draw(BendDecision::Vibrato, raw ? 0.7f : 0.5f);
+    if (site.takesGlideDraw()) draw(BendDecision::Glide, raw ? 0.5f : 0.3f);
+    notes[idx].bend_decisions = drawn;
+  }
+}
 
-    // Determine if this is a phrase end
-    bool is_phrase_end = (note_idx == all_notes.size() - 1);
-    if (note_idx + 1 < all_notes.size()) {
-      Tick next_note_start = all_notes[note_idx + 1].start_tick;
-      Tick this_note_end = note.start_tick + note.duration;
-      if (next_note_start - this_note_end >= kPhraseGapThreshold) {
-        is_phrase_end = true;
-      }
-    }
+void renderVocalPitchBends(MidiTrack& track, const GeneratorParams& params,
+                           const std::vector<Section>* sections) {
+  track.clearPitchBend();
+  const VocalPhysicsParams physics = getVocalPhysicsParams(params.vocal_style);
+  if (!vocalBendsEnabled(params, physics)) return;
 
-    // Scoop and fall probability based on attitude
-    float scoop_prob = (params.vocal_attitude == VocalAttitude::Raw) ? 0.8f : 0.5f;
-    float fall_prob = (params.vocal_attitude == VocalAttitude::Raw) ? 0.7f : 0.4f;
-    scoop_prob *= physics.pitch_bend_scale;
-    fall_prob *= physics.pitch_bend_scale;
+  std::vector<const NoteEvent*> line;
+  line.reserve(track.notes().size());
+  for (const auto& note : track.notes()) line.push_back(&note);
+  std::stable_sort(line.begin(), line.end(), [](const NoteEvent* lhs, const NoteEvent* rhs) {
+    return lhs->start_tick < rhs->start_tick;
+  });
 
-    // Apply attack bend (scoop-up) at phrase starts
-    if (is_phrase_start && note.duration >= TICK_EIGHTH &&
-        rng_util::rollProbability(rng, scoop_prob)) {
-      int base_depth = (params.vocal_attitude == VocalAttitude::Raw) ? -40 : -25;
-      int depth = static_cast<int>(base_depth * physics.pitch_bend_scale);
+  const bool raw = params.vocal_attitude == VocalAttitude::Raw;
+  const float scale = physics.pitch_bend_scale;
+  for (size_t idx = 0; idx < line.size(); ++idx) {
+    const NoteEvent& note = *line[idx];
+    if (note.bend_decisions == 0) continue;
+    const BendSite site{idx > 0 ? line[idx - 1] : nullptr, note,
+                        idx + 1 < line.size() ? line[idx + 1] : nullptr};
+
+    if (hasBend(note, BendDecision::Scoop) && site.takesScoop()) {
+      const int depth = static_cast<int>((raw ? -40 : -25) * scale);
       if (depth != 0) {
-        auto bends = PitchBendCurves::generateAttackBend(note.start_tick, depth, TICK_SIXTEENTH);
-        for (const auto& bend : bends) {
+        for (const auto& bend :
+             PitchBendCurves::generateAttackBend(note.start_tick, depth, TICK_SIXTEENTH)) {
           track.addPitchBend(bend.tick, bend.value);
         }
       }
     }
 
-    // Apply fall-off at phrase ends
-    if (is_phrase_end && note.duration >= TICK_HALF && rng_util::rollProbability(rng, fall_prob)) {
-      int base_depth = (params.vocal_attitude == VocalAttitude::Raw) ? -100 : -60;
-      int depth = static_cast<int>(base_depth * physics.pitch_bend_scale);
+    if (hasBend(note, BendDecision::Fall) && site.takesFall()) {
+      const int depth = static_cast<int>((raw ? -100 : -60) * scale);
       if (depth != 0) {
-        Tick note_end = note.start_tick + note.duration;
-        auto bends = PitchBendCurves::generateFallOff(note_end, depth, TICK_EIGHTH);
-        for (const auto& bend : bends) {
+        for (const auto& bend : PitchBendCurves::generateFallOff(site.end(), depth, TICK_EIGHTH)) {
           track.addPitchBend(bend.tick, bend.value);
         }
-        track.addPitchBend(note_end + TICK_SIXTEENTH, PitchBend::kCenter);
+        track.addPitchBend(site.end() + TICK_SIXTEENTH, PitchBend::kCenter);
       }
     }
 
-    // Apply vibrato to sustained notes. Its bends are written after the
-    // portamento decision below, so a glide owns its own window.
+    // Written after the glide below, so a glide owns its own window.
     std::vector<PitchBendEvent> vibrato_bends;
-    constexpr Tick kVibratoMinDuration = TICKS_PER_BEAT / 2;
-    constexpr Tick kVibratoDelay = TICKS_PER_BEAT / 4;
-    if (note.duration >= kVibratoMinDuration && !is_phrase_end) {
-      float vibrato_prob = (params.vocal_attitude == VocalAttitude::Raw) ? 0.7f : 0.5f;
-      vibrato_prob *= physics.pitch_bend_scale;
-
-      if (rng_util::rollProbability(rng, vibrato_prob)) {
-        int base_vibrato_depth = (params.vocal_attitude == VocalAttitude::Raw) ? 25 : 15;
-        int vibrato_depth = static_cast<int>(base_vibrato_depth * physics.pitch_bend_scale);
-        float vibrato_rate = (params.vocal_attitude == VocalAttitude::Raw) ? 5.0f : 5.5f;
-
-        // Section-type vibrato depth scaling: Chorus and Bridge get wider vibrato
-        if (sections != nullptr) {
-          for (const auto& sec : *sections) {
-            if (note.start_tick >= sec.start_tick && note.start_tick < sec.endTick()) {
-              if (sec.type == SectionType::Chorus) {
-                vibrato_depth = static_cast<int>(vibrato_depth * 1.5f);
-              } else if (sec.type == SectionType::Bridge) {
-                vibrato_depth = static_cast<int>(vibrato_depth * 1.3f);
-              }
-              // Verse and other sections keep 1.0x depth
-              break;
+    if (hasBend(note, BendDecision::Vibrato) && site.takesVibrato()) {
+      int depth = static_cast<int>((raw ? 25 : 15) * scale);
+      // Chorus and Bridge get a wider vibrato.
+      if (sections != nullptr) {
+        for (const auto& sec : *sections) {
+          if (note.start_tick >= sec.start_tick && note.start_tick < sec.endTick()) {
+            if (sec.type == SectionType::Chorus) {
+              depth = static_cast<int>(depth * 1.5f);
+            } else if (sec.type == SectionType::Bridge) {
+              depth = static_cast<int>(depth * 1.3f);
             }
+            break;
           }
         }
-
-        if (vibrato_depth > 0) {
-          Tick vibrato_start = note.start_tick + kVibratoDelay;
-          Tick vibrato_duration = note.duration - kVibratoDelay;
-
-          if (vibrato_duration >= TICKS_PER_BEAT / 4) {
-            vibrato_bends = PitchBendCurves::generateVibrato(
-                vibrato_start, vibrato_duration, vibrato_depth, vibrato_rate, params.bpm);
-          }
-        }
+      }
+      const Tick vibrato_duration = note.duration - kVibratoDelay;
+      if (depth > 0 && vibrato_duration >= TICKS_PER_BEAT / 4) {
+        vibrato_bends =
+            PitchBendCurves::generateVibrato(note.start_tick + kVibratoDelay, vibrato_duration,
+                                             depth, raw ? 5.0f : 5.5f, params.bpm);
       }
     }
 
-    // Portamento: pitch glide between consecutive close notes in same phrase
     Tick glide_start = std::numeric_limits<Tick>::max();
-    if (note_idx + 1 < all_notes.size()) {
-      const auto& next_note = all_notes[note_idx + 1];
-      Tick this_end = note.start_tick + note.duration;
-      Tick gap = (next_note.start_tick > this_end) ? (next_note.start_tick - this_end) : 0;
-
-      int pitch_diff = static_cast<int>(next_note.note) - static_cast<int>(note.note);
-      int abs_diff = std::abs(pitch_diff);
-
-      // Conditions: interval 1-5 semitones, gap < eighth note, not a phrase boundary
-      if (abs_diff > 0 && abs_diff <= 5 && gap < TICK_EIGHTH) {
-        float portamento_prob = (params.vocal_attitude == VocalAttitude::Raw) ? 0.5f : 0.3f;
-        portamento_prob *= physics.pitch_bend_scale;
-
-        // The glide is written only inside the +/-2 semitone bend range
-        // kSemitone assumes (no RPN 0 widens it); a wider one would clamp
-        // short of the next note and jump. The draw stays for every candidate
-        // so the bends after it are unchanged.
-        constexpr int kBendRangeSemitones = 2;
-        if (rng_util::rollProbability(rng, portamento_prob) && abs_diff <= kBendRangeSemitones &&
-            note.duration > TICK_SIXTEENTH) {
-          // Glide from current pitch toward next pitch over last 16th of current note
-          glide_start = note.start_tick + note.duration - TICK_SIXTEENTH;
-          // Target bend value: pitch_diff semitones worth of pitch bend
-          int16_t target_bend = static_cast<int16_t>(pitch_diff * PitchBend::kSemitone);
-          // Clamp to valid pitch bend range
-          target_bend = std::clamp(target_bend, PitchBend::kMin, PitchBend::kMax);
-
-          // Generate smooth glide (4 steps over TICK_SIXTEENTH)
-          constexpr int kGlideSteps = 4;
-          Tick step_size = TICK_SIXTEENTH / kGlideSteps;
-          for (int step = 0; step <= kGlideSteps; ++step) {
-            float ratio = static_cast<float>(step) / static_cast<float>(kGlideSteps);
-            int16_t bend_val = static_cast<int16_t>(target_bend * ratio);
-            track.addPitchBend(glide_start + step * step_size, bend_val);
-          }
-          // Reset pitch bend at next note start
-          track.addPitchBend(next_note.start_tick, PitchBend::kCenter);
-        }
+    if (hasBend(note, BendDecision::Glide) && site.takesGlide()) {
+      // Over the last sixteenth of the note, back to centre as the next begins.
+      glide_start = site.end() - TICK_SIXTEENTH;
+      const int16_t target =
+          std::clamp(static_cast<int16_t>(site.stepToNext() * PitchBend::kSemitone),
+                     PitchBend::kMin, PitchBend::kMax);
+      constexpr int kGlideSteps = 4;
+      const Tick step_size = TICK_SIXTEENTH / kGlideSteps;
+      for (int step = 0; step <= kGlideSteps; ++step) {
+        const float ratio = static_cast<float>(step) / static_cast<float>(kGlideSteps);
+        track.addPitchBend(glide_start + step * step_size, static_cast<int16_t>(target * ratio));
       }
+      track.addPitchBend(site.next->start_tick, PitchBend::kCenter);
     }
 
     for (const auto& bend : vibrato_bends) {
