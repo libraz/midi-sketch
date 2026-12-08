@@ -25,6 +25,7 @@
 #include "track/generators/motif.h"
 #include "track/motif/motif_rhythm.h"
 #include "track/vocal/locked_rhythm_generator.h"
+#include "track/vocal/vocal_helpers.h"
 #include "track/vocal/vocal_recitation.h"
 
 namespace midisketch {
@@ -1436,67 +1437,76 @@ TEST_F(RhythmLockVocalQuality, RhythmSyncVocalNoIsolatedShortNotes) {
   }
 }
 
-// Test: Vocal note count per phrase respects target_note_count bounds
-TEST_F(RhythmLockVocalQuality, RhythmSyncVocalDensityControl) {
-  constexpr int kNumSeeds = 5;
-  const int blueprints[] = {1, 5, 7};
+/// Indices of the sung sections holding fewer than one or more than ten vocal onsets per bar.
+std::vector<size_t> sungSectionsOutsideDensityBounds(const std::vector<NoteEvent>& notes,
+                                                     const std::vector<Section>& sections) {
+  std::vector<size_t> outside;
+  for (size_t idx = 0; idx < sections.size(); ++idx) {
+    const Section& section = sections[idx];
+    // A section the vocal does not sing holds only the pickup of the one after it.
+    if (!sectionHasVocals(section.type) || !hasTrack(section.track_mask, TrackMask::Vocal)) {
+      continue;
+    }
+    const auto onsets = std::count_if(notes.begin(), notes.end(), [&](const NoteEvent& note) {
+      return note.start_tick >= section.start_tick && note.start_tick < section.endTick();
+    });
+    const float per_bar = static_cast<float>(onsets) / section.bars;
+    if (per_bar < 1.0f || per_bar > 10.0f) outside.push_back(idx);
+  }
+  return outside;
+}
 
-  for (int bp : blueprints) {
+TEST_F(RhythmLockVocalQuality, EverySungSectionHoldsBetweenOneAndTenOnsetsPerBar) {
+  constexpr int kNumSeeds = 5;
+  for (int bp : {1, 5, 7}) {
     for (int s = 0; s < kNumSeeds; ++s) {
       params_.blueprint_id = bp;
       params_.seed = 40000 + bp * 1000 + s * 149;
       Generator gen;
       gen.generate(params_);
+      const auto& notes = gen.getSong().vocal().notes();
+      const auto& sections = gen.getSong().arrangement().sections();
 
-      const auto& song = gen.getSong();
-      const auto& vocal_notes = song.vocal().notes();
-      const auto& sections = song.arrangement().sections();
+      for (size_t idx : sungSectionsOutsideDensityBounds(notes, sections)) {
+        ADD_FAILURE() << "Blueprint " << bp << " seed " << params_.seed << " section '"
+                      << sections[idx].name << "' at tick " << sections[idx].start_tick;
+      }
 
-      ASSERT_TRUE(test::hasNotes(song.vocal(), "vocal")) << "bp " << bp << " seed " << params_.seed;
-
-      // Sort vocal notes by time
-      std::vector<NoteEvent> sorted = vocal_notes;
-      std::sort(sorted.begin(), sorted.end(),
-                [](const NoteEvent& a, const NoteEvent& b) { return a.start_tick < b.start_tick; });
-
-      // Check overall vocal density across all non-empty sections
-      int total_vocal = 0;
-      int total_bars = 0;
-      for (const auto& section : sections) {
-        Tick sec_start = section.start_tick;
-        Tick sec_end = section.endTick();
-
-        int note_count = 0;
-        for (const auto& note : sorted) {
-          if (note.start_tick >= sec_start && note.start_tick < sec_end) {
-            note_count++;
+      // Over the sung sections together the line is busier than any one may be at its thinnest.
+      int sung_onsets = 0;
+      int sung_bars = 0;
+      for (const Section& section : sections) {
+        if (!sectionHasVocals(section.type) || !hasTrack(section.track_mask, TrackMask::Vocal)) {
+          continue;
+        }
+        sung_bars += section.bars;
+        for (const NoteEvent& note : notes) {
+          if (note.start_tick >= section.start_tick && note.start_tick < section.endTick()) {
+            ++sung_onsets;
           }
         }
-
-        if (note_count > 0) {
-          total_vocal += note_count;
-          total_bars += section.bars;
-        }
-
-        // Per-section density bounds
-        if (note_count >= 2) {
-          float notes_per_bar = static_cast<float>(note_count) / section.bars;
-          EXPECT_GE(notes_per_bar, 1.0f)
-              << "Blueprint " << bp << " seed " << params_.seed << " section '" << section.name
-              << "': " << notes_per_bar << " notes/bar is below lower bound of 1.0.";
-          EXPECT_LE(notes_per_bar, 10.0f)
-              << "Blueprint " << bp << " seed " << params_.seed << " section '" << section.name
-              << "': " << notes_per_bar << " notes/bar exceeds upper bound of 10.0.";
-        }
       }
+      ASSERT_GT(sung_bars, 0) << "bp " << bp << " seed " << params_.seed;
+      EXPECT_GE(static_cast<float>(sung_onsets) / sung_bars, 1.5f)
+          << "Blueprint " << bp << " seed " << params_.seed;
 
-      // Overall density: at least 1.5 notes/bar across all vocal sections
-      if (total_bars > 0) {
-        float overall_density = static_cast<float>(total_vocal) / total_bars;
-        EXPECT_GE(overall_density, 1.5f)
-            << "Blueprint " << bp << " seed " << params_.seed << ": overall vocal density "
-            << overall_density << " notes/bar is below 1.5.";
+      // The same song with one sung section thinned to fewer onsets than bars is refused there.
+      const auto first_sung =
+          std::find_if(sections.begin(), sections.end(), [](const Section& sec) {
+            return sectionHasVocals(sec.type) && hasTrack(sec.track_mask, TrackMask::Vocal);
+          });
+      ASSERT_NE(first_sung, sections.end()) << "bp " << bp << " seed " << params_.seed;
+      std::vector<NoteEvent> thinned;
+      int kept = 0;
+      for (const NoteEvent& note : notes) {
+        const bool inside =
+            note.start_tick >= first_sung->start_tick && note.start_tick < first_sung->endTick();
+        if (inside && ++kept >= first_sung->bars) continue;
+        thinned.push_back(note);
       }
+      const std::vector<size_t> expected = {static_cast<size_t>(first_sung - sections.begin())};
+      EXPECT_EQ(sungSectionsOutsideDensityBounds(thinned, sections), expected)
+          << "bp " << bp << " seed " << params_.seed;
     }
   }
 }
