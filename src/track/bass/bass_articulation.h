@@ -8,9 +8,9 @@
  * applied afterwards rather than anything in the pattern itself. Keeping the
  * two apart is what lets one pattern serve several moods.
  *
- * This pass only shortens, lengthens and re-weights notes that already exist,
- * and it asks the harmony context before letting a legato note grow: an
- * extension runs into whatever was voiced against the original length.
+ * This pass only shortens and re-weights notes that already exist. No
+ * articulation holds a note past its written end, so nothing here can run a
+ * note into the one that follows it.
  */
 
 #ifndef MIDISKETCH_TRACK_BASS_BASS_ARTICULATION_H
@@ -32,7 +32,7 @@ class IHarmonyContext;
 enum class BassArticulation : uint8_t {
   Normal,    ///< written length less the release (default sustain)
   Staccato,  ///< gate 50%, for Driving pattern
-  Legato,    ///< gate 100% + overlap 10 ticks, for Ballad
+  Legato,    ///< the full written length, no release
   Mute,      ///< gate 25%, velocity -30%, funk ghost notes
   Accent     ///< Normal's length, velocity +15%, beat head emphasis
 };
@@ -44,15 +44,14 @@ constexpr Tick kBassRelease = TICK_SIXTEENTH / 12;
 
 /// @brief Get gate multiplier for articulation type.
 /// @param art Articulation type
-/// @return Gate multiplier (0.25 - 1.1)
+/// @return Gate multiplier (0.25 - 1.0)
 inline float getArticulationGate(BassArticulation art) {
   switch (art) {
     case BassArticulation::Staccato:
       return 0.50f;  // Short, punchy
-    case BassArticulation::Legato:
-      return 1.05f;  // Slightly overlapping
     case BassArticulation::Mute:
       return 0.25f;  // Very short, muted
+    case BassArticulation::Legato:
     case BassArticulation::Accent:
     case BassArticulation::Normal:
     default:
@@ -104,11 +103,10 @@ inline int getArticulationVelocityDelta(BassArticulation art) {
 /// @param track Bass track to modify (in-place)
 /// @param pattern Current bass pattern (affects articulation choices)
 /// @param mood Current mood (affects articulation for WholeNote)
-/// @param harmony Optional harmony context for collision checking during legato extension
 /// @param legato_eighths RhythmSync: skip Driving off-8th staccato (references
 /// play full-length 8th pulses; short_pulse_ratio 0.0)
 void applyBassArticulation(MidiTrack& track, BassPattern pattern, Mood mood,
-                           const IHarmonyContext* harmony = nullptr, bool legato_eighths = false);
+                           bool legato_eighths = false);
 
 /// @brief Articulate a whole track from the patterns its sections generated.
 ///
@@ -118,7 +116,6 @@ void applyBassArticulation(MidiTrack& track, BassPattern pattern, Mood mood,
 void applyBassArticulationBySection(MidiTrack& track,
                                     const std::vector<BassSectionPattern>& section_patterns,
                                     BassPattern fallback_pattern, Mood mood,
-                                    const IHarmonyContext* harmony = nullptr,
                                     bool legato_eighths = false);
 
 /// @brief Move bass notes onto the rhythm section's grid.

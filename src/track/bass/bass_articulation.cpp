@@ -111,7 +111,7 @@ BassPattern findSectionPattern(Tick tick, const std::vector<BassSectionPattern>&
 
 template <typename PatternResolver>
 void applyBassArticulationResolved(MidiTrack& track, PatternResolver resolve_pattern, Mood mood,
-                                   const IHarmonyContext* harmony, bool legato_eighths) {
+                                   bool legato_eighths) {
   auto& notes = track.notes();
   if (notes.empty()) return;
 
@@ -139,28 +139,6 @@ void applyBassArticulationResolved(MidiTrack& track, PatternResolver resolve_pat
     constexpr Tick MIN_DURATION = TICK_SIXTEENTH / 2;
     if (note.duration < MIN_DURATION) {
       note.duration = MIN_DURATION;
-    }
-
-    // For legato, extend duration but check for collisions with other tracks
-    if (art == BassArticulation::Legato) {
-      Tick desired_duration = std::max(note.duration, original_duration + 10);
-
-      // If harmony context available, check if extension would cause collision
-      if (harmony != nullptr) {
-        // Use getMaxSafeEnd to find the maximum safe duration
-        Tick safe_end = harmony->getMaxSafeEnd(note.start_tick, note.note, TrackRole::Bass,
-                                               note.start_tick + desired_duration);
-        Tick safe_duration = safe_end - note.start_tick;
-
-        // Only extend up to safe duration, but at least keep original
-        if (safe_duration >= original_duration) {
-          note.duration = std::min(desired_duration, safe_duration);
-        }
-        // If even original duration is unsafe, keep it (already generated as safe)
-      } else {
-        // No harmony context, apply legato without safety check
-        note.duration = desired_duration;
-      }
     }
 
     // Record articulation gate transform in provenance if duration changed
@@ -193,22 +171,19 @@ void applyBassArticulationResolved(MidiTrack& track, PatternResolver resolve_pat
 // Public Articulation API
 // ============================================================================
 
-void applyBassArticulation(MidiTrack& track, BassPattern pattern, Mood mood,
-                           const IHarmonyContext* harmony, bool legato_eighths) {
-  applyBassArticulationResolved(
-      track, [pattern](Tick) { return pattern; }, mood, harmony, legato_eighths);
+void applyBassArticulation(MidiTrack& track, BassPattern pattern, Mood mood, bool legato_eighths) {
+  applyBassArticulationResolved(track, [pattern](Tick) { return pattern; }, mood, legato_eighths);
 }
 
 void applyBassArticulationBySection(MidiTrack& track,
                                     const std::vector<BassSectionPattern>& section_patterns,
-                                    BassPattern fallback_pattern, Mood mood,
-                                    const IHarmonyContext* harmony, bool legato_eighths) {
+                                    BassPattern fallback_pattern, Mood mood, bool legato_eighths) {
   applyBassArticulationResolved(
       track,
       [&section_patterns, fallback_pattern](Tick tick) {
         return findSectionPattern(tick, section_patterns, fallback_pattern);
       },
-      mood, harmony, legato_eighths);
+      mood, legato_eighths);
 }
 
 void placeBassOnGrid(std::vector<NoteEvent>& notes, const std::function<Tick(Tick)>& resolve,

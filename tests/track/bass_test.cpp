@@ -1456,62 +1456,6 @@ TEST_F(BassTest, ArticulationPreservesMinimumDuration) {
   }
 }
 
-// Stepwise motion in the bass should connect rather than leave a gap.
-//
-// Asked of one seed and one section at a time, this question has no answer: a
-// section can hold as few as three stepwise pairs, so the ratio takes one of
-// four values and lands under any threshold on a fifth of all samples, no
-// matter what the generator does. It is asked here of a pooled population
-// instead, which is the level the generator controls.
-//
-// Disabled: no stepwise bass pair is written connected, and the Walking
-// pattern's legato branch is not reached from generation.
-TEST_F(BassTest, DISABLED_StepwiseBassMotionConnects) {
-  constexpr uint32_t kSeeds[] = {404040, 11, 22,  33,  44,  55,  66,  77,
-                                 88,     99, 101, 202, 303, 505, 606, 707};
-  /// Two notes count as connected when the first reaches within a 32nd of the
-  /// second; humanization moves onsets by a few ticks either way.
-  constexpr Tick kConnectTolerance = 20;
-
-  int connected = 0;
-  int stepwise_pairs = 0;
-  for (uint32_t seed : kSeeds) {
-    params_.mood = Mood::CityPop;
-    params_.structure = StructurePattern::StandardPop;
-    params_.seed = seed;
-
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& track = gen.getSong().bass();
-    const auto& notes = track.notes();
-    for (const auto& section : gen.getSong().arrangement().sections()) {
-      if (section.type != SectionType::A && section.type != SectionType::B) continue;
-      Tick section_end = section.endTick();
-
-      for (size_t idx = 0; idx + 1 < notes.size(); ++idx) {
-        const auto& curr = notes[idx];
-        const auto& next = notes[idx + 1];
-        if (curr.start_tick < section.start_tick || next.start_tick >= section_end) continue;
-
-        int interval = std::abs(static_cast<int>(next.note) - static_cast<int>(curr.note));
-        if (interval < 1 || interval > 2) continue;
-
-        ++stepwise_pairs;
-        if (curr.start_tick + curr.duration + kConnectTolerance >= next.start_tick) {
-          ++connected;
-        }
-      }
-    }
-  }
-
-  // Without stepwise motion in the corpus the ratio below is not a measurement.
-  ASSERT_GE(stepwise_pairs, 40) << "Not enough stepwise bass motion to measure";
-  double ratio = static_cast<double>(connected) / stepwise_pairs;
-  EXPECT_GE(ratio, 0.12) << "Stepwise bass motion should still connect (ratio=" << ratio
-                         << ", pairs=" << stepwise_pairs << ")";
-}
-
 TEST_F(BassTest, VelocityVariationAcrossPatterns) {
   // Different patterns should have different velocity characteristics
 
@@ -2387,6 +2331,61 @@ TEST(BassArticulationTest, AHeldNoteLeavesTheSameReleaseAtEveryNoteValue) {
       EXPECT_EQ(track.notes()[0].duration, written - kBassRelease)
           << "a note written " << written << " long at tick " << position << " of its bar";
     }
+  }
+}
+
+namespace {
+
+/// Two bars of a stepwise line, every note written exactly as long as its step.
+MidiTrack stepwiseLine(Tick step) {
+  constexpr uint8_t kScale[] = {36, 38, 40, 41, 43, 41, 40, 38};
+  MidiTrack track;
+  size_t idx = 0;
+  for (Tick tick = TICKS_PER_BAR; tick < 3 * TICKS_PER_BAR; tick += step) {
+    track.addNote(NoteEventBuilder::create(tick, step, kScale[idx++ % std::size(kScale)], 90));
+  }
+  return track;
+}
+
+}  // namespace
+
+// No articulation holds a note into the one after it, whatever the pattern.
+TEST(BassArticulationTest, NoArticulationHoldsANoteIntoTheNextOne) {
+  for (int pattern = 0; pattern <= static_cast<int>(BassPattern::FastRun); ++pattern) {
+    for (Mood mood : {Mood::StraightPop, Mood::Ballad}) {
+      for (Tick step : {TICK_SIXTEENTH, TICK_EIGHTH, TICK_QUARTER, TICK_HALF}) {
+        for (bool legato_eighths : {false, true}) {
+          MidiTrack track = stepwiseLine(step);
+          applyBassArticulationBySection(track, {}, static_cast<BassPattern>(pattern), mood,
+                                         legato_eighths);
+          const auto& notes = track.notes();
+          for (size_t i = 0; i + 1 < notes.size(); ++i) {
+            EXPECT_LE(notes[i].start_tick + notes[i].duration, notes[i + 1].start_tick)
+                << "pattern " << pattern << " step " << step << " note " << i;
+          }
+        }
+      }
+    }
+  }
+}
+
+// A connected note reaches the next onset exactly: it gives up no release and
+// takes nothing from the note after it.
+TEST(BassArticulationTest, AConnectedNoteEndsWhereItWasWrittenToEnd) {
+  // Walking connects a step of a second; the first beat of a bar is an accent.
+  MidiTrack walking = stepwiseLine(TICK_QUARTER);
+  applyBassArticulation(walking, BassPattern::Walking, Mood::CityPop);
+  for (const auto& note : walking.notes()) {
+    const bool on_first_beat = note.start_tick % TICKS_PER_BAR == 0;
+    EXPECT_EQ(note.duration, on_first_beat ? TICK_QUARTER - kBassRelease : TICK_QUARTER)
+        << "tick " << note.start_tick;
+  }
+
+  MidiTrack held = stepwiseLine(TICK_HALF);
+  applyBassArticulation(held, BassPattern::WholeNote, Mood::Ballad);
+  for (const auto& note : held.notes()) {
+    if (note.start_tick % TICKS_PER_BAR == 0) continue;
+    EXPECT_EQ(note.duration, TICK_HALF) << "tick " << note.start_tick;
   }
 }
 

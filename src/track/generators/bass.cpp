@@ -518,7 +518,7 @@ void applyPlayabilityPostProcess(BassTrackContext& ctx) {
 // Post-processing: Apply articulation (gate, velocity adjustments)
 void applyArticulationPostProcess(BassTrackContext& ctx) {
   applyBassArticulationBySection(ctx.track, ctx.section_patterns, BassPattern::RootFifth,
-                                 ctx.params.mood, &ctx.harmony,
+                                 ctx.params.mood,
                                  ctx.params.paradigm == GenerationParadigm::RhythmSync);
 }
 
