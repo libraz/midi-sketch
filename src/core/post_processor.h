@@ -156,17 +156,19 @@ class PostProcessor {
   // Motif-Vocal Clash Resolution
   // ============================================================================
 
-  /// @brief Fix motif-vocal clashes for RhythmSync mode.
+  /// @brief Resolve motif notes that clash with the vocal, then fold the motif under it.
   ///
-  /// When motif is generated before vocal (as "coordinate axis"),
-  /// post-hoc adjustment is needed to resolve minor 2nd and major 7th clashes.
-  /// Motif notes that clash with vocal are snapped to nearest chord tone.
+  /// A clashing motif note is trimmed when it only grazes the vocal note and
+  /// re-pitched otherwise. The second step lowers every motif note that sounds
+  /// above the overlapping vocal, and runs only when the motif accompanies:
+  /// a coordinate-axis motif keeps the register it was written in.
   ///
   /// @param motif Motif track to adjust (in-place)
   /// @param vocal Vocal track (read-only reference)
   /// @param harmony Harmony context for chord tone lookup
+  /// @param keep_under_vocal motifKeepsUnderVocal() of the song's paradigm
   static void fixMotifVocalClashes(MidiTrack& motif, const MidiTrack& vocal,
-                                   const ICollisionDetector& harmony);
+                                   const ICollisionDetector& harmony, bool keep_under_vocal);
 
   /// @brief Resolve late motif clashes against final accompaniment state.
   ///

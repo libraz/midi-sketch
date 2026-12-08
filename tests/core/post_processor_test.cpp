@@ -1380,7 +1380,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesResolveMinor2nd) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);  // C major (chord tones: C, E, G -> pitch classes 0, 4, 7)
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   // Motif should snap to nearest chord tone (C, E, or G)
   // From C4 (48), nearest chord tones are C4 (48), E3 (40 - far), G3 (43), E4 (52), G4 (55)
@@ -1399,7 +1399,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesResolveMajor7th) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);  // C major
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   // Motif C4 clashes with Vocal B4 -> should snap to chord tone
   int pc = motif.notes()[0].note % 12;
@@ -1416,7 +1416,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesResolveMajor2ndClose) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);  // C major (chord tones: C, E, G)
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   // Motif D4 clashes with Vocal C4 -> should snap to chord tone
   int pc = motif.notes()[0].note % 12;
@@ -1436,7 +1436,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesKeepsTheTritoneTheChordIsSpelledWith
   harmony.setChordDegree(4);             // V
   harmony.setChordTones({7, 11, 2, 5});  // G B D F
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   EXPECT_EQ(motif.notes()[0].note, 65) << "The seventh a dominant is named for was rewritten away";
 }
@@ -1454,7 +1454,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesStillResolvesATritoneTheChordDoesNot
   harmony.setChordDegree(0);         // I
   harmony.setChordTones({0, 4, 7});  // C E G
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   int pc = motif.notes()[0].note % 12;
   EXPECT_TRUE(pc == 0 || pc == 4 || pc == 7)
@@ -1464,9 +1464,8 @@ TEST(PostProcessorTest, FixMotifVocalClashesStillResolvesATritoneTheChordDoesNot
 TEST(PostProcessorTest, FixMotifVocalClashesLowersMajor9thAboveVocal) {
   // Motif D5 (74) vs Vocal C4 (60) - major 9th (14 semitones).
   // The interval is not a close-voicing dissonance, but the motif sits a 9th
-  // ABOVE the vocal, which buries the melody (vocal should own the top
-  // register). fixMotifVocalClashes now lowers such crossing notes to at or
-  // below the concurrent vocal (mirrors scripts/check_pitch_crossing.py).
+  // ABOVE the vocal, which buries the melody. An accompanying motif is
+  // lowered to at or below the concurrent vocal.
   MidiTrack motif, vocal;
   motif.addNote(NoteEventBuilder::create(0, 480, 74, 80));  // D5
   vocal.addNote(NoteEventBuilder::create(0, 480, 60, 80));  // C4 (major 9th = 14 semitones)
@@ -1474,11 +1473,52 @@ TEST(PostProcessorTest, FixMotifVocalClashesLowersMajor9thAboveVocal) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   // Motif must no longer cross above the vocal.
   EXPECT_LE(motif.notes()[0].note, 60)
       << "Motif crossing a 9th above the vocal should be lowered to at or below the vocal";
+}
+
+TEST(PostProcessorTest, FixMotifVocalClashesLeavesACoordinateAxisMotifAboveTheVocal) {
+  // The same consonant ninth above the vocal. A coordinate-axis motif is the
+  // line the vocal was written against, so its register is not folded.
+  MidiTrack motif, vocal;
+  motif.addNote(NoteEventBuilder::create(0, 480, 74, 80));  // D5
+  vocal.addNote(NoteEventBuilder::create(0, 480, 60, 80));  // C4
+
+  test::StubHarmonyContext harmony;
+  harmony.setChordDegree(0);
+
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, false);
+
+  EXPECT_EQ(motif.notes()[0].note, 74);
+}
+
+TEST(PostProcessorTest, FixMotifVocalClashesStillResolvesAClashOnACoordinateAxisMotif) {
+  // Only the register fold is withheld: a minor 2nd against the vocal is
+  // resolved whichever way the motif is voiced.
+  for (bool keep_under_vocal : {true, false}) {
+    MidiTrack motif, vocal;
+    motif.addNote(NoteEventBuilder::create(0, 480, 60, 80));  // C4
+    vocal.addNote(NoteEventBuilder::create(0, 480, 61, 80));  // C#4
+
+    test::StubHarmonyContext harmony;
+    harmony.setChordDegree(0);
+
+    PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, keep_under_vocal);
+
+    const int interval = std::abs(static_cast<int>(motif.notes()[0].note) - 61);
+    EXPECT_NE(motif.notes()[0].note, 60) << "keep_under_vocal " << keep_under_vocal;
+    EXPECT_NE(interval % 12, 1) << "keep_under_vocal " << keep_under_vocal;
+    EXPECT_NE(interval % 12, 11) << "keep_under_vocal " << keep_under_vocal;
+  }
+}
+
+TEST(PostProcessorTest, OnlyTheRhythmSyncMotifIsFreeOfTheVocalCeiling) {
+  EXPECT_FALSE(motifKeepsUnderVocal(GenerationParadigm::RhythmSync));
+  EXPECT_TRUE(motifKeepsUnderVocal(GenerationParadigm::Traditional));
+  EXPECT_TRUE(motifKeepsUnderVocal(GenerationParadigm::MelodyDriven));
 }
 
 TEST(PostProcessorTest, FixMotifVocalClashesIgnoresConsonant) {
@@ -1490,7 +1530,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesIgnoresConsonant) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   // No change expected for consonant interval
   EXPECT_EQ(motif.notes()[0].note, 60) << "Consonant interval should not be modified";
@@ -1505,7 +1545,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesHandlesNoOverlap) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   // No change expected - notes don't overlap
   EXPECT_EQ(motif.notes()[0].note, 60) << "Non-overlapping notes should not be modified";
@@ -1520,7 +1560,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesUpdatesProvenance) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   // Check provenance was updated. Two passes act on this note:
   // 1. Dissonance pass: C3 (48) clashes with vocal B2 (47, m2) and the only
@@ -1556,7 +1596,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesWhenMotifIsChordTone) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(4);  // G major (V chord): G-B-D
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   // Result should NOT clash with vocal (C4 = 60)
   // Must be chord tone (G, B, or D) and NOT create minor 2nd/major 7th/major 2nd with C4
@@ -1591,7 +1631,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesAvoidsNearestWhenItClashes) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);  // C major
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   uint8_t result = motif.notes()[0].note;
   int pc = result % 12;
@@ -1621,7 +1661,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesUsesOctaveDisplacement) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(5);  // Am (vi chord): A-C-E
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   uint8_t result = motif.notes()[0].note;
   int pc = result % 12;
@@ -1653,7 +1693,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesHandlesMultipleNotes) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);  // C major throughout
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   // First note (B3) should be resolved
   int interval1 = std::abs(static_cast<int>(motif.notes()[0].note) - 60);
@@ -1690,7 +1730,7 @@ TEST(PostProcessorTest, RegressionIdolHyperSeed88888) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(4);  // G major (V chord): G-B-D
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   uint8_t result = motif.notes()[0].note;
 
@@ -1735,7 +1775,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesKeepsACrossingTheOctaveShiftWouldTur
   ASSERT_TRUE(harmony.isConsonantWithOtherTracks(79, 0, TICKS_PER_BEAT, TrackRole::Motif));
   ASSERT_FALSE(harmony.isConsonantWithOtherTracks(67, 0, TICKS_PER_BEAT, TrackRole::Motif));
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
   ASSERT_EQ(motif.notes().size(), 1u);
   EXPECT_EQ(motif.notes()[0].note, 79) << "the shift to G4 would clash with the bass";
 
@@ -3010,7 +3050,7 @@ TEST(PostProcessorTest, FixMotifVocalClashesPinchedRangeResolvesBelowVocal) {
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(5);  // vi = Am: pitch classes 9, 0, 4
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   EXPECT_LE(motif.notes()[0].note, 62)
       << "Crossing note must be resolved to at or below the vocal, got "

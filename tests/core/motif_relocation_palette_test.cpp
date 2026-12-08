@@ -116,7 +116,7 @@ TEST(MotifRelocationPaletteTest, ANoteMovedUnderADominantSeventhLandsOnItsMajorT
   vocal.addNote(NoteEventBuilder::create(note_start, note_duration,
                                          static_cast<uint8_t>(motif_pitch + 6), 90));
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   ASSERT_EQ(motif.notes().size(), 1u);
   const uint8_t moved = motif.notes()[0].note;
@@ -159,7 +159,7 @@ TEST(MotifRelocationPaletteTest, ANoteMovedUnderADominantSeventhCanLandOnItsFlat
   vocal.addNote(NoteEventBuilder::create(note_start, note_duration,
                                          static_cast<uint8_t>(motif_pitch + 1), 90));
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   ASSERT_EQ(motif.notes().size(), 1u);
   const uint8_t moved = motif.notes()[0].note;
@@ -197,7 +197,7 @@ TEST(MotifRelocationPaletteTest, APlainTriadEntryRelocatesOntoThatTriad) {
   vocal.addNote(NoteEventBuilder::create(note_start, note_duration,
                                          static_cast<uint8_t>(motif_pitch + 6), 90));
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   ASSERT_EQ(motif.notes().size(), 1u);
   const uint8_t moved = motif.notes()[0].note;
@@ -232,7 +232,7 @@ TEST(MotifRelocationPaletteTest, ARegisterCrossingResolvesOntoTheSoundingChordsM
   motif.addNote(NoteEventBuilder::create(note_start, note_duration, motif_pitch, 90));
   vocal.addNote(NoteEventBuilder::create(note_start, note_duration, vocal_pitch, 90));
 
-  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony);
+  PostProcessor::fixMotifVocalClashes(motif, vocal, harmony, true);
 
   ASSERT_EQ(motif.notes().size(), 1u);
   const uint8_t moved = motif.notes()[0].note;

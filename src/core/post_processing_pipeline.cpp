@@ -200,7 +200,8 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
   // When motif is generated as "coordinate axis" before vocal,
   // minor 2nd and major 7th clashes need post-hoc resolution.
   if (ctx.params.paradigm == GenerationParadigm::RhythmSync) {
-    PostProcessor::fixMotifVocalClashes(ctx.song.motif(), ctx.song.vocal(), ctx.harmony);
+    PostProcessor::fixMotifVocalClashes(ctx.song.motif(), ctx.song.vocal(), ctx.harmony,
+                                        motifKeepsUnderVocal(ctx.params.paradigm));
   }
 
   // Apply enhanced FinalHit for sections with that exit pattern
@@ -247,7 +248,8 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
       // (clamp may create new clashes with motif that was generated before clamping)
       ctx.harmony.clearNotesForTrack(TrackRole::Vocal);
       ctx.harmony.registerTrack(ctx.song.vocal(), TrackRole::Vocal);
-      PostProcessor::fixMotifVocalClashes(ctx.song.motif(), ctx.song.vocal(), ctx.harmony);
+      PostProcessor::fixMotifVocalClashes(ctx.song.motif(), ctx.song.vocal(), ctx.harmony,
+                                          motifKeepsUnderVocal(ctx.params.paradigm));
     }
   }
 

@@ -764,7 +764,8 @@ void Generator::applyPostProcessingEffects() {
     // from, scattering the riff for no benefit; after the duck only true
     // residual dissonances remain for the per-note fixer.
     duckMotifUnderLead(song_.motif(), song_.vocal(), *harmony_context_);
-    PostProcessor::fixMotifVocalClashes(song_.motif(), song_.vocal(), *harmony_context_);
+    PostProcessor::fixMotifVocalClashes(song_.motif(), song_.vocal(), *harmony_context_,
+                                        motifKeepsUnderVocal(params_.paradigm));
     tameStandaloneMotifSections(song_.motif(), song_.vocal(), song_.arrangement().sections(),
                                 *harmony_context_);
     // RhythmSync treats the motif as the coordinate axis.  Bass was generated
@@ -774,7 +775,8 @@ void Generator::applyPostProcessingEffects() {
     // post-processing phase; avoid a second per-note rewrite of the locked
     // riff here.
   } else {
-    PostProcessor::fixMotifVocalClashes(song_.motif(), song_.vocal(), *harmony_context_);
+    PostProcessor::fixMotifVocalClashes(song_.motif(), song_.vocal(), *harmony_context_,
+                                        motifKeepsUnderVocal(params_.paradigm));
   }
 
   // Re-sync harmony context after the batch of fixTrack*/fixMotif* (and the
@@ -922,14 +924,15 @@ void Generator::applyPostProcessingEffects() {
 
   // Final guarantee: the inter-track clash passes above (fixInterTrackClashes,
   // fixTrackReferenceClashes) can raise motif pitches to dodge chord/bass,
-  // re-introducing motif-above-vocal crossings. Run the motif vocal-ceiling
-  // resolution once more as the last motif-modifying step so the motif never
-  // crosses above the vocal in the final output (the vocal owns the top
-  // register). Idempotent for the dissonance side. Skipped for the RhythmSync
-  // lead paradigm, where the motif is the coordinate axis (handled separately
-  // by duckMotifUnderLead and friends above).
+  // re-introducing motif-above-vocal crossings. Run the motif-vocal
+  // resolution once more as the last motif-modifying step so an accompanying
+  // motif never crosses above the vocal in the final output. Idempotent for
+  // the dissonance side. A coordinate-axis motif is not folded under the vocal
+  // here, and the RhythmSync lead setting is skipped altogether (handled by
+  // duckMotifUnderLead and friends above).
   if (!isRhythmSyncLeadSetting(params_, resolved_blueprint_id_)) {
-    PostProcessor::fixMotifVocalClashes(song_.motif(), song_.vocal(), *harmony_context_);
+    PostProcessor::fixMotifVocalClashes(song_.motif(), song_.vocal(), *harmony_context_,
+                                        motifKeepsUnderVocal(params_.paradigm));
     harmony_context_->clearNotesForTrack(TrackRole::Motif);
     harmony_context_->registerTrack(song_.motif(), TrackRole::Motif);
   }

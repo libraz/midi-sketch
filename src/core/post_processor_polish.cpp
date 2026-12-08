@@ -320,7 +320,7 @@ uint8_t resolveMotifAboveVocal(uint8_t original_pitch, uint8_t ceiling, Tick sta
 }  // namespace
 
 void PostProcessor::fixMotifVocalClashes(MidiTrack& motif, const MidiTrack& vocal,
-                                         const ICollisionDetector& harmony) {
+                                         const ICollisionDetector& harmony, bool keep_under_vocal) {
   auto& motif_notes = motif.notes();
   const auto& vocal_notes = vocal.notes();
 
@@ -434,12 +434,11 @@ void PostProcessor::fixMotifVocalClashes(MidiTrack& motif, const MidiTrack& voca
         [](const NoteEvent& a, const NoteEvent& b) { return a.start_tick < b.start_tick; });
   }
 
-  // Second pass: resolve motif notes that cross ABOVE the vocal. The vocal
-  // should occupy the highest register in pop arrangement; a motif note above
-  // the overlapping vocal note buries the melody even when the interval is
-  // consonant (see scripts/check_pitch_crossing.py, which flags
-  // motif_pitch - vocal_pitch > 0 for any temporal overlap). Run after the
-  // dissonance pass since that pass may itself raise a pitch above the vocal.
+  // Second pass: fold an accompanying motif under the vocal. A motif note
+  // above the overlapping vocal note buries the melody even when the interval
+  // is consonant. Run after the dissonance pass since that pass may itself
+  // raise a pitch above the vocal.
+  if (!keep_under_vocal) return;
   for (auto& m_note : motif_notes) {
     Tick m_end = m_note.start_tick + m_note.duration;
     uint8_t vocal_floor = lowestOverlappingVocal(m_note.start_tick, m_end, vocal);

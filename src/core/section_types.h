@@ -205,6 +205,14 @@ enum class GenerationParadigm : uint8_t {
   MelodyDriven,  ///< Melody-driven (AnimeHighEnergy style): drums follow melody
 };
 
+/// @brief Whether the motif is voiced under the vocal.
+///
+/// Under RhythmSync the motif is the coordinate axis the vocal is written
+/// against, so no vocal ceiling is put on it; everywhere else it accompanies.
+constexpr bool motifKeepsUnderVocal(GenerationParadigm paradigm) {
+  return paradigm != GenerationParadigm::RhythmSync;
+}
+
 // ============================================================================
 // RiffPolicy - Riff management across sections
 // ============================================================================

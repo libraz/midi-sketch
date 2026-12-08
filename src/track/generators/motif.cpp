@@ -2042,7 +2042,7 @@ void MotifGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   // Vocal ceiling enforcement: only when the vocal is generated BEFORE the
   // motif (Traditional and MelodyDriven paradigms). In RhythmSync the motif is
   // the coordinate axis generated first, so no vocal exists to clamp against.
-  bool enforce_vocal_ceiling = (params.paradigm != GenerationParadigm::RhythmSync);
+  bool enforce_vocal_ceiling = motifKeepsUnderVocal(params.paradigm);
 
   for (size_t section_idx = 0; section_idx < sections.size(); ++section_idx) {
     const auto& section = sections[section_idx];
