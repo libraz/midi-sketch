@@ -1251,9 +1251,6 @@ void Generator::generateAccompanimentForVocal() {
   params_.skip_vocal = true;
   generateAllTracksViaCoordinator();
 
-  // Keep skip_vocal=true during post-processing so applyLayerSchedule
-  // preserves custom vocal notes (they may be in sections like Intro
-  // where Vocal is not in the default layer schedule).
   applyPostProcessingEffects();
   params_.skip_vocal = false;
 
@@ -1827,11 +1824,13 @@ void Generator::applyLayerSchedule() {
     TrackMask mask;
     MidiTrack* track;
   };
+  // The vocal is not here: its generator keeps a section's own phrases to the
+  // schedule, and a pickup is sung over the section before the one it enters.
   TrackMapping track_map[] = {
-      {TrackMask::Vocal, &song_.vocal()},       {TrackMask::Chord, &song_.chord()},
-      {TrackMask::Bass, &song_.bass()},         {TrackMask::Motif, &song_.motif()},
-      {TrackMask::Arpeggio, &song_.arpeggio()}, {TrackMask::Aux, &song_.aux()},
-      {TrackMask::Drums, &song_.drums()},       {TrackMask::Guitar, &song_.guitar()},
+      {TrackMask::Chord, &song_.chord()},   {TrackMask::Bass, &song_.bass()},
+      {TrackMask::Motif, &song_.motif()},   {TrackMask::Arpeggio, &song_.arpeggio()},
+      {TrackMask::Aux, &song_.aux()},       {TrackMask::Drums, &song_.drums()},
+      {TrackMask::Guitar, &song_.guitar()},
   };
 
   for (const auto& section : sections) {
@@ -1841,13 +1840,6 @@ void Generator::applyLayerSchedule() {
 
     // For each track, check bar-by-bar activity and remove inactive notes
     for (auto& mapping : track_map) {
-      // Vocal-first workflow: protect custom vocal notes from layer schedule
-      // removal (custom notes may be in sections like Intro where Vocal
-      // is not in the default layer schedule).
-      if (params_.skip_vocal && mapping.mask == TrackMask::Vocal) {
-        continue;
-      }
-
       // In RhythmSync paradigm, protect the coordinate axis track (Motif)
       // from layer schedule removal. Motif must remain present for
       // Vocal-Motif rhythm alignment to be audible in the output.

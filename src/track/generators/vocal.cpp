@@ -1126,6 +1126,21 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
     applyHookIntensity(section_notes, section.type, params.hook_intensity, section_start,
                        section.bars);
 
+    // A bar the section's layer schedule keeps the vocal out of stays unsung.
+    if (section.hasLayerSchedule()) {
+      section_notes.erase(
+          std::remove_if(section_notes.begin(), section_notes.end(),
+                         [&](const NoteEvent& note) {
+                           if (note.start_tick < section_start || note.start_tick >= section_end) {
+                             return false;
+                           }
+                           const auto bar =
+                               static_cast<uint8_t>(tickToBar(note.start_tick - section_start));
+                           return !hasTrack(section.activeTracksAtBar(bar), TrackMask::Vocal);
+                         }),
+          section_notes.end());
+    }
+
     // V5: Generate phrase boundary at section end
     if (!section_notes.empty()) {
       CadenceType cadence = detectCadenceType(

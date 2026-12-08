@@ -23,6 +23,7 @@
 #include "core/config_converter.h"
 #include "core/json_helpers.h"
 #include "core/preset_data.h"
+#include "core/production_blueprint.h"
 #include "midi/midi_reader.h"
 #include "midisketch.h"
 
@@ -667,7 +668,7 @@ TEST(CliGenerateModeTest, RegenerationReproducesTheSongOrRefusesIt) {
        false},
   };
 
-  for (uint8_t blueprint = 0; blueprint < 5; ++blueprint) {
+  for (uint8_t blueprint = 0; blueprint < midisketch::getProductionBlueprintCount(); ++blueprint) {
     for (const auto& item : cases) {
       SCOPED_TRACE(std::string(item.name) + " blueprint " + std::to_string(blueprint));
       auto config = midisketch::createDefaultSongConfig(0);

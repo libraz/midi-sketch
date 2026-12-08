@@ -14,6 +14,7 @@
 #include <sstream>
 #include <unordered_map>
 
+#include "core/config_converter.h"
 #include "core/generator.h"
 #include "core/harmony_context.h"
 #include "core/harmony_coordinator.h"
@@ -4678,6 +4679,42 @@ TEST_F(VocalBreathGenerationTest, PortamentoNeverSaturatesTheBendRange) {
     }
   }
   ASSERT_GT(bends, 0u);
+}
+
+TEST(VocalIntroPickupTest, ArrangementPassesKeepThePickupSungOverAScheduledIntro) {
+  // A pickup into the first sung section is sung over the Intro. The Intro's
+  // layer schedule lays out the accompaniment's entries and is not asked of it.
+  auto onsetsIn = [](const Song& song, const Section& section) {
+    std::vector<Tick> onsets;
+    for (const auto& note : song.vocal().notes()) {
+      if (note.start_tick >= section.start_tick && note.start_tick < section.endTick()) {
+        onsets.push_back(note.start_tick);
+      }
+    }
+    std::sort(onsets.begin(), onsets.end());
+    return onsets;
+  };
+  size_t pickup_notes = 0;
+  for (uint8_t blueprint = 0; blueprint < getProductionBlueprintCount(); ++blueprint) {
+    for (uint32_t seed = 1; seed <= 4; ++seed) {
+      SongConfig config = createDefaultSongConfig(0);
+      config.seed = seed;
+      config.blueprint_id = blueprint;
+      const GeneratorParams params = ConfigConverter::convert(config);
+      Generator written;
+      written.generateVocal(params);
+      Generator finished;
+      finished.generate(params);
+      for (const auto& section : written.getSong().arrangement().sections()) {
+        if (section.type != SectionType::Intro || !section.hasLayerSchedule()) continue;
+        const std::vector<Tick> sung = onsetsIn(written.getSong(), section);
+        pickup_notes += sung.size();
+        EXPECT_EQ(onsetsIn(finished.getSong(), section), sung)
+            << "blueprint " << static_cast<int>(blueprint) << " seed " << seed;
+      }
+    }
+  }
+  ASSERT_GT(pickup_notes, 0u) << "no fixture song sings over a scheduled Intro";
 }
 
 }  // namespace
