@@ -1278,5 +1278,35 @@ TEST(GeneratorTest, AVocalThinnedInOneSectionMovesTheDrumsOnlyThere) {
   EXPECT_GT(sections_the_drums_reacted_in, 0u) << "no thinned section moved the drums at all";
 }
 
+// The seed names the song. Asking for the accompaniment again on the seed it
+// already has must not depend on what an earlier step happened to draw; the
+// humanized velocities are where a shared stream would show.
+TEST(GeneratorTest, RegeneratingTheAccompanimentOnItsOwnSeedChangesNothing) {
+  for (uint8_t blueprint = 0; blueprint < getProductionBlueprintCount(); ++blueprint) {
+    GeneratorParams params = fullBandParams(blueprint);
+    params.humanize = true;
+
+    Generator first;
+    first.generateVocal(params);
+    first.generateAccompanimentForVocal();
+    Generator again;
+    again.generateVocal(params);
+    again.regenerateAccompaniment(params.seed);
+
+    params.humanize = false;
+    Generator plain;
+    plain.generateVocal(params);
+    plain.generateAccompanimentForVocal();
+    ASSERT_FALSE(sameNotes(first.getSong().chord(), plain.getSong().chord()))
+        << "humanization moved nothing; blueprint " << int(blueprint);
+
+    for (size_t role = 0; role < kTrackCount; ++role) {
+      EXPECT_TRUE(sameNotes(first.getSong().track(static_cast<TrackRole>(role)),
+                            again.getSong().track(static_cast<TrackRole>(role))))
+          << "blueprint " << int(blueprint) << " track " << role;
+    }
+  }
+}
+
 }  // namespace
 }  // namespace midisketch

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <random>
 
 #include "core/midi_track.h"
 #include "core/mood_utils.h"
@@ -429,8 +430,9 @@ void PostProcessingPipeline::applyVelocityHumanization(const Context& ctx) {
 
   // Apply exactly one section-aware velocity humanization pass.
   const auto& sections = ctx.song.arrangement().sections();
+  std::mt19937 rng(rng_util::saltedSeed(ctx.params.seed, rng_util::stream_salt::kVelocityHumanize));
   PostProcessor::applySectionAwareVelocityHumanization(tracks, sections,
-                                                       ctx.params.humanize_velocity, ctx.rng);
+                                                       ctx.params.humanize_velocity, rng);
 }
 
 void PostProcessingPipeline::applyGrooveTiming(const Context& ctx, float timing_amount) {
@@ -521,6 +523,7 @@ void PostProcessingPipeline::applyStaggeredEntry(const Context& ctx, const Secti
 
 void PostProcessingPipeline::applyStaggeredEntryToSections(const Context& ctx) {
   const auto& sections = ctx.song.arrangement().sections();
+  std::mt19937 rng(rng_util::saltedSeed(ctx.params.seed, rng_util::stream_salt::kIntroStagger));
 
   for (const auto& section : sections) {
     if (section.type != SectionType::Intro || section.bars < 4) {
@@ -541,7 +544,7 @@ void PostProcessingPipeline::applyStaggeredEntryToSections(const Context& ctx) {
       apply_stagger = true;
     } else if (ctx.blueprint != nullptr && ctx.blueprint->intro_stagger_percent > 0) {
       // Probabilistic application based on blueprint setting
-      apply_stagger = rng_util::rollRange(ctx.rng, 0, 99) < ctx.blueprint->intro_stagger_percent;
+      apply_stagger = rng_util::rollRange(rng, 0, 99) < ctx.blueprint->intro_stagger_percent;
     }
 
     if (apply_stagger) {

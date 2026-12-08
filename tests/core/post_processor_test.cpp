@@ -125,12 +125,11 @@ TEST_F(ChorusDropTest, PipelineIncludesAuxInDropZone) {
   params.humanize = false;
 
   test::StubHarmonyContext harmony;
-  std::mt19937 rng(1234);
   EmotionCurve emotion_curve;
   emotion_curve.plan(sections_, Mood::ModernPop);
 
   PostProcessingPipeline pipeline;
-  PostProcessingPipeline::Context ctx{song, params, harmony, rng, nullptr, emotion_curve};
+  PostProcessingPipeline::Context ctx{song, params, harmony, nullptr, emotion_curve};
   pipeline.run(ctx);
 
   bool found_truncated = false;
@@ -164,12 +163,11 @@ TEST(PostProcessingPipelineTest, GradualBuildEntryDoesNotFadeLeadVocal) {
   params.mood = Mood::StraightPop;
 
   test::StubHarmonyContext harmony;
-  std::mt19937 rng(1234);
   EmotionCurve emotion_curve;
   emotion_curve.plan(song.arrangement().sections(), params.mood);
 
   PostProcessingPipeline pipeline;
-  PostProcessingPipeline::Context ctx{song, params, harmony, rng, nullptr, emotion_curve};
+  PostProcessingPipeline::Context ctx{song, params, harmony, nullptr, emotion_curve};
   pipeline.run(ctx);
 
   ASSERT_FALSE(song.vocal().notes().empty());

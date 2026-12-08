@@ -13,7 +13,6 @@
 #ifndef MIDISKETCH_CORE_POST_PROCESSING_PIPELINE_H
 #define MIDISKETCH_CORE_POST_PROCESSING_PIPELINE_H
 
-#include <random>
 #include <vector>
 
 #include "core/emotion_curve.h"
@@ -53,7 +52,6 @@ class PostProcessingPipeline {
     Song& song;
     const GeneratorParams& params;
     IHarmonyCoordinator& harmony;
-    std::mt19937& rng;
     const ProductionBlueprint* blueprint;
     const EmotionCurve& emotion_curve;
   };

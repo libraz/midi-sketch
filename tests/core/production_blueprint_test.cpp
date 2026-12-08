@@ -2222,8 +2222,7 @@ void renderSongWithBlueprint(const ProductionBlueprint& blueprint, Song& out_son
   EmotionCurve emotion_curve;
   emotion_curve.plan(arrangement.sections(), params.mood);
   PostProcessingPipeline pipeline;
-  std::mt19937 rng(params.seed);
-  PostProcessingPipeline::Context ctx{out_song, params, harmony, rng, &blueprint, emotion_curve};
+  PostProcessingPipeline::Context ctx{out_song, params, harmony, &blueprint, emotion_curve};
   pipeline.run(ctx);
 }
 

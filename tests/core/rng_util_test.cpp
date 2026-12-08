@@ -18,9 +18,10 @@ namespace {
 
 std::vector<uint32_t> everyStreamSalt() {
   namespace salt = rng_util::stream_salt;
-  std::vector<uint32_t> salts = {salt::kTritoneSub,   salt::kChordExtension,
-                                 salt::kFinalCadence, salt::kSecondaryDominant,
-                                 salt::kModulation,   salt::kBlueprint};
+  std::vector<uint32_t> salts = {
+      salt::kTritoneSub,        salt::kChordExtension, salt::kFinalCadence,
+      salt::kSecondaryDominant, salt::kModulation,     salt::kBlueprint,
+      salt::kRhythmTemplate,    salt::kIntroStagger,   salt::kVelocityHumanize};
   salts.insert(salts.end(), salt::kTrack.begin(), salt::kTrack.end());
   return salts;
 }
@@ -29,7 +30,7 @@ std::vector<uint32_t> everyStreamSalt() {
 // seed, so one decision would silently repeat the other.
 TEST(StreamSaltTest, NoTwoStreamsShareASalt) {
   std::vector<uint32_t> salts = everyStreamSalt();
-  ASSERT_EQ(salts.size(), 6 + kTrackCount);
+  ASSERT_EQ(salts.size(), 9 + kTrackCount);
   std::sort(salts.begin(), salts.end());
   EXPECT_EQ(std::adjacent_find(salts.begin(), salts.end()), salts.end());
 }

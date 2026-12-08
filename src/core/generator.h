@@ -203,9 +203,6 @@ class Generator {
   /** @brief Get harmony context (mutable, for Strategy pattern). */
   IHarmonyContext& getHarmonyContext() { return *harmony_context_; }
 
-  /** @brief Get random number generator (mutable, for Strategy pattern). */
-  std::mt19937& getRng() { return rng_; }
-
   /** @brief Get emotion curve (for track generation guidance). */
   const EmotionCurve& getEmotionCurve() const { return emotion_curve_; }
 
@@ -297,7 +294,6 @@ class Generator {
   /// @{
   GeneratorParams params_;  ///< Current generation parameters
   Song song_;               ///< Generated song data
-  std::mt19937 rng_;        ///< Random number generator (Mersenne Twister)
   std::unique_ptr<IHarmonyCoordinator>
       harmony_context_;  ///< Harmony coordinator for collision avoidance
 

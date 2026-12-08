@@ -271,14 +271,11 @@ GeneratorParams rebuildVocalParams(const GeneratorParams& base, const VocalConfi
 }  // namespace
 
 Generator::Generator()
-    : rng_(42),
-      harmony_context_(std::make_unique<HarmonyCoordinator>()),
+    : harmony_context_(std::make_unique<HarmonyCoordinator>()),
       coordinator_(std::make_unique<Coordinator>()) {}
 
 Generator::Generator(std::unique_ptr<IHarmonyCoordinator> harmony_context)
-    : rng_(42),
-      harmony_context_(std::move(harmony_context)),
-      coordinator_(std::make_unique<Coordinator>()) {}
+    : harmony_context_(std::move(harmony_context)), coordinator_(std::make_unique<Coordinator>()) {}
 
 const VocalAnalysis* Generator::getCachedVocalAnalysis() {
   if (!vocal_analysis_cache_ && !song_.vocal().notes().empty()) {
@@ -299,7 +296,6 @@ uint32_t Generator::resolveSeed(uint32_t seed) {
 // ============================================================================
 
 void Generator::initializeBlueprint(uint32_t seed) {
-  // Drawn from its own seed-derived stream, so main rng_ state is undisturbed.
   // A drawn blueprint has to be one that plays at the implicit BPM.
   blueprint_explicit_ = params_.blueprint_id < getProductionBlueprintCount();
   const uint16_t implicit_bpm = params_.bpm == 0 ? implicitBpm(params_) : 0;
@@ -354,8 +350,10 @@ void Generator::configureRhythmSyncMotif() {
     uint16_t effective_bpm = params_.bpm > 0 ? params_.bpm : getMoodDefaultBpm(params_.mood);
     bool daybreak_drive = (resolved_blueprint_id_ == 1);
     bool idol_chant_drive = (resolved_blueprint_id_ == 5 || resolved_blueprint_id_ == 7);
+    std::mt19937 template_rng(
+        rng_util::saltedSeed(params_.seed, rng_util::stream_salt::kRhythmTemplate));
     params_.motif.rhythm_template = motif_detail::selectRhythmSyncTemplate(
-        effective_bpm, rng_,
+        effective_bpm, template_rng,
         daybreak_drive || isRhythmSyncLeadSetting(params_, resolved_blueprint_id_),
         idol_chant_drive);
     const auto& tmpl = motif_detail::getTemplateConfig(params_.motif.rhythm_template);
@@ -584,7 +582,6 @@ uint16_t Generator::initializeGenerationState() {
   // that actually drove this generation.
   params_.seed = seed;
   generation_seed_ = seed;
-  rng_.seed(seed);
   song_.setMelodySeed(seed);
   song_.setMotifSeed(seed);
 
@@ -690,8 +687,8 @@ void Generator::applyPostProcessingEffects() {
 
   // Run the post-processing pipeline (staggered entry, velocity shaping,
   // transitions, final adjustments, expression curves, humanization)
-  PostProcessingPipeline::Context pp_ctx{song_, params_,    *harmony_context_,
-                                         rng_,  blueprint_, emotion_curve_};
+  PostProcessingPipeline::Context pp_ctx{song_, params_, *harmony_context_, blueprint_,
+                                         emotion_curve_};
   post_pipeline_.run(pp_ctx);
 
   if (isRhythmSyncLeadSetting(params_, resolved_blueprint_id_)) {
@@ -1125,7 +1122,6 @@ void Generator::regenerateVocalTake(uint32_t seed, bool regenerate_motif) {
   // The take seed drives the tracks generated from here on; the song keeps
   // generation_seed_, which is what its metadata names.
   params_.seed = seed;
-  rng_.seed(seed);
   song_.setMelodySeed(seed);
   replayable_ = false;
   vocal_first_pending_ = false;
@@ -1487,7 +1483,6 @@ void Generator::regenerateAccompaniment(const AccompanimentConfig& config) {
   // automatic accompaniment APIs disagree.
   uint32_t seed = resolveSeed(config.seed);
   params_.seed = seed;
-  rng_.seed(seed);
   vocal_first_pending_ = false;
 
   clearAccompanimentTracks();
@@ -1498,11 +1493,9 @@ void Generator::generateAccompanimentForVocal(const AccompanimentConfig& config)
   applyAccompanimentConfig(config);
 
   // Keep the same contract as regenerateAccompaniment(): seed 0 means a new
-  // automatic seed, not continuation of whichever RNG stream happened to run
-  // during vocal generation.
+  // automatic seed.
   uint32_t seed = resolveSeed(config.seed);
   params_.seed = seed;
-  rng_.seed(seed);
   vocal_first_pending_ = false;
 
   generateAccompanimentForVocal();
@@ -1666,7 +1659,6 @@ void Generator::generateMotif(uint32_t seed) {
 
 void Generator::regenerateMotif(uint32_t new_seed) {
   uint32_t seed = resolveSeed(new_seed);
-  rng_.seed(seed);
   song_.setMotifSeed(seed);
   song_.clearTrack(TrackRole::Motif);
   replayable_ = false;

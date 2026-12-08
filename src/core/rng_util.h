@@ -126,7 +126,10 @@ inline constexpr uint32_t kChordExtension = 0xC07DE719U;
 inline constexpr uint32_t kFinalCadence = 0xF17A1CADU;
 inline constexpr uint32_t kSecondaryDominant = 0x5ECD0A17U;
 inline constexpr uint32_t kModulation = 0x30D0A7E5U;
-inline constexpr uint32_t kBlueprint = 0x424C5052U;  // "BLPR"
+inline constexpr uint32_t kBlueprint = 0x424C5052U;         // "BLPR"
+inline constexpr uint32_t kRhythmTemplate = 0x52544D50U;    // "RTMP"
+inline constexpr uint32_t kIntroStagger = 0x53544752U;      // "STGR"
+inline constexpr uint32_t kVelocityHumanize = 0x48554D56U;  // "HUMV"
 /// One per track, indexed by TrackRole.
 inline constexpr std::array<uint32_t, kTrackCount> kTrack = {
     0x1B873593U,  // Vocal
