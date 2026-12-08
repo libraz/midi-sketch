@@ -3504,10 +3504,11 @@ TEST(DrumTrackRegressionTest, VocalSyncProbabilityDoesNotAlsoAttenuateVelocity) 
   EXPECT_TRUE(observed_kick) << "At least one deterministic trial should pass the Ambient roll";
 }
 
-TEST(DrumTrackRegressionTest, RhythmSyncAnchorsRespectMinimalAndAmbientDrumRoles) {
+TEST(DrumTrackRegressionTest, RhythmSyncAnchorsFollowTheDrumRole) {
   auto generate_kick_ticks = [](DrumRole role, uint32_t seed) {
     Section section;
     section.type = SectionType::A;
+    section.start_tick = 0;
     section.bars = 1;
     section.track_mask = TrackMask::Drums;
     section.drum_role = role;
@@ -3531,7 +3532,12 @@ TEST(DrumTrackRegressionTest, RhythmSyncAnchorsRespectMinimalAndAmbientDrumRoles
     return ticks;
   };
 
-  EXPECT_TRUE(generate_kick_ticks(DrumRole::Minimal, 1).empty());
+  EXPECT_TRUE(generate_kick_ticks(DrumRole::FXOnly, 1).empty());
+  EXPECT_NE(generate_kick_ticks(DrumRole::Minimal, 1).count(0), 0u)
+      << "The light kit keeps the kick on the downbeat";
+
+  EXPECT_NE(generate_kick_ticks(DrumRole::Full, 1).count(TICKS_PER_BEAT * 2), 0u)
+      << "The full kit owns the beat-3 anchor the lighter roles are checked against";
 
   for (uint32_t seed = 1; seed <= 64; ++seed) {
     const auto ticks = generate_kick_ticks(DrumRole::Ambient, seed);
@@ -3996,6 +4002,8 @@ TEST_F(DrumsTest, BSectionNeverOutplaysTheChorusItLeadsInto) {
         if (sections[idx].type != SectionType::B) continue;
         for (size_t next = idx + 1; next < sections.size(); ++next) {
           if (sections[next].type != SectionType::Chorus) continue;
+          // A breakdown chorus without a kit is not where the arc arrives.
+          if (events_per_bar(sections[next]) <= 0.0f) continue;
           const float b_density = events_per_bar(sections[idx]);
           if (b_density <= 0.0f) break;  // Drums are muted for this B section
           EXPECT_LE(b_density, events_per_bar(sections[next]))

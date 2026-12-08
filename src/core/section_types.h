@@ -341,7 +341,7 @@ enum class PeakLevel : uint8_t {
 enum class DrumRole : uint8_t {
   Full = 0,     ///< Full drums (Kick/Snare/HH)
   Ambient = 1,  ///< Atmospheric (HH/Ride center, Kick suppressed) - RhythmSync Intro
-  Minimal = 2,  ///< Minimal (HH only) - Ballad
+  Minimal = 2,  ///< Light kit: kick and pedal hi-hat, no backbeat
   FXOnly = 3,   ///< FX/Fill only (hide beat feel)
 };
 

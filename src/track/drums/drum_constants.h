@@ -105,10 +105,10 @@ inline void addKickWithHumanize(MidiTrack& track, Tick tick, Tick duration, uint
 inline float getDrumRoleKickProbability(DrumRole role) {
   switch (role) {
     case DrumRole::Full:
+    case DrumRole::Minimal:
       return 1.0f;
     case DrumRole::Ambient:
       return 0.25f;
-    case DrumRole::Minimal:
     case DrumRole::FXOnly:
       return 0.0f;
   }

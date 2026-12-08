@@ -264,9 +264,8 @@ KickPatternCache computeKickPattern(const std::vector<Section>& sections, Mood m
 
   // Generate kick positions for each section
   for (const auto& section : sections) {
-    // Skip sections with minimal/no drums
-    if (section.getEffectiveDrumRole() == DrumRole::Minimal ||
-        section.getEffectiveDrumRole() == DrumRole::FXOnly) {
+    // Skip sections whose kit plays no kick
+    if (section.getEffectiveDrumRole() == DrumRole::FXOnly) {
       continue;
     }
 
