@@ -20,6 +20,7 @@
 #include <functional>
 #include <vector>
 
+#include "core/timing_constants.h"
 #include "track/generators/bass.h"
 
 namespace midisketch {
@@ -29,12 +30,17 @@ class IHarmonyContext;
 
 /// @brief Bass articulation style affecting gate length and velocity.
 enum class BassArticulation : uint8_t {
-  Normal,    ///< gate 85% (default sustain)
+  Normal,    ///< written length less the release (default sustain)
   Staccato,  ///< gate 50%, for Driving pattern
   Legato,    ///< gate 100% + overlap 10 ticks, for Ballad
   Mute,      ///< gate 25%, velocity -30%, funk ghost notes
-  Accent     ///< velocity +15%, beat head emphasis
+  Accent     ///< Normal's length, velocity +15%, beat head emphasis
 };
+
+/// Silence a held note leaves before the next onset. Ten reference basses keep
+/// one gap at every note value: 0-1 ticks in five, 8-13 in three. None lets it
+/// grow with the note, which a share of the length does.
+constexpr Tick kBassRelease = TICK_SIXTEENTH / 12;
 
 /// @brief Get gate multiplier for articulation type.
 /// @param art Articulation type
@@ -48,10 +54,22 @@ inline float getArticulationGate(BassArticulation art) {
     case BassArticulation::Mute:
       return 0.25f;  // Very short, muted
     case BassArticulation::Accent:
-      return 0.90f;  // Slightly shorter for punch
     case BassArticulation::Normal:
     default:
-      return 0.85f;  // Standard gate
+      return 1.0f;  // Held; see getArticulationRelease
+  }
+}
+
+/// @brief Get the release an articulation takes off the gated length.
+/// @param art Articulation type
+/// @return Ticks of release; zero for articulations that set their length by gate alone
+inline Tick getArticulationRelease(BassArticulation art) {
+  switch (art) {
+    case BassArticulation::Accent:
+    case BassArticulation::Normal:
+      return kBassRelease;
+    default:
+      return 0;
   }
 }
 

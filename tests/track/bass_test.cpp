@@ -2371,6 +2371,25 @@ TEST(BassSlashChordTest, SlashBassWalksTowardTheChordHeardNextInTheBar) {
 // Rhythm Section Grid
 // ============================================================================
 
+// A held bass note stops the same short moment before the next one whatever
+// its value: the silence between notes does not grow with the note.
+TEST(BassArticulationTest, AHeldNoteLeavesTheSameReleaseAtEveryNoteValue) {
+  constexpr Tick kTripletSixteenth = TICK_QUARTER / 6;
+  for (Tick written : {kTripletSixteenth, TICK_SIXTEENTH, TICK_EIGHTH, TICK_QUARTER, TICK_HALF,
+                       TICK_WHOLE - TICK_QUARTER}) {
+    // One note on the first beat of a bar, one on its second beat.
+    for (Tick position : {Tick{0}, TICK_QUARTER}) {
+      MidiTrack track;
+      track.addNote(NoteEventBuilder::create(TICKS_PER_BAR + position, written, 36, 90));
+      applyBassArticulation(track, BassPattern::RootFifth, Mood::StraightPop);
+
+      ASSERT_EQ(track.notes().size(), 1u);
+      EXPECT_EQ(track.notes()[0].duration, written - kBassRelease)
+          << "a note written " << written << " long at tick " << position << " of its bar";
+    }
+  }
+}
+
 TEST(PlaceBassOnGridTest, ANoteKeepsItsWrittenShareOfTheSpaceTheGridLeavesIt) {
   // A swung bar: off-beat eighths 40 late, the beats where they were written.
   const auto swing = [](Tick written) {

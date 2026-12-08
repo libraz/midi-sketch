@@ -133,6 +133,7 @@ void applyBassArticulationResolved(MidiTrack& track, PatternResolver resolve_pat
     float gate_mult = getArticulationGate(art);
     Tick original_duration = note.duration;
     note.duration = static_cast<Tick>(original_duration * gate_mult);
+    note.duration -= std::min(note.duration, getArticulationRelease(art));
 
     // Ensure minimum duration (32nd note)
     constexpr Tick MIN_DURATION = TICK_SIXTEENTH / 2;
