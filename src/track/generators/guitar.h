@@ -14,7 +14,7 @@ namespace midisketch {
 
 /// @brief Guitar playing style determined by mood program.
 enum class GuitarStyle : uint8_t {
-  Fingerpick,    ///< Nylon guitar (GM 25): arpeggiated chord tones
+  Fingerpick,    ///< Nylon guitar (GM 24): arpeggiated chord tones
   Strum,         ///< Clean guitar (GM 27): rhythmic strumming
   PowerChord,    ///< Overdriven guitar (GM 29): root+5th downstrokes
   PedalTone,     ///< 16th note root pedal with octave variation
@@ -60,7 +60,7 @@ class GuitarGenerator : public TrackBase {
 };
 
 /// @brief Get guitar style from GM program number.
-/// @param program GM program number (25=Nylon, 27=Clean, 29=Overdriven)
+/// @param program GM program number (24=Nylon, 27=Clean, 29=Overdriven)
 /// @return Guitar style for generation
 GuitarStyle guitarStyleFromProgram(uint8_t program);
 

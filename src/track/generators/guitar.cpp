@@ -64,11 +64,11 @@ StrummedChord chordToStrumAt(const IHarmonyContext& harmony, Tick tick) {
 
 GuitarStyle guitarStyleFromProgram(uint8_t program) {
   switch (program) {
-    case 25:
+    case kGmNylonGuitar:
       return GuitarStyle::Fingerpick;
-    case 29:
+    case kGmOverdrivenGuitar:
       return GuitarStyle::PowerChord;
-    case 27:
+    case kGmCleanGuitar:
     default:
       return GuitarStyle::Strum;
   }

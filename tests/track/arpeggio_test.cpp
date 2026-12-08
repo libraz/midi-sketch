@@ -1181,15 +1181,17 @@ TEST_F(ArpeggioTest, StraightMoodHasExactGrid) {
 // ============================================================================
 
 TEST_F(ArpeggioTest, ArpeggioStyleProgramForCityPop) {
-  // CityPop arpeggio should use Electric Piano 1 (program 5)
+  // CityPop arpeggio should use Electric Piano 1 (program 4)
   auto style = getArpeggioStyleForMood(Mood::CityPop);
-  EXPECT_EQ(style.gm_program, 5) << "CityPop arpeggio should be Electric Piano 1 (GM 5)";
+  EXPECT_EQ(style.gm_program, kGmElectricPiano1)
+      << "CityPop arpeggio should be Electric Piano 1 (GM 4)";
 }
 
 TEST_F(ArpeggioTest, ArpeggioStyleProgramForBallad) {
-  // Ballad arpeggio should use Electric Piano 1 (program 5)
+  // Ballad arpeggio should use Electric Piano 1 (program 4)
   auto style = getArpeggioStyleForMood(Mood::Ballad);
-  EXPECT_EQ(style.gm_program, 5) << "Ballad arpeggio should be Electric Piano 1 (GM 5)";
+  EXPECT_EQ(style.gm_program, kGmElectricPiano1)
+      << "Ballad arpeggio should be Electric Piano 1 (GM 4)";
 }
 
 TEST_F(ArpeggioTest, ArpeggioStyleProgramForRock) {
@@ -1205,9 +1207,10 @@ TEST_F(ArpeggioTest, ArpeggioStyleProgramForAnthem) {
 }
 
 TEST_F(ArpeggioTest, ArpeggioStyleProgramForSentimental) {
-  // Sentimental arpeggio should use Electric Piano 1 (program 5)
+  // Sentimental arpeggio should use Electric Piano 1 (program 4)
   auto style = getArpeggioStyleForMood(Mood::Sentimental);
-  EXPECT_EQ(style.gm_program, 5) << "Sentimental arpeggio should be Electric Piano 1 (GM 5)";
+  EXPECT_EQ(style.gm_program, kGmElectricPiano1)
+      << "Sentimental arpeggio should be Electric Piano 1 (GM 4)";
 }
 
 // ============================================================================

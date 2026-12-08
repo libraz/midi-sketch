@@ -48,7 +48,7 @@ ArpeggioStyle getArpeggioStyleForMood(Mood mood) {
       style.speed = ArpeggioSpeed::Triplet;
       style.octave_offset = 0;    // Stay at C5
       style.swing_amount = 0.5f;  // Shuffle feel
-      style.gm_program = 5;       // Electric Piano 1
+      style.gm_program = kGmElectricPiano1;
       style.gate = 0.75f;
       style.pattern = ArpeggioPattern::Pinwheel;
       break;
@@ -79,8 +79,8 @@ ArpeggioStyle getArpeggioStyleForMood(Mood mood) {
       style.speed = ArpeggioSpeed::Eighth;
       style.octave_offset = 0;    // Stay at C5
       style.swing_amount = 0.0f;  // Straight timing
-      style.gm_program = 5;       // Electric Piano 1
-      style.gate = 0.9f;          // Legato
+      style.gm_program = kGmElectricPiano1;
+      style.gate = 0.9f;  // Legato
       style.pattern = ArpeggioPattern::PedalRoot;
       break;
 

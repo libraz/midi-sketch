@@ -174,6 +174,14 @@ const BassGenrePatterns& getBassGenrePatterns(BassGenre genre);
 // Mood Program Mapping
 // ============================================================================
 
+/// @name GM programs (0-based) that a generator reads back to choose a playing style
+/// @{
+constexpr uint8_t kGmElectricPiano1 = 4;
+constexpr uint8_t kGmNylonGuitar = 24;
+constexpr uint8_t kGmCleanGuitar = 27;
+constexpr uint8_t kGmOverdrivenGuitar = 29;
+/// @}
+
 // MIDI program numbers for each track based on mood.
 // Maps each Mood to appropriate instrument sounds for all melodic tracks.
 struct MoodProgramSet {

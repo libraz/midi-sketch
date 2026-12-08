@@ -221,7 +221,7 @@ TEST(GuitarTrackTest, LightRockHasGuitar) {
 TEST(GuitarTrackTest, BalladHasNylonGuitar) {
   const auto& progs = getMoodPrograms(Mood::Ballad);
   EXPECT_NE(progs.guitar, 0xFF);
-  EXPECT_EQ(progs.guitar, 25);  // Nylon Guitar
+  EXPECT_EQ(progs.guitar, kGmNylonGuitar);
 }
 
 TEST(GuitarTrackTest, AnthemHasOverdrivenGuitar) {
@@ -259,7 +259,7 @@ TEST(GuitarTrackTest, AccompanimentConfigDefaultEnabled) {
 // ============================================================================
 
 TEST(GuitarTrackTest, StyleFromProgramNylon) {
-  EXPECT_EQ(guitarStyleFromProgram(25), GuitarStyle::Fingerpick);
+  EXPECT_EQ(guitarStyleFromProgram(kGmNylonGuitar), GuitarStyle::Fingerpick);
 }
 
 TEST(GuitarTrackTest, StyleFromProgramClean) {
@@ -477,7 +477,7 @@ TEST_F(GuitarGenerationTest, FingerpickDensityHigherThanPowerChord) {
   params_.structure = StructurePattern::StandardPop;
   params_.seed = 42;
 
-  // Fingerpick (Ballad, nylon GM 25)
+  // Fingerpick (Ballad, nylon GM 24)
   params_.mood = Mood::Ballad;
   Generator gen_fp;
   gen_fp.generate(params_);
@@ -897,7 +897,7 @@ TEST_F(GuitarGenerationTest, GuitarWithAllTracksActive_NoMajorClashes) {
 // ============================================================================
 
 TEST_F(GuitarGenerationTest, BalladProducesFingerpickPattern) {
-  // Ballad mood: nylon guitar (GM 25) -> fingerpick style
+  // Ballad mood: nylon guitar (GM 24) -> fingerpick style
   params_.mood = Mood::Ballad;
   params_.seed = 42;
 
@@ -983,7 +983,7 @@ TEST_F(GuitarGenerationTest, FingerpickMoodsSofterThanStrumMoods) {
     return sum / track.notes().size();
   };
 
-  // Fingerpick: Ballad (25)
+  // Fingerpick: Ballad (24)
   params_.mood = Mood::Ballad;
   params_.seed = 42;
   Generator gen_fp;
