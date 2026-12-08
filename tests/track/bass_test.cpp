@@ -1706,8 +1706,9 @@ TEST_F(BassTest, SlapPopHasVelocityVariation) {
 }
 
 // A bass line is one voice: whatever figure a pattern writes, a note is over by
-// the time the next one is struck. Asked of every pattern, with and without a
-// chord change ahead, since the approach note is what is squeezed in last.
+// the time the next one is struck, and no two are struck together. Asked of
+// every pattern over a bar and the one after it, with and without a chord
+// change between them, since the approach note is what is squeezed in last.
 TEST(BassBarWriterTest, NoPatternWritesANoteThatRingsIntoTheNextOne) {
   constexpr uint8_t kLastPattern = static_cast<uint8_t>(BassPattern::FastRun);
   constexpr int8_t kTonic = 0;
@@ -1727,16 +1728,23 @@ TEST(BassBarWriterTest, NoPatternWritesANoteThatRingsIntoTheNextOne) {
               harmony.setChordDegree(kTonic);
               harmony.setAllPitchesSafe(true);
               MidiTrack track;
-              generateBassBar(track, 0, root, root, getBassRoot(next_degree), next_degree, pattern,
-                              section, mood, is_last_bar, harmony, nullptr, steady_cell);
+              const uint8_t next_root = getBassRoot(next_degree);
+              generateBassBar(track, 0, root, root, next_root, next_degree, pattern, section, mood,
+                              is_last_bar, harmony, nullptr, steady_cell);
+              harmony.setChordDegree(next_degree);
+              generateBassBar(track, TICKS_PER_BAR, next_root, next_root, root, kTonic, pattern,
+                              section, mood, false, harmony, nullptr, steady_cell);
 
               std::vector<NoteEvent> notes(track.notes().begin(), track.notes().end());
               std::sort(notes.begin(), notes.end(), [](const NoteEvent& a, const NoteEvent& b) {
                 return a.start_tick < b.start_tick;
               });
               for (size_t i = 0; i + 1 < notes.size(); ++i) {
-                if (notes[i + 1].start_tick == notes[i].start_tick) continue;
                 ++pairs_checked;
+                ASSERT_NE(notes[i].start_tick, notes[i + 1].start_tick)
+                    << "pattern " << static_cast<int>(id) << ", next degree "
+                    << static_cast<int>(next_degree) << ", section " << static_cast<int>(section)
+                    << ": two notes are struck at tick " << notes[i].start_tick;
                 ASSERT_LE(notes[i].start_tick + notes[i].duration, notes[i + 1].start_tick)
                     << "pattern " << static_cast<int>(id) << ", next degree "
                     << static_cast<int>(next_degree) << ", section " << static_cast<int>(section)
@@ -1748,8 +1756,7 @@ TEST(BassBarWriterTest, NoPatternWritesANoteThatRingsIntoTheNextOne) {
         }
       }
     }
-    EXPECT_GT(pairs_checked, 0u) << "pattern " << static_cast<int>(id)
-                                 << " never wrote two notes in a bar";
+    EXPECT_GT(pairs_checked, 0u) << "pattern " << static_cast<int>(id) << " never wrote two notes";
   }
 }
 

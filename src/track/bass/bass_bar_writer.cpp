@@ -800,16 +800,15 @@ void generateTresilloPattern(const BassBarContext& ctx) {
                         ctx.harmony);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_QUARTER + TICK_EIGHTH,
                               TICK_QUARTER + TICK_EIGHTH, ctx.fifth, ctx.chord_root, ctx.vel);
+  // 3+3+2 eighths: the last group is a quarter that ends on the bar line.
+  const Tick third_start = ctx.bar_start + 3 * TICK_QUARTER;
   if (hasApproachTarget(ctx)) {
-    addBassNotePreferRoot(ctx.track, ctx.bar_start + 2 * TICK_QUARTER + 2 * TICK_EIGHTH,
-                          TICK_QUARTER, ctx.root, ctx.vel_weak, ctx.harmony);
+    addBassNotePreferRoot(ctx.track, third_start, TICK_EIGHTH, ctx.root, ctx.vel_weak, ctx.harmony);
     uint8_t approach = getApproachNote(ctx);
-    addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
-                                ctx.bar_start + 3 * TICK_QUARTER + 2 * TICK_EIGHTH, TICK_EIGHTH,
+    addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, third_start + TICK_EIGHTH, TICK_EIGHTH,
                                 approach, ctx.chord_root, ctx.vel_weak);
   } else {
-    addBassNotePreferRoot(ctx.track, ctx.bar_start + 2 * TICK_QUARTER + 2 * TICK_EIGHTH,
-                          TICK_QUARTER + TICK_EIGHTH, ctx.root, ctx.vel, ctx.harmony);
+    addBassNotePreferRoot(ctx.track, third_start, TICK_QUARTER, ctx.root, ctx.vel, ctx.harmony);
   }
 }
 
