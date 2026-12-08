@@ -17,6 +17,7 @@
 #define MIDISKETCH_TRACK_BASS_BASS_ARTICULATION_H
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 #include "track/generators/bass.h"
@@ -101,6 +102,18 @@ void applyBassArticulationBySection(MidiTrack& track,
                                     BassPattern fallback_pattern, Mood mood,
                                     const IHarmonyContext* harmony = nullptr,
                                     bool legato_eighths = false);
+
+/// @brief Move bass notes onto the rhythm section's grid.
+///
+/// The grid changes the space a note has before the next onset, and the note
+/// keeps its written share of it. The last note and notes sharing an onset
+/// keep their length. A release that would land later than it was written is
+/// held to what the other tracks leave safe, and never earlier than written.
+/// @param notes Notes written on the straight grid; start and duration are updated
+/// @param resolve Played tick for a written onset
+/// @param harmony Registered state of the other tracks
+void placeBassOnGrid(std::vector<NoteEvent>& notes, const std::function<Tick(Tick)>& resolve,
+                     const IHarmonyContext& harmony);
 
 }  // namespace midisketch
 

@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <map>
 
 #include "core/i_harmony_context.h"
 #include "core/midi_track.h"
@@ -206,6 +208,38 @@ void applyBassArticulationBySection(MidiTrack& track,
         return findSectionPattern(tick, section_patterns, fallback_pattern);
       },
       mood, harmony, legato_eighths);
+}
+
+void placeBassOnGrid(std::vector<NoteEvent>& notes, const std::function<Tick(Tick)>& resolve,
+                     const IHarmonyContext& harmony) {
+  std::map<Tick, Tick> played;  // written onset -> played onset
+  for (const auto& note : notes) {
+    if (played.find(note.start_tick) == played.end()) {
+      played[note.start_tick] = resolve(note.start_tick);
+    }
+  }
+
+  for (auto& note : notes) {
+    const auto here = played.find(note.start_tick);
+    const auto next = std::next(here);
+    if (next != played.end() && next->second > here->second) {
+      const uint64_t written_step = next->first - here->first;
+      const uint64_t played_step = next->second - here->second;
+      const Tick written_end = note.start_tick + note.duration;
+      note.duration =
+          std::max<Tick>(1, static_cast<Tick>(note.duration * played_step / written_step));
+      const Tick played_end = here->second + note.duration;
+      if (played_end > written_end) {
+        const Tick safe_end = std::max(
+            written_end,
+            harmony.getMaxSafeEnd(note.start_tick, note.note, TrackRole::Bass, played_end));
+        if (safe_end < played_end && safe_end > here->second) {
+          note.duration = safe_end - here->second;
+        }
+      }
+    }
+    note.start_tick = here->second;
+  }
 }
 
 }  // namespace midisketch

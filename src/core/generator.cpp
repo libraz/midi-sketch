@@ -51,6 +51,7 @@
 #include "core/track_registration_guard.h"
 #include "core/track_separation.h"
 #include "core/velocity_helper.h"
+#include "track/bass/bass_articulation.h"
 #include "track/drums/beat_processors.h"
 #include "track/generators/aux.h"
 #include "track/generators/motif.h"
@@ -658,21 +659,21 @@ void Generator::generateAllTracksViaCoordinator() {
   // Scaling the amount down for the bass would separate it from the kick,
   // which this grid places at the full amount, so no role factor is applied.
   const auto& sections = song_.arrangement().sections();
-  for (auto& note : song_.bass().notes()) {
-    for (const auto& section : sections) {
-      if (note.start_tick < section.start_tick || note.start_tick >= section.endTick()) {
-        continue;
-      }
-      const uint8_t bar =
-          static_cast<uint8_t>((note.start_tick - section.start_tick) / TICKS_PER_BAR);
-      const drums::GrooveGrid grid = drums::makeGrooveGrid(
-          section, bar,
-          drums::resolveSectionDrumGroove(params_.mood, params_.paradigm, section.swing_amount),
-          section.time_feel, song_.bpm());
-      note.start_tick = grid.resolve(note.start_tick);
-      break;
-    }
-  }
+  placeBassOnGrid(
+      song_.bass().notes(),
+      [&](Tick written) {
+        for (const auto& section : sections) {
+          if (written < section.start_tick || written >= section.endTick()) continue;
+          const uint8_t bar = static_cast<uint8_t>((written - section.start_tick) / TICKS_PER_BAR);
+          return drums::makeGrooveGrid(section, bar,
+                                       drums::resolveSectionDrumGroove(
+                                           params_.mood, params_.paradigm, section.swing_amount),
+                                       section.time_feel, song_.bpm())
+              .resolve(written);
+        }
+        return written;
+      },
+      *harmony_context_);
 }
 
 void Generator::applyPostProcessingEffects() {
