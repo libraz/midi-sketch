@@ -694,8 +694,9 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   // A phrase is entered over its pickup, so that is where it starts.
   std::vector<PhraseStart> phrase_starts;
   std::vector<PhraseStart> planned;  ///< Bar-line starts of the plan last built
+  std::vector<PhraseStart> entered;  ///< Phrase entries of the section being composed
   auto enterPhrase = [&](Tick bar_line, Tick pickup, bool soft) {
-    phrase_starts.push_back({bar_line - std::min(bar_line, pickup), soft});
+    entered.push_back({bar_line - std::min(bar_line, pickup), soft});
   };
 
   // First occurrence of each section type, restated by every later one
@@ -746,16 +747,17 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
     return 0;
   };
 
-  // Process each section
-  for (const auto& section : arrangement) {
-    // Skip sections without vocals (by type)
-    if (!sectionHasVocals(section.type)) {
-      continue;
-    }
-    // Skip sections where vocal is disabled by track_mask
-    if (shouldSkipSection(section)) {
-      continue;
-    }
+  /// A section's melody before it is joined to the line.
+  struct ComposedSection {
+    std::vector<NoteEvent> notes;
+    SectionCeiling window;                   ///< The range it was written and resolved in
+    std::vector<PhraseStart> phrase_starts;  ///< Where its phrases are entered
+    bool first_occurrence;                   ///< Written rather than restated
+  };
+
+  // Writes or restates one section. Reads nothing of the line joined so far.
+  auto composeSection = [&](const Section& section) -> ComposedSection {
+    entered.clear();
 
     // Get template: use explicit template if specified, otherwise auto-select by style/section
     MelodyTemplateId section_template_id =
@@ -816,11 +818,11 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       }
     }
 
-    // Record this section's ceiling for the final song-wide ceiling pass.
-    section_ceilings.push_back(
-        SectionCeiling{section_start, section_end, section_vocal_low, section_vocal_high,
-                       (section.type == SectionType::Chorus || section.type == SectionType::Drop) &&
-                           section.vocal_range_span == 0});
+    // This section's ceiling for the final song-wide ceiling pass.
+    SectionCeiling window{
+        section_start, section_end, section_vocal_low, section_vocal_high,
+        (section.type == SectionType::Chorus || section.type == SectionType::Drop) &&
+            section.vocal_range_span == 0};
 
     // Recalculate tessitura for section
     TessituraRange section_tessitura = calculateTessitura(section_vocal_low, section_vocal_high);
@@ -1108,8 +1110,8 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
         }
         section_notes.insert(section_notes.end(), tail_notes.begin(), tail_notes.end());
       }
-      section_ceilings.back().low = section_vocal_low;
-      section_ceilings.back().high = section_vocal_high;
+      window.low = section_vocal_low;
+      window.high = section_vocal_high;
     } else {
       // First occurrence: write the melody
       const uint8_t hook_count_before_section = designer.hookRepetitionCount();
@@ -1119,15 +1121,6 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       recitePart(section_notes, section, section_vocal_low, section_vocal_high, rhythm_locked);
       const std::vector<NoteEvent> resolved = section_notes;
       approachNext(section_notes, section, section_vocal_low, section_vocal_high);
-
-      // Extract GlobalMotif from first Chorus for song-wide melodic unity
-      // Subsequent sections will receive bonus for similar contour/intervals
-      if (section.type == SectionType::Chorus && !designer.getCachedGlobalMotif().has_value()) {
-        GlobalMotif motif = melody::extractGlobalMotif(section_notes);
-        if (motif.isValid()) {
-          designer.setGlobalMotif(motif);
-        }
-      }
 
       // Cache the resolved melody, before its approach (with relative timing)
       CachedPhrase cache_entry;
@@ -1141,6 +1134,40 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
         cache_entry.phrase_starts.push_back({start.tick - section_start, start.soft});
       }
       phrase_cache[section.type] = std::move(cache_entry);
+    }
+    return ComposedSection{std::move(section_notes), window, std::move(entered),
+                           restated == nullptr};
+  };
+
+  // Process each section
+  for (const auto& section : arrangement) {
+    // Skip sections without vocals (by type)
+    if (!sectionHasVocals(section.type)) {
+      continue;
+    }
+    // Skip sections where vocal is disabled by track_mask
+    if (shouldSkipSection(section)) {
+      continue;
+    }
+
+    ComposedSection composed = composeSection(section);
+    std::vector<NoteEvent>& section_notes = composed.notes;
+    const Tick section_start = section.start_tick;
+    const Tick section_end = section.endTick();
+    const uint8_t section_vocal_low = composed.window.low;
+    const uint8_t section_vocal_high = composed.window.high;
+    section_ceilings.push_back(composed.window);
+    phrase_starts.insert(phrase_starts.end(), composed.phrase_starts.begin(),
+                         composed.phrase_starts.end());
+
+    // Extract GlobalMotif from first Chorus for song-wide melodic unity
+    // Subsequent sections will receive bonus for similar contour/intervals
+    if (composed.first_occurrence && section.type == SectionType::Chorus &&
+        !designer.getCachedGlobalMotif().has_value()) {
+      GlobalMotif motif = melody::extractGlobalMotif(section_notes);
+      if (motif.isValid()) {
+        designer.setGlobalMotif(motif);
+      }
     }
 
     // Apply hook intensity effects at the section's hook points
