@@ -742,7 +742,7 @@ TEST_F(ChordFunctionApproachTest, MotionAdjustmentMovesTheOctaveAndKeepsTheRoot)
       << "Without a previous anchor there is no motion to answer";
 }
 
-TEST_F(ChordFunctionApproachTest, HighVocalDensityStillSimplifiesNonPeakVerse) {
+TEST_F(ChordFunctionApproachTest, BusyVocalDoesNotThinTheVerseBass) {
   GeneratorParams params;
   params.mood = Mood::EnergeticDance;
 
@@ -751,9 +751,18 @@ TEST_F(ChordFunctionApproachTest, HighVocalDensityStillSimplifiesNonPeakVerse) {
   verse.peak_level = PeakLevel::None;
   verse.backing_density = BackingDensity::Normal;
 
-  // The Dance verse row is RootFifth / Syncopated / OctaveJump; a dense vocal takes its sparsest.
-  std::mt19937 rng(7);
-  EXPECT_EQ(selectPatternForVocalDensity(0.9f, verse, params, rng), BassPattern::RootFifth);
+  // The Dance verse row is RootFifth / Syncopated / OctaveJump. A busy vocal draws
+  // from it exactly as a moderate one does, so every member is reachable.
+  bool left_the_sparsest = false;
+  for (uint32_t seed = 1; seed <= 40; ++seed) {
+    std::mt19937 busy_rng(seed);
+    std::mt19937 moderate_rng(seed);
+    const BassPattern busy = selectPatternForVocalDensity(0.9f, verse, params, busy_rng);
+    EXPECT_EQ(busy, selectPatternForVocalDensity(0.5f, verse, params, moderate_rng))
+        << "seed=" << seed;
+    left_the_sparsest = left_the_sparsest || busy != BassPattern::RootFifth;
+  }
+  EXPECT_TRUE(left_the_sparsest);
 }
 
 TEST_F(ChordFunctionApproachTest, HighVocalDensityDoesNotCollapsePeakChorusToWholeNote) {

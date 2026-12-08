@@ -155,8 +155,8 @@ BassSection toBassSection(SectionType section) {
   return BassSection::A;  // fallback
 }
 
-/// Which way a dense or sparse vocal nudges the bass within the genre row.
-enum class VocalBias { None, Sparser, Denser };
+/// Whether the bass takes the densest member of its genre row instead of a draw.
+enum class VocalBias { None, Denser };
 
 /// Rhythmic weight of a pattern, used only to order the candidates of one genre row.
 int bassPatternWeight(BassPattern pattern) {
@@ -188,7 +188,7 @@ int bassPatternWeight(BassPattern pattern) {
 }
 
 // Select pattern from genre master table with weighted random. A bias replaces the
-// roll's result with the sparsest or densest member of the same row.
+// roll's result with the densest member of the same row.
 BassPattern selectFromGenreTable(BassGenre genre, BassSection section, std::mt19937& rng,
                                  VocalBias bias = VocalBias::None) {
   const auto& patterns = getBassGenrePatterns(genre);
@@ -203,7 +203,7 @@ BassPattern selectFromGenreTable(BassGenre genre, BassSection section, std::mt19
     for (int i = 1; i < 3; ++i) {
       BassPattern cand = fromPatternId(row[i]);
       int diff = bassPatternWeight(cand) - bassPatternWeight(best);
-      if (bias == VocalBias::Sparser ? diff < 0 : diff > 0) best = cand;
+      if (diff > 0) best = cand;
     }
     return best;
   }
@@ -356,21 +356,15 @@ BassPattern selectPatternWithPolicy(BassRiffCache& cache, const Section& section
 
 // Select bass pattern based on vocal density (Rhythmic Complementation).
 // The genre row, backing density and drums flag decide the candidates exactly as
-// without a vocal; a dense vocal only picks the row's sparsest member (never in a
-// chorus or peak) and a sparse vocal its densest.
+// without a vocal; a sparse vocal picks the row's densest member, and a busy one
+// changes nothing -- the bass does not thin because the singer is busy.
 BassPattern selectPatternForVocalDensity(float vocal_density, const Section& section,
                                          const GeneratorParams& params, std::mt19937& rng) {
   VocalBias bias = VocalBias::None;
   const bool vocal_led = section.type == SectionType::A || section.type == SectionType::B ||
                          section.type == SectionType::Chorus;
-  if (vocal_led) {
-    if (vocal_density > 0.6f) {
-      if (section.type != SectionType::Chorus && section.peak_level == PeakLevel::None) {
-        bias = VocalBias::Sparser;
-      }
-    } else if (vocal_density < 0.3f) {
-      bias = VocalBias::Denser;
-    }
+  if (vocal_led && vocal_density < 0.3f) {
+    bias = VocalBias::Denser;
   }
   return selectPattern(section.type, params.drums_enabled, params.mood,
                        section.getEffectiveBackingDensity(), rng, bias);
