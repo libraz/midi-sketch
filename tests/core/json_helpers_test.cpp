@@ -605,7 +605,6 @@ TEST(JsonRoundTripTest, MotifParams) {
   original.octave_layering_chorus = false;
   original.velocity_fixed = false;
   original.melodic_freedom = 0.7f;
-  original.response_mode = false;
   original.contrary_motion = false;
   original.contrary_motion_strength = 0.3f;
   original.dynamic_register = false;
@@ -630,7 +629,6 @@ TEST(JsonRoundTripTest, MotifParams) {
   EXPECT_EQ(restored.octave_layering_chorus, original.octave_layering_chorus);
   EXPECT_EQ(restored.velocity_fixed, original.velocity_fixed);
   EXPECT_FLOAT_EQ(restored.melodic_freedom, original.melodic_freedom);
-  EXPECT_EQ(restored.response_mode, original.response_mode);
   EXPECT_EQ(restored.contrary_motion, original.contrary_motion);
   EXPECT_FLOAT_EQ(restored.contrary_motion_strength, original.contrary_motion_strength);
   EXPECT_EQ(restored.dynamic_register, original.dynamic_register);

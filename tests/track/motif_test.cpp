@@ -21,6 +21,8 @@
 #include "core/note_source.h"
 #include "core/pitch_utils.h"
 #include "core/preset_data.h"
+#include "core/production_blueprint.h"
+#include "core/section_types.h"
 #include "core/timing_constants.h"
 #include "core/types.h"
 #include "midisketch.h"
@@ -31,10 +33,6 @@
 
 namespace midisketch {
 
-std::vector<NoteEvent> applyCycleRhythmVariation(const std::vector<NoteEvent>& base, uint32_t seed,
-                                                 size_t sec_idx, size_t cycle_idx,
-                                                 Tick cycle_length, SectionEnergy energy,
-                                                 RiffPolicy policy);
 void evolveRiffPattern(std::vector<NoteEvent>& pattern, Tick cycle_length, std::mt19937& rng);
 uint8_t computeVocalCeilingForNote(uint8_t base_range_high, bool enforce_vocal_ceiling,
                                    IHarmonyCoordinator* harmony, Tick note_start,
@@ -255,107 +253,6 @@ TEST(MotifSectionBoundaryTest, FreePolicyWithSectionScopeGeneratesPerSectionType
     some_seed_differs = some_seed_differs || first != chorus;
   }
   EXPECT_TRUE(some_seed_differs) << "Section scope never produced a distinct pattern per type";
-}
-
-TEST(MotifSectionBoundaryTest, LockedReplayThinsASectionBySectionDensity) {
-  size_t full_onsets = 0;
-  size_t thin_onsets = 0;
-  for (uint32_t seed : {1u, 42u, 77u, 2024u, 31337u}) {
-    GeneratorParams params;
-    params.mood = Mood::IdolPop;
-    params.seed = seed;
-    params.composition_style = CompositionStyle::BackgroundMotif;
-    params.riff_policy = RiffPolicy::LockedContour;
-
-    Section full;
-    full.type = SectionType::Chorus;
-    full.name = "Chorus1";
-    full.bars = 8;
-    full.start_tick = 0;
-    full.track_mask = TrackMask::Motif;
-    Section thin = full;
-    thin.name = "Chorus2";
-    thin.start_bar = full.bars;
-    thin.start_tick = full.endTick();
-    thin.density_percent = 30;
-
-    Song song;
-    song.setArrangement(Arrangement({full, thin}));
-    test::StubHarmonyContext harmony;
-    harmony.setAllPitchesSafe(true);
-    const auto& progression = getChordProgression(params.chord_id);
-    std::mt19937 rng(params.seed);
-    FullTrackContext ctx;
-    ctx.song = &song;
-    ctx.params = &params;
-    ctx.rng = &rng;
-    ctx.harmony = &harmony;
-    ctx.chord_progression = &progression;
-
-    MotifGenerator generator;
-    generator.generateFullTrack(song.motif(), ctx);
-
-    for (const auto& note : song.motif().notes()) {
-      (note.start_tick < full.endTick() ? full_onsets : thin_onsets)++;
-    }
-  }
-  ASSERT_GT(full_onsets, 0u);
-  ASSERT_GT(thin_onsets, 0u) << "a thinned replay still keeps a note in every bar";
-  EXPECT_LT(thin_onsets, full_onsets);
-}
-
-TEST(MotifSectionBoundaryTest, LockedReplayThinsAnOchisabiChorusByItsModifier) {
-  auto replayedOnsets = [](SectionModifier modifier, uint32_t seed) {
-    GeneratorParams params;
-    params.mood = Mood::IdolPop;
-    params.seed = seed;
-    params.composition_style = CompositionStyle::BackgroundMotif;
-    params.riff_policy = RiffPolicy::LockedContour;
-
-    Section first;
-    first.type = SectionType::Chorus;
-    first.name = "Chorus1";
-    first.bars = 8;
-    first.start_tick = 0;
-    first.track_mask = TrackMask::Motif;
-    Section replay = first;
-    replay.name = "Chorus2";
-    replay.start_bar = first.bars;
-    replay.start_tick = first.endTick();
-    replay.modifier = modifier;
-
-    Song song;
-    song.setArrangement(Arrangement({first, replay}));
-    test::StubHarmonyContext harmony;
-    harmony.setAllPitchesSafe(true);
-    const auto& progression = getChordProgression(params.chord_id);
-    std::mt19937 rng(params.seed);
-    FullTrackContext ctx;
-    ctx.song = &song;
-    ctx.params = &params;
-    ctx.rng = &rng;
-    ctx.harmony = &harmony;
-    ctx.chord_progression = &progression;
-
-    MotifGenerator generator;
-    generator.generateFullTrack(song.motif(), ctx);
-
-    size_t onsets = 0;
-    for (const auto& note : song.motif().notes()) {
-      if (note.start_tick >= first.endTick()) ++onsets;
-    }
-    return onsets;
-  };
-
-  size_t full_onsets = 0;
-  size_t quiet_onsets = 0;
-  for (uint32_t seed : {1u, 42u, 77u, 2024u, 31337u}) {
-    full_onsets += replayedOnsets(SectionModifier::None, seed);
-    quiet_onsets += replayedOnsets(SectionModifier::Ochisabi, seed);
-  }
-  ASSERT_GT(full_onsets, 0u);
-  ASSERT_GT(quiet_onsets, 0u) << "a thinned replay still keeps a note in every bar";
-  EXPECT_LT(quiet_onsets, full_onsets);
 }
 
 double averageMotifPitch(const std::vector<const NoteEvent*>& notes) {
@@ -1258,30 +1155,6 @@ TEST_F(MotifRhythmLockTest, BlueprintSetsRhythmLockMode) {
       << "Blueprint 1 should set a Locked riff policy";
 }
 
-TEST_F(MotifRhythmLockTest, LockedPitchSkipsCycleRhythmVariation) {
-  std::vector<NoteEvent> base;
-  base.push_back(NoteEventBuilder::create(0, TICK_EIGHTH, 60, 90));
-  base.push_back(NoteEventBuilder::create(TICK_QUARTER, TICK_EIGHTH, 64, 88));
-  base.push_back(NoteEventBuilder::create(TICK_QUARTER * 2, TICK_EIGHTH, 67, 86));
-  base.push_back(NoteEventBuilder::create(TICK_QUARTER * 3, TICK_EIGHTH, 72, 84));
-
-  auto locked_pitch = applyCycleRhythmVariation(base, 12345, 1, 2, TICK_WHOLE, SectionEnergy::High,
-                                                RiffPolicy::LockedPitch);
-  auto locked_all = applyCycleRhythmVariation(base, 12345, 1, 2, TICK_WHOLE, SectionEnergy::High,
-                                              RiffPolicy::LockedAll);
-
-  EXPECT_EQ(locked_pitch.size(), base.size());
-  EXPECT_EQ(locked_all.size(), base.size());
-  for (size_t i = 0; i < base.size(); ++i) {
-    EXPECT_EQ(locked_pitch[i].start_tick, base[i].start_tick);
-    EXPECT_EQ(locked_pitch[i].duration, base[i].duration);
-    EXPECT_EQ(locked_pitch[i].note, base[i].note);
-    EXPECT_EQ(locked_all[i].start_tick, base[i].start_tick);
-    EXPECT_EQ(locked_all[i].duration, base[i].duration);
-    EXPECT_EQ(locked_all[i].note, base[i].note);
-  }
-}
-
 TEST_F(MotifRhythmLockTest, LockedPitchChorusReplaysTheFirstStatementPitches) {
   params_.blueprint_id = 9;                       // BehavioralLoop: RhythmSync + LockedPitch
   params_.structure = StructurePattern::FullPop;  // two choruses
@@ -1379,33 +1252,6 @@ TEST_F(MotifRhythmLockTest, InstrumentalBridgeAnswersTheRiffOnTheSameSubdivision
   }
   EXPECT_EQ(matched, statement.size());
   EXPECT_GT(lifted, 0u);
-}
-
-TEST_F(MotifRhythmLockTest, LockedContourAllowsCycleRhythmVariation) {
-  std::vector<NoteEvent> base;
-  base.push_back(NoteEventBuilder::create(0, TICK_EIGHTH, 60, 90));
-  base.push_back(NoteEventBuilder::create(TICK_QUARTER, TICK_EIGHTH, 64, 88));
-  base.push_back(NoteEventBuilder::create(TICK_QUARTER * 2, TICK_EIGHTH, 67, 86));
-  base.push_back(NoteEventBuilder::create(TICK_QUARTER * 3, TICK_EIGHTH, 72, 84));
-
-  bool changed = false;
-  for (uint32_t seed = 1; seed <= 16 && !changed; ++seed) {
-    auto locked_contour = applyCycleRhythmVariation(base, seed, 1, 2, TICK_WHOLE,
-                                                    SectionEnergy::High, RiffPolicy::LockedContour);
-    if (locked_contour.size() != base.size()) {
-      changed = true;
-      break;
-    }
-    for (size_t i = 0; i < base.size(); ++i) {
-      if (locked_contour[i].start_tick != base[i].start_tick ||
-          locked_contour[i].duration != base[i].duration) {
-        changed = true;
-        break;
-      }
-    }
-  }
-
-  EXPECT_TRUE(changed) << "LockedContour should permit light rhythm expression.";
 }
 
 // Test that Motif notes are properly registered for collision detection
@@ -1834,8 +1680,6 @@ TEST_F(MotifLockedCacheTest, SameSectionTypeHasConsistentNotes) {
   };
 
   std::map<SectionType, std::vector<std::vector<RelativeNote>>> sections_by_type;
-  // Density each instance plays at; a replay is thinned by its own section's density.
-  std::map<SectionType, std::vector<uint8_t>> density_by_type;
 
   for (const auto& section : sections) {
     // Only consider sections where motif is enabled
@@ -1850,7 +1694,6 @@ TEST_F(MotifLockedCacheTest, SameSectionTypeHasConsistentNotes) {
     }
     if (!section_notes.empty()) {
       sections_by_type[section.type].push_back(std::move(section_notes));
-      density_by_type[section.type].push_back(section.getModifiedDensity(section.density_percent));
     }
   }
 
@@ -1878,14 +1721,10 @@ TEST_F(MotifLockedCacheTest, SameSectionTypeHasConsistentNotes) {
       // SD frequency changes also alter the harmony context, widening the gap.
       int count_diff = std::abs(static_cast<int>(first.size()) - static_cast<int>(other.size()));
       int max_count = static_cast<int>(std::max(first.size(), other.size()));
-      const bool same_density =
-          density_by_type[sec_type][idx] == density_by_type[sec_type][reference_index];
-      if (same_density) {
-        EXPECT_LE(count_diff, std::max(3, max_count / 2))
-            << "Section type " << static_cast<int>(sec_type) << " instance " << idx
-            << " note count diverges too much from first instance"
-            << " (first=" << first.size() << ", other=" << other.size() << ")";
-      }
+      EXPECT_LE(count_diff, std::max(3, max_count / 2))
+          << "Section type " << static_cast<int>(sec_type) << " instance " << idx
+          << " note count diverges too much from first instance"
+          << " (first=" << first.size() << ", other=" << other.size() << ")";
 
       // Check relative timing and pitch similarity for matching notes.
       // With phrase_tail_rest and motif_motion_hint, repeat sections may have
@@ -3237,6 +3076,82 @@ TEST(MotifRiffArticulationTest, LeavesSpaceOnceThereIsSpaceToLeave) {
   for (Tick gap = TICK_SIXTEENTH + 1; gap <= TICKS_PER_BAR; ++gap) {
     EXPECT_LT(motif_detail::riffNoteDuration(gap), gap) << "gap=" << gap;
   }
+}
+
+// ============================================================================
+// Riff statement
+// ============================================================================
+
+/// Motif onsets of a section as offsets into their bar, keyed by bar.
+std::map<int, std::set<Tick>> motifOnsetGridByBar(const MidiTrack& motif, const Section& section) {
+  std::map<int, std::set<Tick>> grid;
+  for (const auto& note : motif.notes()) {
+    if (note.start_tick < section.start_tick || note.start_tick >= section.endTick()) continue;
+    const Tick offset = note.start_tick - section.start_tick;
+    grid[static_cast<int>(offset / TICKS_PER_BAR)].insert(offset % TICKS_PER_BAR);
+  }
+  return grid;
+}
+
+/// Whether the first @p bars bars repeat one onset grid in tiles of @p tile_bars.
+bool cyclesRepeat(std::map<int, std::set<Tick>>& grid, int bars, int tile_bars) {
+  for (int bar = tile_bars; bar + tile_bars <= bars; bar += tile_bars) {
+    for (int k = 0; k < tile_bars; ++k) {
+      if (grid[bar + k] != grid[bar - tile_bars + k]) return false;
+    }
+  }
+  return true;
+}
+
+TEST(MotifRiffStatementTest, ALockedRiffOffTheAxisStatesTheSameRhythmEveryCycle) {
+  // A riff that accompanies the vocal under a locked policy is one figure, so
+  // every cycle of a section sounds on the same onsets. The section's last bar
+  // is left out: it may end on the phrase tail rest.
+  int blueprints_selected = 0;
+  for (uint8_t id = 0; id < getProductionBlueprintCount(); ++id) {
+    const ProductionBlueprint& blueprint = getProductionBlueprint(id);
+    if (!isLockedRiffPolicy(blueprint.riff_policy)) continue;
+    if (!motifKeepsUnderVocal(blueprint.paradigm)) continue;
+    ++blueprints_selected;
+
+    int sections_checked = 0;
+    for (uint8_t style : {0, 1, 5, 10}) {
+      for (uint32_t seed : {1u, 2u, 3u}) {
+        SongConfig config = createDefaultSongConfig(style);
+        config.seed = seed;
+        config.blueprint_id = id;
+        MidiSketch sketch;
+        sketch.generateFromConfig(config);
+        const Song& song = sketch.getSong();
+
+        for (const Section& section : song.arrangement().sections()) {
+          auto grid = motifOnsetGridByBar(song.motif(), section);
+          if (grid.empty()) continue;
+          const int interior_bars = section.bars - 1;
+
+          bool has_two_cycles = false;
+          bool repeats = false;
+          for (int tile_bars : {1, 2, 4}) {
+            if (interior_bars < 2 * tile_bars) continue;
+            has_two_cycles = true;
+            if (cyclesRepeat(grid, interior_bars, tile_bars)) {
+              repeats = true;
+              break;
+            }
+          }
+          if (!has_two_cycles) continue;
+          ++sections_checked;
+          EXPECT_TRUE(repeats) << "blueprint " << static_cast<int>(id) << " style "
+                               << static_cast<int>(style) << " seed " << seed
+                               << ": the section at bar " << section.start_tick / TICKS_PER_BAR
+                               << " does not repeat its riff rhythm";
+        }
+      }
+    }
+    EXPECT_GT(sections_checked, 0)
+        << "blueprint " << static_cast<int>(id) << " has no section with two riff cycles";
+  }
+  EXPECT_GT(blueprints_selected, 0) << "no blueprint locks a riff off the axis";
 }
 
 }  // namespace

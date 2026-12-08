@@ -16,17 +16,6 @@ namespace motif_detail {
 // Vocal Coordination Helpers (for MelodyLead mode)
 // =============================================================================
 
-bool isInVocalRest(Tick tick, const std::vector<Tick>* rest_positions, Tick threshold) {
-  if (!rest_positions || rest_positions->empty()) return false;
-
-  for (const Tick& rest_start : *rest_positions) {
-    if (tick >= rest_start && tick < rest_start + threshold * 2) {
-      return true;
-    }
-  }
-  return false;
-}
-
 uint8_t calculateMotifRegister(uint8_t vocal_low, uint8_t vocal_high, bool register_high,
                                int8_t register_offset) {
   uint8_t vocal_center = (vocal_low + vocal_high) / 2;

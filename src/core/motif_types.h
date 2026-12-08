@@ -85,7 +85,6 @@ struct MotifParams {
   float melodic_freedom = 0.4f;
 
   // Vocal coordination parameters (MelodyLead mode)
-  bool response_mode = true;              ///< Increase activity during vocal rests
   bool contrary_motion = true;            ///< Apply contrary motion to vocal direction
   float contrary_motion_strength = 0.5f;  ///< Strength of contrary motion adjustment
   bool dynamic_register = true;           ///< Dynamically adjust register to avoid vocal
@@ -102,7 +101,6 @@ struct MotifParams {
         .write("velocity_fixed", velocity_fixed)
         .write("rhythm_template", static_cast<int>(rhythm_template))
         .write("melodic_freedom", melodic_freedom)
-        .write("response_mode", response_mode)
         .write("contrary_motion", contrary_motion)
         .write("contrary_motion_strength", contrary_motion_strength)
         .write("dynamic_register", dynamic_register)
@@ -120,7 +118,6 @@ struct MotifParams {
     velocity_fixed = p.getBool("velocity_fixed", true);
     rhythm_template = static_cast<MotifRhythmTemplate>(p.getInt("rhythm_template", 0));
     melodic_freedom = p.getFloat("melodic_freedom", 0.4f);
-    response_mode = p.getBool("response_mode", true);
     contrary_motion = p.getBool("contrary_motion", true);
     contrary_motion_strength = p.getFloat("contrary_motion_strength", 0.5f);
     dynamic_register = p.getBool("dynamic_register", true);
@@ -133,14 +130,10 @@ struct MotifParams {
 struct MotifContext {
   /// Phrase boundaries from vocal generation (for breath coordination).
   const std::vector<PhraseBoundary>* phrase_boundaries = nullptr;
-  /// Tick positions where vocal rests begin (for response mode).
-  const std::vector<Tick>* rest_positions = nullptr;
   /// Lowest MIDI pitch in vocal track.
   uint8_t vocal_low = 60;
   /// Highest MIDI pitch in vocal track.
   uint8_t vocal_high = 72;
-  /// Vocal note density (0.0-1.0).
-  float vocal_density = 0.5f;
   /// Tick-indexed vocal direction: +1=up, -1=down, 0=same.
   const std::map<Tick, int8_t>* direction_at_tick = nullptr;
 };

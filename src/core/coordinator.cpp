@@ -559,10 +559,8 @@ MotifContext buildRhythmSyncMotifContext(const GeneratorParams& params) {
 MotifContext buildVocalMotifContext(const Song& song, const VocalAnalysis& analysis) {
   MotifContext ctx;
   ctx.phrase_boundaries = &song.phraseBoundaries();
-  ctx.rest_positions = &analysis.rest_positions;
   ctx.vocal_low = analysis.lowest_pitch;
   ctx.vocal_high = analysis.highest_pitch;
-  ctx.vocal_density = analysis.density;
   ctx.direction_at_tick = &analysis.direction_at_tick;
   return ctx;
 }

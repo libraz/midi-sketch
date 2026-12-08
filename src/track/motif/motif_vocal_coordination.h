@@ -3,10 +3,9 @@
  * @brief Placing the motif around the vocal rather than on top of it.
  *
  * A counter-line is not judged on its own; it is judged against what it
- * answers. These are the four questions the motif asks about the melody before
- * it commits to a note: is the singer resting here, which octave leaves the
- * voice its own air, which way is the line moving, and should this note move
- * the other way.
+ * answers. These are the three questions the motif asks about the melody before
+ * it commits to a note: which octave leaves the voice its own air, which way is
+ * the line moving, and should this note move the other way.
  *
  * Contrary motion is applied as a probability rather than a rule. A figure that
  * always opposes the melody stops being an answer and becomes a mirror, and a
@@ -19,18 +18,12 @@
 #include <cstdint>
 #include <map>
 #include <random>
-#include <vector>
 
 #include "core/basic_types.h"
 
 namespace midisketch {
 
 namespace motif_detail {
-
-/// @brief Whether the vocal is resting at this tick.
-///
-/// @param threshold Half the width of the window a rest is felt over
-bool isInVocalRest(Tick tick, const std::vector<Tick>* rest_positions, Tick threshold = 480);
 
 /// @brief The octave the motif sits in relative to the vocal's range.
 uint8_t calculateMotifRegister(uint8_t vocal_low, uint8_t vocal_high, bool register_high,

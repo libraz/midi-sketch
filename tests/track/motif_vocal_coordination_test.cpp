@@ -34,34 +34,6 @@ class MotifHelperTest : public ::testing::Test {
 };
 
 // =============================================================================
-// isInVocalRest Tests
-// =============================================================================
-
-TEST_F(MotifHelperTest, IsInVocalRestWithinThreshold) {
-  std::vector<Tick> rest_positions = {1920, 3840, 5760};
-
-  // Within threshold of first rest
-  EXPECT_TRUE(motif_detail::isInVocalRest(1920, &rest_positions, 480));
-  EXPECT_TRUE(motif_detail::isInVocalRest(2100, &rest_positions, 480));
-  EXPECT_TRUE(motif_detail::isInVocalRest(2800, &rest_positions, 480));
-}
-
-TEST_F(MotifHelperTest, IsInVocalRestOutsideThreshold) {
-  std::vector<Tick> rest_positions = {1920, 3840, 5760};
-
-  // Outside threshold
-  EXPECT_FALSE(motif_detail::isInVocalRest(0, &rest_positions, 480));
-  EXPECT_FALSE(motif_detail::isInVocalRest(1000, &rest_positions, 480));
-  EXPECT_FALSE(motif_detail::isInVocalRest(3000, &rest_positions, 480));
-}
-
-TEST_F(MotifHelperTest, IsInVocalRestEmptyPositions) {
-  std::vector<Tick> empty_positions;
-  EXPECT_FALSE(motif_detail::isInVocalRest(1920, &empty_positions, 480));
-  EXPECT_FALSE(motif_detail::isInVocalRest(0, nullptr, 480));
-}
-
-// =============================================================================
 // calculateMotifRegister Tests
 // =============================================================================
 
@@ -192,53 +164,6 @@ TEST_F(MotifVocalCoordinationTest, BackwardCompatibilityNoVocal) {
   // BGM mode should still generate motif
   EXPECT_FALSE(motif_track.empty()) << "BGM mode should generate motif track";
   EXPECT_GT(motif_track.notes().size(), 0u) << "Motif track should have notes";
-}
-
-namespace {
-
-/// Motif onsets inside a sung vocal note, summed over several seeds. The tracks
-/// come straight from the coordinator, before any post-generation pass reshapes them.
-size_t countMotifOnsetsInsideSungSpans(bool response_mode) {
-  size_t inside_sung = 0;
-  size_t motif_onsets = 0;
-  for (uint32_t seed : {11u, 42u, 77u, 123u, 2024u, 31337u}) {
-    GeneratorParams params;
-    params.seed = seed;
-    params.blueprint_id = 2;  // MelodyDriven: the vocal is generated before the motif
-    params.vocal_low = 60;
-    params.vocal_high = 84;
-    params.motif.response_mode = response_mode;
-    params.motif.contrary_motion = false;
-    params.motif.dynamic_register = false;
-
-    Coordinator coordinator;
-    coordinator.initialize(params);
-    Song song;
-    coordinator.generateAllTracks(song);
-
-    for (const auto& motif_note : song.motif().notes()) {
-      ++motif_onsets;
-      for (const auto& vocal_note : song.vocal().notes()) {
-        if (motif_note.start_tick >= vocal_note.start_tick &&
-            motif_note.start_tick < vocal_note.start_tick + vocal_note.duration) {
-          ++inside_sung;
-          break;
-        }
-      }
-    }
-  }
-  EXPECT_GT(motif_onsets, 0u) << "the song must carry a motif";
-  return inside_sung;
-}
-
-}  // namespace
-
-TEST(MotifVocalContextTest, ResponseModeThinsMotifOverSungSpans) {
-  const size_t off = countMotifOnsetsInsideSungSpans(false);
-  const size_t on = countMotifOnsetsInsideSungSpans(true);
-
-  ASSERT_GT(off, 0u) << "the motif must overlap the vocal for the comparison to mean anything";
-  EXPECT_LT(on, off) << "response mode should leave fewer motif onsets over sung notes";
 }
 
 TEST_F(MotifVocalCoordinationTest, MotifNotesInValidRange) {

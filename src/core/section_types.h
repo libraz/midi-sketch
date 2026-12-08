@@ -220,7 +220,7 @@ constexpr bool motifKeepsUnderVocal(GenerationParadigm paradigm) {
 /// @brief Riff management policy across sections.
 enum class RiffPolicy : uint8_t {
   Free = 0,           ///< No lock; with the FullSong repeat scope one riff is still shared
-  LockedContour = 1,  ///< The riff's contour is fixed; its rhythm may vary per cycle
+  LockedContour = 1,  ///< The riff's contour is fixed; its expression varies
   LockedPitch = 2,    ///< The riff's pitches are fixed; only velocity varies
   LockedAll = 3,      ///< Completely fixed (monotonous, not recommended)
   Evolving = 4,       ///< Gradual evolution with variations (AnimeHighEnergy style)

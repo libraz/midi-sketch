@@ -475,7 +475,6 @@ struct MotifNoteContext {
   Tick absolute_tick;           ///< Absolute position in song
   Tick section_end;             ///< End of current section
   uint8_t current_bar;          ///< Current bar within section
-  uint8_t effective_density;    ///< Density after adjustments
   bool is_rhythm_lock_global;   ///< Whether in RhythmSync coordinate axis mode
   bool sequence_bridge_answer;  ///< Whether this onset starts the bridge's sequenced answer
   bool add_octave;              ///< Whether to add octave doubling
@@ -879,51 +878,6 @@ bool addPickupBefore(std::vector<NoteEvent>& pattern, size_t idx) {
 
 }  // namespace
 
-/// @brief Apply deterministic per-cycle rhythm variation to a motif pattern.
-///
-/// Subdivision is weighted highest because it simultaneously addresses the
-/// three reference gaps: cell variety, note density, and short-pulse ratio.
-/// High/Peak sections receive an extra op (denser, busier riffs in choruses).
-/// LockedPitch/LockedAll patterns are returned verbatim to preserve their
-/// fixed-pitch/fixed-riff contracts; LockedContour may still receive light
-/// rhythmic expression while preserving the contour. Under the RhythmSync
-/// coordinate axis the caller skips this entirely, so the two policies coincide.
-/// Deterministic via motifVariationHash for seed reproducibility.
-std::vector<NoteEvent> applyCycleRhythmVariation(const std::vector<NoteEvent>& base, uint32_t seed,
-                                                 size_t sec_idx, size_t cycle_idx,
-                                                 Tick cycle_length, SectionEnergy energy,
-                                                 RiffPolicy policy) {
-  std::vector<NoteEvent> pattern = base;
-  if (policy == RiffPolicy::LockedPitch || policy == RiffPolicy::LockedAll) return pattern;
-  if (pattern.size() < 2) return pattern;
-  // First cycle of the first section presents the riff verbatim.
-  if (sec_idx == 0 && cycle_idx == 0) return pattern;
-
-  bool locked = (policy == RiffPolicy::LockedContour);
-  bool high_energy = (energy == SectionEnergy::High || energy == SectionEnergy::Peak);
-  int ops = locked ? 1 : 2;
-  if (high_energy) ++ops;
-
-  for (int op = 0; op < ops; ++op) {
-    uint32_t h =
-        motifVariationHash(seed, sec_idx, cycle_idx, 0x5A5Au + static_cast<size_t>(op) * 131u);
-    size_t idx = 1 + (h % (pattern.size() - 1));  // never mutate the beat-1 onset
-    switch ((h >> 8) % 4) {
-      case 0:
-      case 1:  // subdivision biased: adds short pulses + density
-        subdivideOnset(pattern, idx);
-        break;
-      case 2:
-        displaceOnset(pattern, idx, ((h >> 16) & 1) != 0, cycle_length);
-        break;
-      case 3:
-        addPickupBefore(pattern, idx);
-        break;
-    }
-  }
-  return pattern;
-}
-
 /// @brief Mutate a cached Evolving riff in place (gradual transform per section).
 ///
 /// Replaces the previous behavior (occasional full regeneration) with 1-2
@@ -991,25 +945,7 @@ struct LockedNoteEntry {
 struct LockedNoteCache {
   Tick source_length = 0;
   std::vector<LockedNoteEntry> entries;
-  uint8_t density = 100;  ///< Effective density of the section the entries were recorded from
 };
-
-/// @brief Density percent a section plays at: its modifier and backing density applied.
-uint8_t effectiveMotifDensity(const Section& section) {
-  float density_mult = 1.0f;
-  switch (section.getEffectiveBackingDensity()) {
-    case BackingDensity::Thin:
-      density_mult = 0.85f;
-      break;
-    case BackingDensity::Normal:
-      break;
-    case BackingDensity::Thick:
-      density_mult = 1.10f;
-      break;
-  }
-  const uint8_t modified = section.getModifiedDensity(section.density_percent);
-  return static_cast<uint8_t>(std::min(100.0f, static_cast<float>(modified) * density_mult));
-}
 
 /// @brief Shared state for motif generation across sections.
 struct MotifGenerationState {
@@ -1027,8 +963,8 @@ struct MotifGenerationState {
   /// The notes the first chorus played. An Evolving riff is already several
   /// mutations old by the time the first chorus arrives, because the intro and verse
   /// evolve it too. What a listener carries into the last chorus is the hook from the
-  /// first one as it sounded, after its per-cycle variation and thinning, so the
-  /// reprise replays these notes rather than regenerating from the pattern.
+  /// first one as it sounded, so the reprise replays these notes rather than
+  /// regenerating from the pattern.
   LockedNoteCache first_chorus_notes;
   MotifRiffCache riff_cache;
   size_t sec_idx = 0;
@@ -1185,11 +1121,9 @@ uint8_t reseatCachedPitch(uint8_t pitch, const IHarmonyCoordinator& harmony, Tic
 }
 
 /// @brief Record the notes a section played, for a later section to replay.
-LockedNoteCache recordSectionNotes(const MidiTrack& track, const Section& section,
-                                   uint8_t density) {
+LockedNoteCache recordSectionNotes(const MidiTrack& track, const Section& section) {
   LockedNoteCache cache;
   cache.source_length = section.endTick() - section.start_tick;
-  cache.density = density;
   for (const auto& evt : track.notes()) {
     if (evt.start_tick >= section.start_tick && evt.start_tick < section.endTick()) {
       cache.entries.push_back(
@@ -1207,37 +1141,17 @@ LockedNoteCache recordSectionNotes(const MidiTrack& track, const Section& sectio
 void replayCachedNotesLocked(MidiTrack& track, const Section& section, const LockedNoteCache& cache,
                              IHarmonyCoordinator* harmony, MotifGenerationState& state,
                              uint8_t motif_range_high, uint8_t motif_range_low,
-                             bool enforce_vocal_ceiling, std::mt19937& rng) {
+                             bool enforce_vocal_ceiling) {
   Tick tile_length =
       cache.source_length > 0 ? cache.source_length : section.endTick() - section.start_tick;
   std::vector<uint8_t> onset_pitches;
   Tick onset_tick = 0;
   bool has_onset = false;
-  // The cache already carries its source section's thinning, so this section
-  // only thins by the density it has beyond that (a bar keeps at least one note).
-  const float keep_percent =
-      std::min(100.0f, 100.0f * static_cast<float>(effectiveMotifDensity(section)) /
-                           static_cast<float>(std::max<uint8_t>(cache.density, 1)));
-  std::map<uint8_t, size_t> bar_note_count;
-  Tick decided_tick = 0;
-  bool has_decision = false;
-  bool skip_onset = false;
   for (Tick tile_start = section.start_tick; tile_start < section.endTick();
        tile_start += tile_length) {
     for (const auto& entry : cache.entries) {
       Tick absolute_tick = tile_start + entry.relative_tick;
       if (absolute_tick >= section.endTick()) continue;
-
-      const uint8_t current_bar =
-          static_cast<uint8_t>(tickToBar(absolute_tick - section.start_tick));
-      if (!has_decision || absolute_tick != decided_tick) {
-        decided_tick = absolute_tick;
-        has_decision = true;
-        skip_onset = keep_percent < 100.0f &&
-                     rng_util::rollFloat(rng, 0.0f, 100.0f) > keep_percent &&
-                     bar_note_count[current_bar] > 0;
-      }
-      if (skip_onset) continue;
 
       // Per-onset vocal ceiling: the cached pitch was vocal-clamped for its
       // ORIGINAL section, but the vocal differs in the replay section, so the
@@ -1292,7 +1206,6 @@ void replayCachedNotesLocked(MidiTrack& track, const Section& section, const Loc
 
       auto result = createNoteAndAdd(track, *harmony, opts);
       if (result) {
-        ++bar_note_count[current_bar];
         onset_pitches.push_back(result->note);
         if (result->note == state.motif_prev_pitch) {
           state.motif_consecutive_same++;
@@ -1449,68 +1362,18 @@ std::vector<NoteEvent>* resolveCurrentPattern(
   return current_pattern;
 }
 
-/// @brief Determine whether a motif note should be skipped due to variation,
-/// phrase tail rest, density thinning, or vocal response mode.
-/// @return true if the note should be skipped
-bool shouldSkipMotifNote(const Section& section, Tick absolute_tick, Tick pos, size_t cycle_idx,
-                         size_t onset_idx, bool is_rhythm_lock_global, uint8_t current_bar,
-                         std::map<uint8_t, size_t>& bar_note_count, const GeneratorParams& params,
-                         const MotifParams& motif_params, const MotifContext* vocal_ctx,
-                         MotifGenerationState& state, std::mt19937& rng) {
-  // Hash-based note omission for variation (non-coordinate-axis, cycle > 0)
-  if (cycle_idx > 0 && !is_rhythm_lock_global) {
-    Tick pos_in_bar = absolute_tick % TICKS_PER_BAR;
-    if (pos_in_bar > 0) {  // Not beat 1
-      uint32_t skip_hash = motifVariationHash(params.seed, state.sec_idx, cycle_idx, onset_idx);
-      if ((skip_hash % 100) < 8) {
-        return true;
-      }
-    }
-  }
-
-  // Phrase tail rest: the riff gives up the second half of the phrase's last
-  // bar. The offset is the track's own constant so a later pass that writes
-  // into this bar can ask for it rather than restate it.
-  {
-    uint8_t section_bar = static_cast<uint8_t>(tickToBar(absolute_tick - section.start_tick));
-    Tick bar_start = section.start_tick + section_bar * TICKS_PER_BAR;
-    Tick silence_start =
-        bar_start + phraseTailSilenceOffset(section.phrase_tail_rest, section_bar, section.bars,
-                                            MotifGenerator::kPhraseTailSilence);
-    if (absolute_tick >= silence_start) {
-      return true;
-    }
-  }
-
-  // Apply density_percent to skip notes
-  const uint8_t effective_density = effectiveMotifDensity(section);
-
-  // In coordinate axis mode (RhythmLock), skip density/response thinning
-  // to maintain riff consistency - the motif pattern should repeat exactly.
-  if (!is_rhythm_lock_global && effective_density < 100) {
-    bool should_skip = (rng_util::rollFloat(rng, 0.0f, 100.0f) > effective_density);
-
-    if (should_skip && bar_note_count[current_bar] == 0) {
-      should_skip = false;
-    }
-    if (should_skip) {
-      return true;
-    }
-  }
-
-  // L5: Vocal Coordination - Response Mode (skip in coordinate axis mode)
-  if (!is_rhythm_lock_global && vocal_ctx && motif_params.response_mode) {
-    bool in_rest = motif_detail::isInVocalRest(absolute_tick, vocal_ctx->rest_positions);
-    if (!in_rest) {
-      float skip_prob = vocal_ctx->vocal_density * 0.4f;
-      if (rng_util::rollProbability(rng, skip_prob) && bar_note_count[current_bar] > 0) {
-        return true;
-      }
-    }
-  }
-
-  (void)pos;  // Used by caller for bar calculation
-  return false;
+/// @brief Whether an onset falls in the phrase tail rest.
+///
+/// The riff gives up the second half of the phrase's last bar. The offset is
+/// the track's own constant so a later pass that writes into this bar can ask
+/// for it rather than restate it.
+bool inPhraseTailRest(const Section& section, Tick absolute_tick) {
+  uint8_t section_bar = static_cast<uint8_t>(tickToBar(absolute_tick - section.start_tick));
+  Tick bar_start = section.start_tick + section_bar * TICKS_PER_BAR;
+  Tick silence_start =
+      bar_start + phraseTailSilenceOffset(section.phrase_tail_rest, section_bar, section.bars,
+                                          MotifGenerator::kPhraseTailSilence);
+  return absolute_tick >= silence_start;
 }
 
 /// @brief Re-apply avoid note correction after vocal ceiling clamp in coordinate axis mode.
@@ -1779,7 +1642,7 @@ void cacheMotifNotes(const MidiTrack& track, const Section& section, bool is_loc
   // Locked mode: cache output notes for this section type
   if (is_locked && !is_rhythm_lock_global &&
       state.locked_note_cache.find(section.type) == state.locked_note_cache.end()) {
-    LockedNoteCache cache = recordSectionNotes(track, section, effectiveMotifDensity(section));
+    LockedNoteCache cache = recordSectionNotes(track, section);
     if (!cache.entries.empty()) {
       state.locked_note_cache[section.type] = std::move(cache);
     }
@@ -1788,14 +1651,14 @@ void cacheMotifNotes(const MidiTrack& track, const Section& section, bool is_loc
   // RhythmSync coordinate axis + Locked: cache output notes for replay
   if (is_rhythm_lock_global &&
       state.coord_axis_note_cache.find(section.type) == state.coord_axis_note_cache.end()) {
-    LockedNoteCache cache = recordSectionNotes(track, section, 100);
+    LockedNoteCache cache = recordSectionNotes(track, section);
     if (!cache.entries.empty()) {
       state.coord_axis_note_cache[section.type] = std::move(cache);
     }
   }
 
   if (is_evolving_first_chorus && state.first_chorus_notes.entries.empty()) {
-    state.first_chorus_notes = recordSectionNotes(track, section, effectiveMotifDensity(section));
+    state.first_chorus_notes = recordSectionNotes(track, section);
   }
 }
 
@@ -1848,24 +1711,8 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
   // Repeat motif across the section
   size_t cycle_idx = 0;
   for (Tick pos = section.start_tick; pos < section_end; pos += motif_length, ++cycle_idx) {
-    std::map<uint8_t, size_t> bar_note_count;
-
-    // Per-cycle rhythm variation: references vary onset cells nearly every
-    // bar; verbatim repetition reads as mechanical. Coordinate axis mode
-    // (RhythmSync) keeps the exact pattern - other tracks sync to it.
-    // Voice-limited sections also skip variation: max_moving_voices wants a
-    // steady texture, and varied bars defeat the freeze enforcement.
-    std::vector<NoteEvent> varied_pattern;
-    const std::vector<NoteEvent>* cycle_pattern = current_pattern;
-    if (!is_rhythm_lock_global && !reprise_original_evolving_riff &&
-        section.max_moving_voices == 0) {
-      varied_pattern = applyCycleRhythmVariation(*current_pattern, params.seed, state.sec_idx,
-                                                 cycle_idx, motif_length, section.energy, policy);
-      cycle_pattern = &varied_pattern;
-    }
-
     size_t onset_idx = 0;
-    for (const auto& note : *cycle_pattern) {
+    for (const auto& note : *current_pattern) {
       Tick absolute_tick = pos + note.start_tick;
       if (absolute_tick >= section_end) {
         ++onset_idx;
@@ -1884,16 +1731,10 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
 
       uint8_t current_bar = static_cast<uint8_t>(tickToBar(absolute_tick - pos));
 
-      // Check all skip conditions
-      if (shouldSkipMotifNote(section, absolute_tick, pos, cycle_idx, onset_idx,
-                              is_rhythm_lock_global, current_bar, bar_note_count, params,
-                              motif_params, vocal_ctx, state, rng)) {
+      if (inPhraseTailRest(section, absolute_tick)) {
         ++onset_idx;
         continue;
       }
-
-      // Apply density_percent for note context
-      const uint8_t effective_density = effectiveMotifDensity(section);
 
       // Per-onset vocal ceiling: lower the effective upper limit to the vocal
       // skyline at this note's time span so the motif never crosses above the
@@ -1907,7 +1748,6 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
       note_ctx.absolute_tick = absolute_tick;
       note_ctx.section_end = section_end;
       note_ctx.current_bar = current_bar;
-      note_ctx.effective_density = effective_density;
       note_ctx.is_rhythm_lock_global = is_rhythm_lock_global;
       note_ctx.sequence_bridge_answer = sequence_bridge_answer && note.duration < TICKS_PER_BEAT &&
                                         isBridgeAnswerOnset(section, absolute_tick) &&
@@ -1936,7 +1776,7 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
       // Calculate velocity
       uint8_t vel = calculateMotifNoteVelocity(
           note, is_chorus, is_rhythm_lock_global, motif_params, role_meta, section.type, cycle_idx,
-          onset_idx, absolute_tick, params.seed, state.sec_idx, cycle_pattern->size());
+          onset_idx, absolute_tick, params.seed, state.sec_idx, current_pattern->size());
 
       // Resolve final pitch with monotony handling
       uint8_t final_pitch =
@@ -1951,14 +1791,12 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
         emitMotifNoteCoordAxis(track, *harmony, section_note, absolute_tick, final_pitch, vel,
                                pitch_result, add_octave, add_stab_voice, motif_range_low,
                                eff_range_high);
-        bar_note_count[current_bar]++;
       } else {
         if (!emitMotifNoteStandard(track, *harmony, section_note, absolute_tick, final_pitch, vel,
                                    add_octave, motif_range_low, eff_range_high, state)) {
           ++onset_idx;
           continue;
         }
-        bar_note_count[current_bar]++;
       }
       ++onset_idx;
     }
@@ -2062,7 +1900,7 @@ void MotifGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       auto cache_it = state.locked_note_cache.find(section.type);
       if (cache_it != state.locked_note_cache.end()) {
         replayCachedNotesLocked(track, section, cache_it->second, harmony, state, motif_range_high,
-                                motif_range_low, enforce_vocal_ceiling, rng);
+                                motif_range_low, enforce_vocal_ceiling);
         state.sec_idx++;
         continue;
       }
@@ -2085,7 +1923,7 @@ void MotifGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
     if (is_evolving && chorus_occurrence == ChorusOccurrence::Final &&
         !state.first_chorus_notes.entries.empty()) {
       replayCachedNotesLocked(track, section, state.first_chorus_notes, harmony, state,
-                              motif_range_high, motif_range_low, enforce_vocal_ceiling, rng);
+                              motif_range_high, motif_range_low, enforce_vocal_ceiling);
       state.sec_idx++;
       continue;
     }
