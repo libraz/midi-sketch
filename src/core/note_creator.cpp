@@ -766,6 +766,15 @@ std::vector<PitchCandidate> getSafePitchCandidates(const ICollisionDetector& har
         return;
       }
     }
+    // A moved note lands in the key or the sounding chord: ranking cannot hold
+    // this, since the only safe pitch in a narrow range wins by being alone.
+    if (strategy != CollisionAvoidStrategy::None) {
+      const int moved_pc = getPitchClass(pitch);
+      if (!isScaleTone(moved_pc) &&
+          std::find(chord_tones.begin(), chord_tones.end(), moved_pc) == chord_tones.end()) {
+        return;
+      }
+    }
     if (!harmony.isConsonantWithOtherTracks(pitch, start, duration, role)) return;
 
     PitchCandidate candidate;

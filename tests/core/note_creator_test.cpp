@@ -508,6 +508,47 @@ TEST(NoteCreatorCandidateTest, VocalDiversityFallbackKeepsOnlyVerifiedConsonantP
   }
 }
 
+TEST(NoteCreatorCandidateTest, APitchOutsideKeyAndChordIsNoCandidateEvenAsTheOnlySafeOne) {
+  // C#4 is the one pitch in the range that clears every other track. Ranking
+  // cannot refuse it: a list of one has nothing to rank it under.
+  SafeSetHarmony harmony({61});
+
+  for (PitchPreference preference : {PitchPreference::Default, PitchPreference::PreserveContour}) {
+    for (TrackRole role : {TrackRole::Motif, TrackRole::Aux, TrackRole::Guitar}) {
+      const auto candidates =
+          getSafePitchCandidates(harmony, 64, 0, TICKS_PER_BAR, role, 60, 69, preference);
+      EXPECT_TRUE(candidates.empty())
+          << "preference " << static_cast<int>(preference) << " role " << static_cast<int>(role)
+          << " offered " << static_cast<int>(candidates.empty() ? 0 : candidates[0].pitch);
+    }
+  }
+
+  NoteOptions opts;
+  opts.start = 0;
+  opts.duration = TICKS_PER_BAR;
+  opts.desired_pitch = 64;
+  opts.velocity = 100;
+  opts.role = TrackRole::Motif;
+  opts.preference = PitchPreference::PreserveContour;
+  opts.range_low = 60;
+  opts.range_high = 69;
+  opts.source = NoteSource::Motif;
+  EXPECT_FALSE(createNote(harmony, opts).has_value());
+}
+
+TEST(NoteCreatorCandidateTest, TheSoundingChordOwnsItsPitchOutsideTheKey) {
+  // The same C#4 under an A major chord is the chord's third.
+  SafeSetHarmony harmony({61});
+  harmony.setChordTones({9, 1, 4});
+
+  for (PitchPreference preference : {PitchPreference::Default, PitchPreference::PreserveContour}) {
+    const auto candidates =
+        getSafePitchCandidates(harmony, 64, 0, TICKS_PER_BAR, TrackRole::Motif, 60, 69, preference);
+    ASSERT_EQ(candidates.size(), 1u) << "preference " << static_cast<int>(preference);
+    EXPECT_EQ(candidates[0].pitch, 61);
+  }
+}
+
 TEST_F(NoteCreatorTest, PreferRootFifth) {
   auto candidates =
       getSafePitchCandidates(harmony_,
