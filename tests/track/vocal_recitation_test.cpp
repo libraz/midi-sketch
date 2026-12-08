@@ -19,6 +19,7 @@
 #include "core/harmony_context.h"
 #include "core/midi_track.h"
 #include "core/note_source.h"
+#include "core/pitch_monotony_tracker.h"
 #include "core/preset_data.h"
 #include "core/preset_types.h"
 #include "core/timing_constants.h"
@@ -322,7 +323,7 @@ TEST(VocalHookChantTest, ChantSurvivesTheSamePitchRunGuards) {
   breakConsecutiveSamePitch(chanted, harmony, 55, 84, 2);
   MidiTrack track;
   for (const auto& note : chanted) track.addNote(note);
-  breakLongPitchRuns(track, harmony, 55, 84, 2, TrackRole::Vocal, {}, 84);
+  breakLongPitchRuns(track, harmony, 55, 84, 2, TrackRole::Vocal, {}, 84, kDefaultMaxLeapSemitones);
   const auto& after = track.notes();
   for (int idx = 0; idx < placed; ++idx) {
     EXPECT_EQ(after[static_cast<size_t>(idx)].note, 64) << "chant note " << idx << " moved";
@@ -356,7 +357,7 @@ TEST(VocalRunBreakTest, ABreakNeverLandsOnAPitchAnotherTrackIsSounding) {
   bare.initialize(arrangement, getChordProgression(0), Mood::StraightPop);
   MidiTrack control = runTrack();
   bare.registerTrack(control, TrackRole::Vocal);
-  breakLongPitchRuns(control, bare, 55, 84, 4, TrackRole::Vocal, {}, 84);
+  breakLongPitchRuns(control, bare, 55, 84, 4, TrackRole::Vocal, {}, 84, kDefaultMaxLeapSemitones);
   const NoteEvent& control_break = control.notes().back();
   ASSERT_NE(control_break.note, kRunPitch) << "the control must break the run";
 
@@ -367,9 +368,43 @@ TEST(VocalRunBreakTest, ABreakNeverLandsOnAPitchAnotherTrackIsSounding) {
                        TrackRole::Chord);
   MidiTrack guarded = runTrack();
   harmony.registerTrack(guarded, TrackRole::Vocal);
-  breakLongPitchRuns(guarded, harmony, 55, 84, 4, TrackRole::Vocal, {}, 84);
+  breakLongPitchRuns(guarded, harmony, 55, 84, 4, TrackRole::Vocal, {}, 84,
+                     kDefaultMaxLeapSemitones);
   EXPECT_NE(guarded.notes().back().note, control_break.note)
       << "the break doubled the chord voice at " << static_cast<int>(control_break.note);
+}
+
+TEST(VocalRunBreakTest, ABreakKeepsTheLeapToTheNoteBeforeItInsideTheBudget) {
+  Section section;
+  section.type = SectionType::A;
+  section.start_tick = 0;
+  section.bars = 2;
+  section.name = "A";
+  const Arrangement arrangement({section});
+  constexpr uint8_t kRunPitch = 64;  // E4 over I
+  constexpr int kRunLength = 5;
+
+  auto brokenLeap = [&](uint8_t leap_budget) {
+    HarmonyContext harmony;
+    harmony.initialize(arrangement, getChordProgression(0), Mood::StraightPop);
+    MidiTrack track;
+    for (int idx = 0; idx < kRunLength; ++idx) {
+      track.addNote(NoteEventBuilder::create(static_cast<Tick>(idx) * TICKS_PER_BEAT,
+                                             TICKS_PER_BEAT, kRunPitch, 90));
+    }
+    harmony.registerTrack(track, TrackRole::Vocal);
+    breakLongPitchRuns(track, harmony, 55, 84, 4, TrackRole::Vocal, arrangement.sections(), 84,
+                       leap_budget);
+    return std::abs(static_cast<int>(track.notes().back().note) - kRunPitch);
+  };
+
+  // Control: an octave of budget lets the break take its first choice.
+  const int free_leap = brokenLeap(kDefaultMaxLeapSemitones);
+  ASSERT_GT(free_leap, 0) << "the control must break the run";
+
+  // One semitone less than that choice needs: the break lands nearer or the run stays.
+  const uint8_t budget = static_cast<uint8_t>(free_leap - 1);
+  EXPECT_LE(brokenLeap(budget), budget);
 }
 
 TEST(VocalHookChantTest, RestatedChorusHeadCarriesTheChant) {

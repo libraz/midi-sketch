@@ -726,7 +726,8 @@ void Generator::applyPostProcessingEffects() {
     // Same cap as everywhere else the vocal's runs are bounded.
     breakLongPitchRuns(song_.vocal(), *harmony_context_, params_.vocal_low, params_.vocal_high,
                        kVocalMaxSamePitchRun, TrackRole::Vocal, song_.arrangement().sections(),
-                       realizedChorusPeak(song_.vocal().notes(), song_.arrangement().sections()));
+                       realizedChorusPeak(song_.vocal().notes(), song_.arrangement().sections()),
+                       melody::resolveContextMaxLeap(params_));
     // breakLongPitchRuns may have changed vocal pitches; refresh once more so
     // the accompaniment-side clash fixes below see the final vocal.
     harmony_context_->clearNotesForTrack(TrackRole::Vocal);
@@ -918,7 +919,8 @@ void Generator::applyPostProcessingEffects() {
   // run at exactly four in every reference category.
   breakLongPitchRuns(song_.vocal(), *harmony_context_, params_.vocal_low, params_.vocal_high,
                      kVocalMaxSamePitchRun, TrackRole::Vocal, song_.arrangement().sections(),
-                     realizedChorusPeak(song_.vocal().notes(), song_.arrangement().sections()));
+                     realizedChorusPeak(song_.vocal().notes(), song_.arrangement().sections()),
+                     melody::resolveContextMaxLeap(params_));
   harmony_context_->clearNotesForTrack(TrackRole::Vocal);
   harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
 

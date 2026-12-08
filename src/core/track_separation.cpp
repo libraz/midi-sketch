@@ -690,7 +690,7 @@ void anchorBassStrongBeats(MidiTrack& bass, const std::vector<Section>& sections
 
 void breakLongPitchRuns(MidiTrack& track, const IHarmonyContext& harmony, uint8_t low, uint8_t high,
                         int max_run, TrackRole role, const std::vector<Section>& sections,
-                        uint8_t chorus_peak) {
+                        uint8_t chorus_peak, uint8_t leap_budget) {
   auto& notes = track.notes();
   if (notes.size() < static_cast<size_t>(max_run + 1)) {
     return;
@@ -775,6 +775,29 @@ void breakLongPitchRuns(MidiTrack& track, const IHarmonyContext& harmony, uint8_
     // constraint and the run limit from having to undo each other.
     const uint8_t note_high =
         std::max(vocalCeilingAt(note.start_tick, sections, chorus_peak, high), low);
+    // The leap budget of the note's section, asked of both notes the break adjoins.
+    const auto owner = std::find_if(sections.begin(), sections.end(), [&](const Section& section) {
+      return note.start_tick >= section.start_tick && note.start_tick < section.endTick();
+    });
+    const int max_leap = melody::getEffectiveMaxInterval(
+        owner != sections.end() ? owner->type : SectionType::A, leap_budget);
+    auto leapsPastBudget = [&](uint8_t cand) {
+      if (break_at > 0) {
+        const NoteEvent& before = notes[break_at - 1];
+        if (before.start_tick + before.duration >= note.start_tick &&
+            std::abs(static_cast<int>(cand) - static_cast<int>(before.note)) > max_leap) {
+          return true;
+        }
+      }
+      if (break_at + 1 < notes.size()) {
+        const NoteEvent& after = notes[break_at + 1];
+        if (after.start_tick <= run_note_end &&
+            std::abs(static_cast<int>(cand) - static_cast<int>(after.note)) > max_leap) {
+          return true;
+        }
+      }
+      return false;
+    };
     for (int offset : kOffsets) {
       int target = static_cast<int>(original) + offset;
       if (target < static_cast<int>(low) || target > static_cast<int>(note_high)) {
@@ -783,6 +806,9 @@ void breakLongPitchRuns(MidiTrack& track, const IHarmonyContext& harmony, uint8_
       uint8_t candidate =
           clampScalePitchAvoidingChord(target, note.start_tick, harmony, low, note_high);
       if (candidate == original) {
+        continue;
+      }
+      if (leapsPastBudget(candidate)) {
         continue;
       }
       if (landsCloseSecond(candidate) || doublesSoundingNote(candidate)) {
