@@ -1215,5 +1215,68 @@ TEST(GeneratorTest, DroppingTheGuitarLeavesTheDrumsAndTheCallsAsTheyWere) {
   }
 }
 
+std::vector<NoteEvent> notesOutside(const MidiTrack& track, Tick from, Tick to) {
+  std::vector<NoteEvent> out;
+  for (const auto& note : track.notes()) {
+    if (note.start_tick < from || note.start_tick >= to) out.push_back(note);
+  }
+  return out;
+}
+
+bool sameNotes(const std::vector<NoteEvent>& a, const std::vector<NoteEvent>& b) {
+  return a.size() == b.size() &&
+         std::equal(a.begin(), a.end(), b.begin(), [](const NoteEvent& x, const NoteEvent& y) {
+           return x.start_tick == y.start_tick && x.duration == y.duration && x.note == y.note &&
+                  x.velocity == y.velocity;
+         });
+}
+
+// The drums follow the vocal's onsets bar by bar. A melody thinned in one
+// section moves the drums there, and the dice that takes must stay there.
+TEST(GeneratorTest, AVocalThinnedInOneSectionMovesTheDrumsOnlyThere) {
+  size_t sections_the_drums_reacted_in = 0;
+  for (uint8_t blueprint = 0; blueprint < getProductionBlueprintCount(); ++blueprint) {
+    const GeneratorParams params = fullBandParams(blueprint);
+    Generator source;
+    source.generateVocal(params);
+    const std::vector<NoteEvent> sung = source.getSong().vocal().notes();
+    const std::vector<Section> sections = source.getSong().arrangement().sections();
+
+    Generator as_sung;
+    as_sung.setVocalNotes(params, sung);
+    as_sung.generateAccompanimentForVocal();
+    ASSERT_FALSE(as_sung.getSong().drums().empty()) << "blueprint " << int(blueprint);
+
+    for (size_t index = 0; index < sections.size(); ++index) {
+      const Tick from = sections[index].start_tick;
+      const Tick to = sections[index].endTick();
+      std::vector<NoteEvent> thinned;
+      size_t in_section = 0;
+      size_t removed = 0;
+      for (const auto& note : sung) {
+        const bool inside = note.start_tick >= from && note.start_tick < to;
+        if (inside && in_section++ % 2 == 1) {
+          ++removed;
+          continue;
+        }
+        thinned.push_back(note);
+      }
+      if (removed < 4) continue;  // nothing sung here to thin
+
+      Generator thin;
+      thin.setVocalNotes(params, thinned);
+      thin.generateAccompanimentForVocal();
+
+      if (!sameNotes(as_sung.getSong().drums(), thin.getSong().drums())) {
+        ++sections_the_drums_reacted_in;
+      }
+      EXPECT_TRUE(sameNotes(notesOutside(as_sung.getSong().drums(), from, to),
+                            notesOutside(thin.getSong().drums(), from, to)))
+          << "blueprint " << int(blueprint) << " section " << index;
+    }
+  }
+  EXPECT_GT(sections_the_drums_reacted_in, 0u) << "no thinned section moved the drums at all";
+}
+
 }  // namespace
 }  // namespace midisketch

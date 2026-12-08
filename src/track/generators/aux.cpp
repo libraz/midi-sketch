@@ -105,6 +105,34 @@ const AuxFunctionMeta& getAuxFunctionMeta(AuxFunction func) {
   return kAuxFunctionMetaTable[0];
 }
 
+namespace {
+
+// Density a section role gives its aux function, before the blueprint's scale.
+constexpr float kIntroAuxDensity = 1.0f;
+constexpr float kVerseAuxDensity = 0.8f;
+constexpr float kChorusRhythmicAuxDensity = 0.95f;
+constexpr float kFullDensityChorusGrooveDensity = 0.8f;
+
+/// Density a song-level loop mask is rolled with: that of the section role the
+/// blueprint gives @p function to, the verse first because a loop is set up
+/// there, then the style template's, so no section's mask bit can change it.
+float loopMaskDensity(AuxFunction function, const AuxProfile& profile, const AuxConfig* templates,
+                      uint8_t template_count) {
+  float ratio = kFullDensityChorusGrooveDensity;
+  if (profile.verse_function == function) {
+    ratio = kVerseAuxDensity;
+  } else if (profile.chorus_function == function) {
+    ratio = kChorusRhythmicAuxDensity;
+  } else if (profile.intro_function == function) {
+    ratio = kIntroAuxDensity;
+  } else if (template_count > 0 && templates[0].function == function) {
+    ratio = templates[0].density_ratio;
+  }
+  return ratio * profile.density_scale * getAuxFunctionMeta(function).base_density;
+}
+
+}  // namespace
+
 // ============================================================================
 // ITrackBase Interface Implementation
 // ============================================================================
@@ -203,10 +231,6 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
     return;
   }
 
-  // New song: re-roll the per-song loop masks (see header comment).
-  pulse_loop_mask_.reset();
-  groove_accent_mask_.reset();
-
   const MidiTrack& vocal_track = *song_ctx.vocal_track;
 
   // Analyze vocal for MotifCounter generation
@@ -261,11 +285,22 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
   uint8_t aux_count = 0;
   getAuxConfigsForTemplate(template_id, aux_configs, &aux_count);
 
+  // The loop masks belong to the song, so they are rolled from the track
+  // stream before any section's: a section that goes silent re-rolls neither.
+  pulse_loop_mask_ = rollPulseLoopMask(
+      rng, loopMaskDensity(AuxFunction::PulseLoop, aux_profile, aux_configs, aux_count));
+  groove_accent_mask_ = rollGrooveAccentMask(
+      rng, loopMaskDensity(AuxFunction::GrooveAccent, aux_profile, aux_configs, aux_count));
+  const std::vector<uint32_t> section_seeds =
+      rng_util::drawSectionSeeds(rng, song_ctx.sections->size());
+
   // Collect all generated notes for post-processing
   std::vector<NoteEvent> all_notes;
 
   // Process each section
-  for (const auto& section : *song_ctx.sections) {
+  for (size_t section_idx = 0; section_idx < song_ctx.sections->size(); ++section_idx) {
+    const auto& section = (*song_ctx.sections)[section_idx];
+    rng.seed(section_seeds[section_idx]);
     // The track mask is the whole eligibility rule, as it is for every other
     // track. A second filter by section type overrides the blueprint author:
     // a flow that puts Aux in an Interlude has asked for it there, and a
@@ -340,7 +375,7 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
       config.range_offset = 0;
       config.range_width = 6;
       config.velocity_ratio = 0.8f * aux_profile.velocity_scale;
-      config.density_ratio = 1.0f * aux_profile.density_scale;
+      config.density_ratio = kIntroAuxDensity * aux_profile.density_scale;
     } else if (section.type == SectionType::A || section.type == SectionType::B ||
                section.type == SectionType::Bridge) {
       // A/B/Bridge: Use blueprint verse function
@@ -348,7 +383,7 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
       config.range_offset = -12;  // Below vocal
       config.range_width = 12;
       config.velocity_ratio = 0.7f * aux_profile.velocity_scale;
-      config.density_ratio = 0.8f * aux_profile.density_scale;
+      config.density_ratio = kVerseAuxDensity * aux_profile.density_scale;
 
       // MotifCounter requires VocalAnalysis - generate directly
       if (config.function == AuxFunction::MotifCounter) {
@@ -366,7 +401,7 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
         config.range_offset = -6;
         config.range_width = 12;
         config.velocity_ratio = 0.75f * aux_profile.velocity_scale;
-        config.density_ratio = 0.8f * aux_profile.density_scale;
+        config.density_ratio = kFullDensityChorusGrooveDensity * aux_profile.density_scale;
 
         MidiTrack section_aux = generate(config, ctx, harmony, rng, /*register_to_harmony=*/false);
         for (const auto& note : section_aux.notes()) {
@@ -412,7 +447,7 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
         config.range_offset = -6;
         config.range_width = 12;
         config.velocity_ratio = 0.75f * aux_profile.velocity_scale;
-        config.density_ratio = 0.95f * aux_profile.density_scale;
+        config.density_ratio = kChorusRhythmicAuxDensity * aux_profile.density_scale;
       }
     } else if (section.type == SectionType::Interlude &&
                !hasTrack(section.activeTracksAtBar(0), TrackMask::Aux)) {
@@ -791,6 +826,34 @@ void AuxGenerator::deisolateNotes(std::vector<NoteEvent>& notes, IHarmonyContext
   NoteTimeline::sortByStartTick(notes);
 }
 
+std::array<bool, 8> AuxGenerator::rollPulseLoopMask(std::mt19937& rng, float density) {
+  std::array<bool, 8> mask{};
+  int active_slots = 0;
+  for (auto& slot : mask) {
+    slot = rng_util::rollProbability(rng, density);
+    if (slot) ++active_slots;
+  }
+  if (active_slots < 2) {
+    mask[0] = mask[4] = true;  // Guarantee a minimal half-note pulse
+  }
+  return mask;
+}
+
+AuxGenerator::GrooveAccentMask AuxGenerator::rollGrooveAccentMask(std::mt19937& rng,
+                                                                  float density) {
+  GrooveAccentMask mask{};
+  const float fill_probability = std::clamp(density * 0.85f, 0.0f, 0.9f);
+  mask.beat2 = rng_util::rollProbability(rng, density);
+  mask.beat4 = rng_util::rollProbability(rng, density);
+  for (auto& fill : mask.fills) {
+    fill = rng_util::rollProbability(rng, fill_probability);
+  }
+  if (!mask.beat2 && !mask.beat4) {
+    mask.beat2 = mask.beat4 = true;  // GrooveAccent without a backbeat is empty
+  }
+  return mask;
+}
+
 std::vector<NoteEvent> AuxGenerator::generatePulseLoop(const AuxContext& ctx,
                                                        const AuxConfig& config,
                                                        const IHarmonyContext& harmony,
@@ -857,17 +920,7 @@ std::vector<NoteEvent> AuxGenerator::generatePulseLoop(const AuxContext& ctx,
   // reference 0.625-0.742). Roll a one-bar slot mask once per SONG and repeat
   // it verbatim across sections; density_ratio still controls bar fullness.
   if (!pulse_loop_mask_) {
-    std::array<bool, 8> mask{};
-    float slot_p = config.density_ratio * meta.base_density;
-    int active_slots = 0;
-    for (auto& slot : mask) {
-      slot = rng_util::rollProbability(rng, slot_p);
-      if (slot) ++active_slots;
-    }
-    if (active_slots < 2) {
-      mask[0] = mask[4] = true;  // Guarantee a minimal half-note pulse
-    }
-    pulse_loop_mask_ = mask;
+    pulse_loop_mask_ = rollPulseLoopMask(rng, config.density_ratio * meta.base_density);
   }
   const std::array<bool, 8>& slot_mask = *pulse_loop_mask_;
 
@@ -976,7 +1029,6 @@ std::vector<NoteEvent> AuxGenerator::generateGrooveAccent(const AuxContext& ctx,
   // which left RhythmSync choruses far below the 3-4 notes/bar density of
   // reference idol aux lines.  We add 8th-note offbeats gated on density so the
   // groove keeps its backbeat identity while reaching countermelody density.
-  float fill_probability = std::clamp(config.density_ratio * meta.base_density * 0.85f, 0.0f, 0.9f);
   uint8_t fill_velocity = static_cast<uint8_t>(velocity * 0.82f);
 
   // Loop-once principle (same as PulseLoop): roll the backbeat presence and
@@ -985,17 +1037,7 @@ std::vector<NoteEvent> AuxGenerator::generateGrooveAccent(const AuxContext& ctx,
   // onsets instead of a groove (repeat_cell_consistency far below RhythmSync
   // references).
   if (!groove_accent_mask_) {
-    GrooveAccentMask mask{};
-    float backbeat_p = config.density_ratio * meta.base_density;
-    mask.beat2 = rng_util::rollProbability(rng, backbeat_p);
-    mask.beat4 = rng_util::rollProbability(rng, backbeat_p);
-    for (auto& fill : mask.fills) {
-      fill = rng_util::rollProbability(rng, fill_probability);
-    }
-    if (!mask.beat2 && !mask.beat4) {
-      mask.beat2 = mask.beat4 = true;  // GrooveAccent without a backbeat is empty
-    }
-    groove_accent_mask_ = mask;
+    groove_accent_mask_ = rollGrooveAccentMask(rng, config.density_ratio * meta.base_density);
   }
   bool beat2_on = groove_accent_mask_->beat2;
   bool beat4_on = groove_accent_mask_->beat4;

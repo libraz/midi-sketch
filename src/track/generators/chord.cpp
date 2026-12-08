@@ -933,8 +933,11 @@ void generateChordTrackUnified(ChordGenerationMode mode, MidiTrack& track, const
       updateConsecutiveVoicing,
   };
 
+  const std::vector<uint32_t> section_seeds = rng_util::drawSectionSeeds(rng, sections.size());
+
   for (size_t sec_idx = 0; sec_idx < sections.size(); ++sec_idx) {
     const auto& section = sections[sec_idx];
+    rng.seed(section_seeds[sec_idx]);
 
     // Reset keyboard state at section boundaries
     keys_playability.resetState();

@@ -953,9 +953,12 @@ void GuitarGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackConte
     }
   };
 
+  const std::vector<uint32_t> section_seeds = rng_util::drawSectionSeeds(rng, sections.size());
+
   forEachSectionBar(
       sections, params.mood, TrackMask::Guitar,
-      [&](const Section& sec, size_t, SectionType, const HarmonicRhythmInfo&) {
+      [&](const Section& sec, size_t sec_idx, SectionType, const HarmonicRhythmInfo&) {
+        rng.seed(section_seeds[sec_idx]);
         // Compute section-wide guitar ceiling for guitar_below_vocal
         if (guitar_below_vocal) {
           uint8_t vocal_low = ctx.harmony->getLowestPitchForTrackInRange(

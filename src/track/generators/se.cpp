@@ -294,7 +294,11 @@ void SEGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContext& 
   // Generate calls if enabled
   if (ctx.call_enabled && ctx.rng) {
     const auto vocal_spans = mergedVocalSpans(ctx.song->vocal().notes());
-    for (const auto& section : sections) {
+    const std::vector<uint32_t> section_seeds =
+        rng_util::drawSectionSeeds(*ctx.rng, sections.size());
+    for (size_t section_idx = 0; section_idx < sections.size(); ++section_idx) {
+      const auto& section = sections[section_idx];
+      ctx.rng->seed(section_seeds[section_idx]);
       // Skip sections where SE is disabled by track_mask
       if (shouldSkipSection(section)) {
         continue;

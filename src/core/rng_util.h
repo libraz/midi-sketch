@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <random>
 #include <utility>
+#include <vector>
 
 #include "core/basic_types.h"
 
@@ -160,6 +161,22 @@ inline uint32_t saltedSeed(uint32_t seed, uint32_t salt) {
 /// @return Seed for that track's engine
 inline uint32_t trackStreamSeed(uint32_t seed, TrackRole role) {
   return saltedSeed(seed, stream_salt::kTrack[static_cast<size_t>(role)]);
+}
+
+/// @brief Draw one seed per section before any section is written.
+///
+/// A writer reseeds its engine with a section's seed where that section
+/// begins, so what a section draws never depends on how much the sections
+/// before it drew, or on whether they played at all.
+/// @param rng Track stream, advanced by @p count draws
+/// @param count Number of sections, playing or not
+/// @return One seed per section, in section order
+inline std::vector<uint32_t> drawSectionSeeds(std::mt19937& rng, size_t count) {
+  std::vector<uint32_t> seeds(count);
+  for (uint32_t& seed : seeds) {
+    seed = static_cast<uint32_t>(rng());
+  }
+  return seeds;
 }
 
 }  // namespace rng_util

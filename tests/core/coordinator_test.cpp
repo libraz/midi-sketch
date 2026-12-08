@@ -7,6 +7,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
+#include <string>
+#include <vector>
+
 #include "core/chord.h"
 #include "core/generator.h"
 #include "core/harmony_coordinator.h"
@@ -841,6 +846,154 @@ TEST(CoordinatorTest, SlotDensitiesCountOnlyTracksTheSongGenerates) {
           << "arpeggio " << arpeggio;
     }
     ASSERT_GT(interludes, 0u) << "the flow must lay out its interlude";
+  }
+}
+
+// ============================================================================
+// Per-section random seeds
+// ============================================================================
+
+#define FULL_BAND_SLOT(type, bars, energy, peak) \
+  {SectionType::type,                            \
+   bars,                                         \
+   TrackMask::All,                               \
+   EntryPattern::Immediate,                      \
+   SectionEnergy::energy,                        \
+   70,                                           \
+   80,                                           \
+   PeakLevel::peak,                              \
+   DrumRole::Full}
+
+/// Flow in which every track plays every section, so any one can be masked out.
+constexpr SectionSlot kFullBandFlow[] = {
+    FULL_BAND_SLOT(Intro, 4, Low, None),     FULL_BAND_SLOT(A, 8, Medium, None),
+    FULL_BAND_SLOT(B, 8, Medium, None),      FULL_BAND_SLOT(Chorus, 8, High, Medium),
+    FULL_BAND_SLOT(A, 8, Medium, None),      FULL_BAND_SLOT(B, 8, Medium, None),
+    FULL_BAND_SLOT(Chorus, 8, High, Medium), FULL_BAND_SLOT(Outro, 4, Medium, None),
+};
+constexpr size_t kFullBandSections = sizeof(kFullBandFlow) / sizeof(SectionSlot);
+
+#undef FULL_BAND_SLOT
+
+/// Notes of @p role for kFullBandFlow with @p role removed from section @p masked
+/// (pass kFullBandSections to mask nothing).
+std::vector<NoteEvent> renderFullBand(uint32_t seed, TrackRole role, size_t masked,
+                                      std::vector<Section>& sections) {
+  SectionSlot flow[kFullBandSections];
+  std::copy(std::begin(kFullBandFlow), std::end(kFullBandFlow), std::begin(flow));
+  if (masked < kFullBandSections) {
+    flow[masked].enabled_tracks = flow[masked].enabled_tracks & ~trackRoleToMask(role);
+  }
+
+  // Traditional with a free riff: under a locked riff the bass and the motif
+  // restate a section's first statement, so masking it rewrites the restatement.
+  ProductionBlueprint blueprint = getProductionBlueprint(0);
+  blueprint.section_flow = flow;
+  blueprint.section_count = static_cast<uint8_t>(kFullBandSections);
+
+  GeneratorParams params;
+  params.seed = seed;
+  params.mood = Mood::LightRock;
+  params.bpm = 132;
+  params.bpm_explicit = true;
+  params.blueprint_id = 0;
+  params.blueprint_ref = &blueprint;
+  params.paradigm = blueprint.paradigm;
+  params.riff_policy = blueprint.riff_policy;
+  params.drums_enabled = true;
+  params.arpeggio_enabled = true;
+  params.guitar_enabled = true;
+  params.call_enabled = true;
+  params.humanize = false;
+
+  sections = buildStructureFromBlueprint(blueprint);
+  Arrangement arrangement(sections);
+  HarmonyCoordinator harmony;
+  harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
+  Coordinator coord;
+  coord.initialize(params, arrangement, &harmony);
+  Song song;
+  song.setArrangement(arrangement);
+  coord.generateAllTracks(song);
+  return song.track(role).notes();
+}
+
+/// What of a track is compared after the section it was masked out of.
+enum class AfterGap {
+  Notes,    ///< every note
+  Shape,    ///< onset, duration and velocity; the pitch continues from the last one sounded
+  Nothing,  ///< the section seed decides pitch only, and the pitch continues
+};
+
+std::vector<std::array<uint32_t, 4>> notesWithin(const std::vector<NoteEvent>& notes, Tick from,
+                                                 Tick to, bool with_pitch) {
+  std::vector<std::array<uint32_t, 4>> out;
+  for (const auto& note : notes) {
+    if (note.start_tick < from || note.start_tick >= to) continue;
+    out.push_back({note.start_tick, note.duration, note.velocity, with_pitch ? note.note : 0u});
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+// A writer's dice for one section are that section's alone: taking the track out
+// of a section must leave what it plays in the others as it was.
+TEST(CoordinatorTest, MaskingATrackOutOfOneSectionLeavesItsOtherSectionsAsTheyWere) {
+  struct Writer {
+    TrackRole role;
+    const char* name;
+    AfterGap after;
+  };
+  // Bass, chord, motif and aux each carry their last pitch across sections with
+  // nothing that resets it, so their pitch after a gap is content, not dice.
+  // Motif rhythm is one song-level pattern and an aux note can be dropped by the
+  // pitch it carries, which leaves neither a property the section seed owns.
+  const Writer writers[] = {
+      {TrackRole::Drums, "drums", AfterGap::Notes},
+      {TrackRole::Guitar, "guitar", AfterGap::Notes},
+      {TrackRole::Arpeggio, "arpeggio", AfterGap::Notes},
+      {TrackRole::SE, "se", AfterGap::Notes},
+      {TrackRole::Bass, "bass", AfterGap::Shape},
+      {TrackRole::Chord, "chord", AfterGap::Shape},
+      {TrackRole::Motif, "motif", AfterGap::Nothing},
+      {TrackRole::Aux, "aux", AfterGap::Nothing},
+  };
+
+  for (const Writer& writer : writers) {
+    size_t gaps_that_removed_notes = 0;
+    for (uint32_t seed = 1; seed <= 4; ++seed) {
+      std::vector<Section> sections;
+      const std::vector<NoteEvent> whole =
+          renderFullBand(seed, writer.role, kFullBandSections, sections);
+      ASSERT_EQ(sections.size(), kFullBandSections);
+      const Tick song_end = sections.back().endTick();
+
+      for (size_t masked = 1; masked + 1 < kFullBandSections; ++masked) {
+        std::vector<Section> masked_sections;
+        const std::vector<NoteEvent> gapped =
+            renderFullBand(seed, writer.role, masked, masked_sections);
+        const Tick gap_start = sections[masked].start_tick;
+        const Tick gap_end = sections[masked].endTick();
+        const std::string where = std::string(writer.name) + ", seed " + std::to_string(seed) +
+                                  ", masked section " + std::to_string(masked);
+
+        ASSERT_TRUE(notesWithin(gapped, gap_start, gap_end, true).empty()) << where;
+        if (!notesWithin(whole, gap_start, gap_end, true).empty()) ++gaps_that_removed_notes;
+
+        // The bar before the gap leads into it (a fill, a call, a tail that
+        // yields to the next entry), so it is voiced against what follows.
+        const Tick lead_in = gap_start - TICKS_PER_BAR;
+        EXPECT_EQ(notesWithin(whole, 0, lead_in, true), notesWithin(gapped, 0, lead_in, true))
+            << "before the gap; " << where;
+
+        if (writer.after == AfterGap::Nothing) continue;
+        const bool with_pitch = writer.after == AfterGap::Notes;
+        EXPECT_EQ(notesWithin(whole, gap_end, song_end, with_pitch),
+                  notesWithin(gapped, gap_end, song_end, with_pitch))
+            << "after the gap; " << where;
+      }
+    }
+    EXPECT_GT(gaps_that_removed_notes, 0u) << writer.name << " never played a masked section";
   }
 }
 

@@ -476,11 +476,14 @@ std::vector<DrumSectionContext> resolveSectionContexts(const std::vector<Section
                                                        const ProductionBlueprint& blueprint,
                                                        DrumStyle style, std::mt19937& rng) {
   std::vector<DrumSectionContext> contexts(sections.size());
+  // A section without drums must not shift the rolls of the sections that have them.
+  const std::vector<uint32_t> context_seeds = rng_util::drawSectionSeeds(rng, sections.size());
   for (size_t i = 0; i < sections.size(); ++i) {
     if (!hasTrack(sections[i].track_mask, TrackMask::Drums)) {
       continue;
     }
-    contexts[i] = computeSectionContext(sections[i], params, blueprint, style, rng);
+    std::mt19937 section_rng(context_seeds[i]);
+    contexts[i] = computeSectionContext(sections[i], params, blueprint, style, section_rng);
   }
 
   // The chorus a B section leads into is where its arc lands, so B may not put
@@ -557,9 +560,12 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
   // cleared so a pushed grid cannot put its crash inside the silence.
   std::vector<std::pair<Tick, uint8_t>> entry_accents;
 
+  const std::vector<uint32_t> section_seeds = rng_util::drawSectionSeeds(rng, all_sections.size());
+
   for (size_t sec_idx = 0; sec_idx < all_sections.size(); ++sec_idx) {
     const auto& section = all_sections[sec_idx];
     const DrumSectionContext& ctx = section_contexts[sec_idx];
+    rng.seed(section_seeds[sec_idx]);
 
     if (!ctx.has_drums) {
       continue;

@@ -436,9 +436,12 @@ void ArpeggioGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackCon
                             sec_params.pattern, rng);
   };
 
+  const std::vector<uint32_t> section_seeds = rng_util::drawSectionSeeds(rng, sections.size());
+
   forEachSectionBar(
       sections, params.mood, TrackMask::Arpeggio,
-      [&](const Section& section, size_t, SectionType, const HarmonicRhythmInfo&) {
+      [&](const Section& section, size_t sec_idx, SectionType, const HarmonicRhythmInfo&) {
+        rng.seed(section_seeds[sec_idx]);
         sec_params = calculateArpeggioSectionParams(section, arp, style, params);
         section_note_duration = getNoteDuration(sec_params.speed);
         section_gated_duration = static_cast<Tick>(section_note_duration * sec_params.gate);

@@ -235,8 +235,8 @@ class AuxGenerator : public TrackBase {
 
   /// One-bar loop masks cached per song so PulseLoop/GrooveAccent repeat the
   /// same groove cell across sections (RhythmSync references hold one aux cell
-  /// for most of the song: repeat_cell_consistency 0.625-0.742). Reset at the
-  /// start of generateFromSongContext.
+  /// for most of the song: repeat_cell_consistency 0.625-0.742). Rolled at the
+  /// start of generateFromSongContext, before any section draws.
   std::optional<std::array<bool, 8>> pulse_loop_mask_;
   struct GrooveAccentMask {
     bool beat2;
@@ -244,6 +244,11 @@ class AuxGenerator : public TrackBase {
     std::array<bool, 4> fills;
   };
   std::optional<GrooveAccentMask> groove_accent_mask_;
+
+  /// Roll the one-bar pulse mask; fewer than two slots falls back to a half-note pulse.
+  static std::array<bool, 8> rollPulseLoopMask(std::mt19937& rng, float density);
+  /// Roll the backbeat and offbeat-fill mask; a groove always keeps a backbeat.
+  static GrooveAccentMask rollGrooveAccentMask(std::mt19937& rng, float density);
 };
 
 }  // namespace midisketch

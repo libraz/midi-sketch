@@ -579,9 +579,11 @@ void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams
                        generated_tracks);
   // The last bar's anchor, which vocal motion is measured from; 0 after silence.
   uint8_t previous_root = 0;
+  const std::vector<uint32_t> section_seeds = rng_util::drawSectionSeeds(rng, ctx.sections.size());
 
   for (size_t sec_idx = 0; sec_idx < ctx.sections.size(); ++sec_idx) {
     const auto& section = ctx.sections[sec_idx];
+    rng.seed(section_seeds[sec_idx]);
 
     if (shouldSkipSection(section, params)) {
       previous_root = 0;

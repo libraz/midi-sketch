@@ -1882,8 +1882,11 @@ void MotifGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   // the coordinate axis generated first, so no vocal exists to clamp against.
   bool enforce_vocal_ceiling = motifKeepsUnderVocal(params.paradigm);
 
+  const std::vector<uint32_t> section_seeds = rng_util::drawSectionSeeds(rng, sections.size());
+
   for (size_t section_idx = 0; section_idx < sections.size(); ++section_idx) {
     const auto& section = sections[section_idx];
+    rng.seed(section_seeds[section_idx]);
     const bool coda_bridge = is_rhythm_lock_global && policy == RiffPolicy::LockedContour &&
                              section.type == SectionType::Bridge && section.bars >= 16 &&
                              !hasTrack(section.track_mask, TrackMask::Vocal) &&
