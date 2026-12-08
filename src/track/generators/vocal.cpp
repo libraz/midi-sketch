@@ -852,8 +852,8 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
           params.motif.rhythm_template != MotifRhythmTemplate::None &&
           params.vocal_style != VocalStylePreset::UltraVocaloid) {
         const auto& tmpl = motif_detail::getTemplateConfig(params.motif.rhythm_template);
-        run_filtered_pattern =
-            buildRunBasedOnsetMap(*current_rhythm_lock, phrase_plan, tmpl, params.bpm, part_start);
+        run_filtered_pattern = buildRunBasedOnsetMap(*current_rhythm_lock, phrase_plan, tmpl,
+                                                     params.bpm, part_start, params.seed);
         current_rhythm_lock = &run_filtered_pattern;
       }
 

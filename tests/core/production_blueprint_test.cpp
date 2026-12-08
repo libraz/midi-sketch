@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -1058,36 +1059,64 @@ TEST_F(ProductionBlueprintTest, CachedRhythmPatternClear) {
   EXPECT_FALSE(pattern.isValid());
 }
 
-TEST_F(ProductionBlueprintTest, RunOnsetSelectionKeepsStrongDownbeatOverWeakPickup) {
-  CachedRhythmPattern pattern;
-  pattern.onset_beats = {0.0f, 3.75f, 4.0f};
-  pattern.phrase_beats = 8;
-  pattern.is_locked = true;
+constexpr uint32_t kOnsetSelectionSeed = 20240u;
 
+/// One phrase spanning @p beats beats with no breath reserved.
+PhrasePlan singlePhrasePlan(int beats, uint8_t target_note_count) {
   PhrasePlan plan;
   plan.section_start = 0;
-  plan.section_end = 8 * TICKS_PER_BEAT;
+  plan.section_end = static_cast<Tick>(beats) * TICKS_PER_BEAT;
   PlannedPhrase phrase;
   phrase.start_tick = 0;
   phrase.end_tick = plan.section_end;
   phrase.singable_end = plan.section_end;
-  phrase.target_note_count = 2;
+  phrase.target_note_count = target_note_count;
   plan.phrases.push_back(phrase);
+  return plan;
+}
 
-  motif_detail::MotifRhythmTemplateConfig template_config{};
-  template_config.beat_positions[0] = 0.0f;
-  template_config.accent_weights[0] = 0.1f;
-  template_config.beat_positions[1] = 3.75f;
-  template_config.accent_weights[1] = 0.0f;
-  template_config.note_count = 2;
+bool isOnEighthGrid(float beat) { return std::abs(beat * 2.0f - std::round(beat * 2.0f)) < 1e-4f; }
 
-  const auto selected =
-      buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120, /*section_start=*/0);
+/// Every selected onset is a motif onset carrying its source duration, or an
+/// eighth the motif leaves empty carrying none.
+void expectOnsetsComeFromMotifOrEighthGrid(const CachedRhythmPattern& pattern,
+                                           const CachedRhythmPattern& selected) {
+  ASSERT_EQ(selected.durations.size(), selected.onset_beats.size());
+  for (size_t i = 0; i < selected.onset_beats.size(); ++i) {
+    if (i > 0) EXPECT_LT(selected.onset_beats[i - 1], selected.onset_beats[i]);
+    auto source =
+        std::find(pattern.onset_beats.begin(), pattern.onset_beats.end(), selected.onset_beats[i]);
+    if (source == pattern.onset_beats.end()) {
+      EXPECT_TRUE(isOnEighthGrid(selected.onset_beats[i])) << selected.onset_beats[i];
+      EXPECT_FLOAT_EQ(selected.durations[i], 0.0f);
+      continue;
+    }
+    size_t source_index = static_cast<size_t>(source - pattern.onset_beats.begin());
+    EXPECT_FLOAT_EQ(selected.durations[i], pattern.durations[source_index]);
+  }
+}
 
-  ASSERT_EQ(selected.onset_beats.size(), 2u);
-  EXPECT_FLOAT_EQ(selected.onset_beats[0], 0.0f);
-  EXPECT_FLOAT_EQ(selected.onset_beats[1], 4.0f)
-      << "A weak bar-end pickup must not exclude the next strong downbeat";
+TEST_F(ProductionBlueprintTest, RunOnsetSelectionKeepsTheMinimumInterval) {
+  CachedRhythmPattern pattern;
+  for (int i = 0; i < 32; ++i) pattern.onset_beats.push_back(static_cast<float>(i) * 0.25f);
+  pattern.phrase_beats = 8;
+  pattern.is_locked = true;
+
+  const PhrasePlan plan = singlePhrasePlan(8, 13);
+  const auto& template_config =
+      motif_detail::getTemplateConfig(MotifRhythmTemplate::StraightSixteenth);
+  const uint16_t bpm = 120;
+  const float min_interval = static_cast<float>(calcMinOnsetInterval(bpm)) / TICKS_PER_BEAT;
+  ASSERT_GT(min_interval, 0.25f) << "the sixteenth pulse must be denser than the interval";
+
+  const auto selected = buildRunBasedOnsetMap(pattern, plan, template_config, bpm,
+                                              /*section_start=*/0, kOnsetSelectionSeed);
+
+  ASSERT_GE(selected.onset_beats.size(), 2u);
+  for (size_t i = 1; i < selected.onset_beats.size(); ++i) {
+    EXPECT_GE(selected.onset_beats[i] - selected.onset_beats[i - 1], min_interval - 1e-4f)
+        << "onsets " << selected.onset_beats[i - 1] << " and " << selected.onset_beats[i];
+  }
 }
 
 TEST_F(ProductionBlueprintTest, RunOnsetSelectionPreservesSourceArticulation) {
@@ -1097,29 +1126,19 @@ TEST_F(ProductionBlueprintTest, RunOnsetSelectionPreservesSourceArticulation) {
   pattern.phrase_beats = 8;
   pattern.is_locked = true;
 
-  PhrasePlan plan;
-  plan.section_start = 0;
-  plan.section_end = 8 * TICKS_PER_BEAT;
-  PlannedPhrase phrase;
-  phrase.start_tick = 0;
-  phrase.end_tick = plan.section_end;
-  phrase.singable_end = plan.section_end;
-  phrase.target_note_count = 4;
-  plan.phrases.push_back(phrase);
-
+  const PhrasePlan plan = singlePhrasePlan(8, 9);
   motif_detail::MotifRhythmTemplateConfig template_config{};
-  const auto selected =
-      buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120, /*section_start=*/0);
+  const auto selected = buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120,
+                                              /*section_start=*/0, kOnsetSelectionSeed);
 
-  ASSERT_EQ(selected.onset_beats.size(), 4u);
-  ASSERT_EQ(selected.durations.size(), selected.onset_beats.size());
-  for (size_t i = 0; i < selected.onset_beats.size(); ++i) {
-    auto source =
-        std::find(pattern.onset_beats.begin(), pattern.onset_beats.end(), selected.onset_beats[i]);
-    ASSERT_NE(source, pattern.onset_beats.end());
-    size_t source_index = static_cast<size_t>(source - pattern.onset_beats.begin());
-    EXPECT_FLOAT_EQ(selected.durations[i], pattern.durations[source_index]);
-  }
+  ASSERT_FALSE(selected.onset_beats.empty());
+  expectOnsetsComeFromMotifOrEighthGrid(pattern, selected);
+  const auto from_motif =
+      std::count_if(selected.onset_beats.begin(), selected.onset_beats.end(), [&](float beat) {
+        return std::find(pattern.onset_beats.begin(), pattern.onset_beats.end(), beat) !=
+               pattern.onset_beats.end();
+      });
+  EXPECT_GT(from_motif, 0) << "no selected onset exercises the source articulation";
 }
 
 TEST_F(ProductionBlueprintTest, RunOnsetSelectionUsesPlannedDensityOnce) {
@@ -1131,20 +1150,12 @@ TEST_F(ProductionBlueprintTest, RunOnsetSelectionUsesPlannedDensityOnce) {
   pattern.phrase_beats = 8;
   pattern.is_locked = true;
 
-  PhrasePlan plan;
-  plan.section_start = 0;
-  plan.section_end = 8 * TICKS_PER_BEAT;
-  PlannedPhrase phrase;
-  phrase.start_tick = 0;
-  phrase.end_tick = plan.section_end;
-  phrase.singable_end = plan.section_end;
-  phrase.target_note_count = 7;
-  phrase.density_modifier = 0.7f;
-  plan.phrases.push_back(phrase);
+  PhrasePlan plan = singlePhrasePlan(8, 7);
+  plan.phrases[0].density_modifier = 0.7f;
 
   motif_detail::MotifRhythmTemplateConfig template_config{};
-  const auto selected =
-      buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120, /*section_start=*/0);
+  const auto selected = buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120,
+                                              /*section_start=*/0, kOnsetSelectionSeed);
 
   EXPECT_EQ(selected.onset_beats.size(), 7u);
 }
@@ -1157,30 +1168,96 @@ TEST_F(ProductionBlueprintTest, RunOnsetSelectionSortsAndDeduplicatesOnsetDurati
   pattern.phrase_beats = 8;
   pattern.is_locked = true;
 
-  PhrasePlan plan;
-  plan.section_start = 0;
-  plan.section_end = 8 * TICKS_PER_BEAT;
-  PlannedPhrase phrase;
-  phrase.start_tick = 0;
-  phrase.end_tick = plan.section_end;
-  phrase.singable_end = plan.section_end;
-  phrase.target_note_count = 7;
-  plan.phrases.push_back(phrase);
-
+  const PhrasePlan plan = singlePhrasePlan(8, 7);
   motif_detail::MotifRhythmTemplateConfig template_config{};
-  const auto selected =
-      buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120, /*section_start=*/0);
+  const auto selected = buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120,
+                                              /*section_start=*/0, kOnsetSelectionSeed);
 
   ASSERT_EQ(selected.onset_beats.size(), 7u);
-  ASSERT_EQ(selected.durations.size(), selected.onset_beats.size());
-  for (size_t i = 0; i < selected.onset_beats.size(); ++i) {
-    if (i > 0) EXPECT_LT(selected.onset_beats[i - 1], selected.onset_beats[i]);
-    auto source =
-        std::find(pattern.onset_beats.begin(), pattern.onset_beats.end(), selected.onset_beats[i]);
-    ASSERT_NE(source, pattern.onset_beats.end());
-    size_t source_index = static_cast<size_t>(source - pattern.onset_beats.begin());
-    EXPECT_FLOAT_EQ(selected.durations[i], pattern.durations[source_index]);
+  expectOnsetsComeFromMotifOrEighthGrid(pattern, selected);
+}
+
+TEST_F(ProductionBlueprintTest, RunOnsetSelectionFillsASparseMotifFromTheEighthGrid) {
+  CachedRhythmPattern pattern;
+  pattern.onset_beats = {0.0f, 2.0f, 4.0f, 6.0f};
+  pattern.durations = {2.0f, 2.0f, 2.0f, 2.0f};
+  pattern.phrase_beats = 8;
+  pattern.is_locked = true;
+
+  const PhrasePlan plan = singlePhrasePlan(8, 9);
+  const auto& template_config =
+      motif_detail::getTemplateConfig(MotifRhythmTemplate::HalfNoteSparse);
+  const auto selected = buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120,
+                                              /*section_start=*/0, kOnsetSelectionSeed);
+
+  EXPECT_EQ(selected.onset_beats.size(), 9u)
+      << "a two-onset bar must not cap the vocal at two notes";
+  expectOnsetsComeFromMotifOrEighthGrid(pattern, selected);
+}
+
+TEST_F(ProductionBlueprintTest, RunOnsetSelectionLeavesPartOfAFullGridUnsung) {
+  CachedRhythmPattern pattern;
+  for (int i = 0; i < 16; ++i) pattern.onset_beats.push_back(static_cast<float>(i) * 0.5f);
+  pattern.phrase_beats = 8;
+  pattern.is_locked = true;
+
+  const PhrasePlan plan = singlePhrasePlan(8, 16);
+  const auto& template_config = motif_detail::getTemplateConfig(MotifRhythmTemplate::EighthDrive);
+  const auto selected = buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120,
+                                              /*section_start=*/0, kOnsetSelectionSeed);
+
+  EXPECT_EQ(selected.onset_beats.size(),
+            static_cast<size_t>(std::lround(kMaxOnsetOccupancy * 16.0f)));
+}
+
+TEST_F(ProductionBlueprintTest, RunOnsetSelectionRestatesTheRhythmInEveryOtherPhrase) {
+  constexpr int kPhraseBeats = 8;
+  constexpr int kPhrases = 4;
+  CachedRhythmPattern pattern;
+  for (int i = 0; i < kPhrases * kPhraseBeats * 4; ++i) {
+    pattern.onset_beats.push_back(static_cast<float>(i) * 0.25f);
   }
+  pattern.phrase_beats = kPhraseBeats;
+  pattern.is_locked = true;
+
+  PhrasePlan plan;
+  plan.section_start = 0;
+  plan.section_end = static_cast<Tick>(kPhrases * kPhraseBeats) * TICKS_PER_BEAT;
+  for (int i = 0; i < kPhrases; ++i) {
+    PlannedPhrase phrase;
+    phrase.phrase_index = static_cast<uint8_t>(i);
+    phrase.start_tick = static_cast<Tick>(i * kPhraseBeats) * TICKS_PER_BEAT;
+    phrase.end_tick = phrase.start_tick + kPhraseBeats * TICKS_PER_BEAT;
+    phrase.singable_end = phrase.end_tick;
+    phrase.target_note_count = 11;
+    plan.phrases.push_back(phrase);
+  }
+
+  const auto& template_config =
+      motif_detail::getTemplateConfig(MotifRhythmTemplate::StraightSixteenth);
+  const auto selected = buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120,
+                                              /*section_start=*/0, kOnsetSelectionSeed);
+
+  auto rhythmOf = [&](int phrase) {
+    std::vector<float> offsets;
+    const float start = static_cast<float>(phrase * kPhraseBeats);
+    for (float beat : selected.onset_beats) {
+      if (beat >= start && beat < start + kPhraseBeats) offsets.push_back(beat - start);
+    }
+    return offsets;
+  };
+  ASSERT_FALSE(rhythmOf(0).empty());
+  EXPECT_EQ(rhythmOf(0), rhythmOf(2)) << "a statement must return as the same rhythm";
+  EXPECT_EQ(rhythmOf(1), rhythmOf(3)) << "an answer must return as the same rhythm";
+}
+
+TEST_F(ProductionBlueprintTest, VocalRhythmCellIsDrawnPerSectionType) {
+  const VocalRhythmCell verse = makeVocalRhythmCell(kOnsetSelectionSeed, SectionType::A);
+  const VocalRhythmCell chorus = makeVocalRhythmCell(kOnsetSelectionSeed, SectionType::Chorus);
+
+  EXPECT_EQ(verse.head, makeVocalRhythmCell(kOnsetSelectionSeed, SectionType::A).head);
+  EXPECT_NE(verse.head, chorus.head);
+  EXPECT_NE(verse.tail[0], verse.tail[1]);
 }
 
 TEST_F(ProductionBlueprintTest, ExtractRhythmPattern) {
