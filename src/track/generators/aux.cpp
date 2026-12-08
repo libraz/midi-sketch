@@ -817,8 +817,12 @@ std::vector<NoteEvent> AuxGenerator::generatePulseLoop(const AuxContext& ctx,
   std::vector<uint8_t> pattern_pitches;
   int base_octave = aux_low / 12;
 
-  for (int i = 0; i < pattern_length && i < static_cast<int>(ct.count); ++i) {
-    int pc = ct.pitch_classes[i % ct.count];
+  // The length limits how many tones the pattern keeps, not which ones are
+  // tried: a narrow window may hold only the fifth.
+  for (int i = 0;
+       i < static_cast<int>(ct.count) && static_cast<int>(pattern_pitches.size()) < pattern_length;
+       ++i) {
+    int pc = ct.pitch_classes[i];
     if (pc < 0) continue;
     int pitch = base_octave * 12 + pc;
     while (pitch < aux_low) pitch += 12;

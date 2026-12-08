@@ -2258,36 +2258,46 @@ TEST_F(ProductionBlueprintTest, AuxFollowsTheSectionMaskIntoAnOutro) {
   blueprint.section_flow = kAuxInOutroFlow;
   blueprint.section_count = static_cast<uint8_t>(sizeof(kAuxInOutroFlow) / sizeof(SectionSlot));
 
-  GeneratorParams params = probeParams(blueprint);
-  // An outro carries no vocal, so the aux function chosen for it must be one
-  // that does not follow a melody; otherwise the section's silence says nothing
-  // about whether the mask was honoured. Idol resolves the chorus template to a
-  // rhythmic aux, which is what the outro falls back to.
-  params.vocal_style = VocalStylePreset::Idol;
-
   std::vector<Section> sections = buildStructureFromBlueprint(blueprint);
   ASSERT_FALSE(sections.empty());
   const Section& outro = sections.back();
   ASSERT_EQ(outro.type, SectionType::Outro);
   ASSERT_TRUE(hasTrack(outro.track_mask, TrackMask::Aux));
-
   Arrangement arrangement(sections);
-  HarmonyCoordinator harmony;
-  harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
-  Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  // The vocal range places the aux window and the seed rolls the aux pattern;
+  // the mask holds wherever the window sits and whatever the pattern rolled.
+  for (uint8_t vocal_low : {uint8_t{55}, uint8_t{57}, uint8_t{60}, uint8_t{62}}) {
+    for (uint32_t seed = 1; seed <= 16; ++seed) {
+      GeneratorParams params = probeParams(blueprint);
+      // An outro carries no vocal, so the aux function chosen for it must be one
+      // that does not follow a melody; otherwise the section's silence says
+      // nothing about whether the mask was honoured. Idol resolves the chorus
+      // template to a rhythmic aux, which is what the outro falls back to.
+      params.vocal_style = VocalStylePreset::Idol;
+      params.vocal_low = vocal_low;
+      params.vocal_high = static_cast<uint8_t>(vocal_low + 19);
+      params.seed = seed;
 
-  Song song;
-  song.setArrangement(arrangement);
-  coord.generateAllTracks(song);
+      HarmonyCoordinator harmony;
+      harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
-  size_t outro_aux = 0;
-  for (const auto& note : song.aux().notes()) {
-    if (note.start_tick >= outro.start_tick && note.start_tick < outro.endTick()) ++outro_aux;
+      Coordinator coord;
+      coord.initialize(params, arrangement, &harmony);
+
+      Song song;
+      song.setArrangement(arrangement);
+      coord.generateAllTracks(song);
+
+      size_t outro_aux = 0;
+      for (const auto& note : song.aux().notes()) {
+        if (note.start_tick >= outro.start_tick && note.start_tick < outro.endTick()) ++outro_aux;
+      }
+      ASSERT_FALSE(song.aux().notes().empty()) << "the fixture generates an aux track at all";
+      EXPECT_GT(outro_aux, 0u) << "the outro enables Aux but no aux note lands in it; vocal low "
+                               << int(vocal_low) << " seed " << seed;
+    }
   }
-  ASSERT_FALSE(song.aux().notes().empty()) << "the fixture generates an aux track at all";
-  EXPECT_GT(outro_aux, 0u) << "the outro enables Aux but no aux note lands in it";
 }
 
 TEST_F(ProductionBlueprintTest, PadAuxFunctionsLayAChordNotASinglePitch) {

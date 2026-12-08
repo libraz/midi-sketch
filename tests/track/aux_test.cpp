@@ -294,6 +294,33 @@ TEST(AuxTest, PulseLoopNotesInRange) {
   }
 }
 
+// A narrow window holds one or two chord tones, and which ones depends on where
+// the vocal puts it. The pattern length is a draw; neither decides that the
+// section stays silent.
+TEST(AuxTest, PulseLoopPlaysWhereverTheWindowSits) {
+  AuxConfig config;
+  config.function = AuxFunction::PulseLoop;
+  config.range_offset = -12;
+  config.range_width = 4;
+  config.velocity_ratio = 0.6f;
+  config.density_ratio = 1.0f;
+
+  for (uint8_t center = 60; center < 72; ++center) {
+    for (uint32_t seed = 0; seed < 16; ++seed) {
+      AuxGenerator generator;
+      std::mt19937 rng(seed);
+      HarmonyContext harmony;
+      auto ctx = createTestContext();
+      ctx.main_tessitura = {static_cast<uint8_t>(center - 6), static_cast<uint8_t>(center + 6),
+                            center, static_cast<uint8_t>(center - 11),
+                            static_cast<uint8_t>(center + 11)};
+
+      auto notes = generator.generatePulseLoop(ctx, config, harmony, rng);
+      EXPECT_FALSE(notes.empty()) << "window centre " << int(center) - 12 << " seed " << seed;
+    }
+  }
+}
+
 // ============================================================================
 // Part 3: TargetHint Tests
 // ============================================================================
