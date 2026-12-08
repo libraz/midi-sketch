@@ -40,6 +40,7 @@
 #include "core/production_blueprint.h"
 #include "core/rewrite_pitch_guard.h"
 #include "core/rhythm_sync_lead.h"
+#include "core/rng_util.h"
 #include "core/secondary_dominant_planner.h"
 #include "core/structure.h"
 #include "core/sustain_trimmer.h"
@@ -644,7 +645,7 @@ uint16_t Generator::initializeGenerationState() {
 
 void Generator::generateAllTracksViaCoordinator() {
   // Initialize Coordinator with external dependencies
-  coordinator_->initialize(params_, song_.arrangement(), rng_, harmony_context_.get());
+  coordinator_->initialize(params_, song_.arrangement(), harmony_context_.get());
 
   // Generate all tracks in paradigm-determined order
   coordinator_->generateAllTracks(song_);
@@ -1091,7 +1092,7 @@ void Generator::generateVocal(const GeneratorParams& params) {
   // RhythmSync: generate Motif first as coordinate axis
   // Vocal will use the Motif's rhythm pattern for quantization
   if (params_.paradigm == GenerationParadigm::RhythmSync) {
-    generateMotif();
+    generateMotif(params_.seed);
   }
 
   // Generate vocal track with collision avoidance skipped
@@ -1100,7 +1101,8 @@ void Generator::generateVocal(const GeneratorParams& params) {
   VocalGenerator vocal_gen;
 
   // Build FullTrackContext
-  FullTrackContext ctx = buildBaseContext();
+  std::mt19937 vocal_rng(rng_util::trackStreamSeed(params_.seed, TrackRole::Vocal));
+  FullTrackContext ctx = buildBaseContext(vocal_rng);
   ctx.drum_grid = getDrumGrid();
 
   // RhythmSync: pass Motif as coordinate axis for Vocal generation
@@ -1144,13 +1146,14 @@ void Generator::regenerateVocalTake(uint32_t seed, bool regenerate_motif) {
     clearAccompanimentTracks();
     registerPlannedHarmonyTimeline(song_.arrangement(), params_, getChordProgression(params_),
                                    *harmony_context_);
-    generateMotif();
+    generateMotif(seed);
   }
 
   VocalGenerator vocal_gen;
 
   // Build FullTrackContext
-  FullTrackContext ctx = buildBaseContext();
+  std::mt19937 vocal_rng(rng_util::trackStreamSeed(seed, TrackRole::Vocal));
+  FullTrackContext ctx = buildBaseContext(vocal_rng);
   ctx.drum_grid = getDrumGrid();
 
   // RhythmSync: pass Motif as coordinate axis for Vocal generation
@@ -1528,7 +1531,7 @@ void Generator::setVocalNotes(const GeneratorParams& params, const std::vector<N
   // RhythmSync: generate Motif first as coordinate axis
   // Motif must exist before vocal notes are set so accompaniment can reference it
   if (params_.paradigm == GenerationParadigm::RhythmSync) {
-    generateMotif();
+    generateMotif(params_.seed);
   }
 
   // Set custom vocal notes
@@ -1543,11 +1546,11 @@ void Generator::setVocalNotes(const GeneratorParams& params, const std::vector<N
   vocal_first_pending_ = false;
 }
 
-FullTrackContext Generator::buildBaseContext() {
+FullTrackContext Generator::buildBaseContext(std::mt19937& track_rng) {
   FullTrackContext ctx;
   ctx.song = &song_;
   ctx.params = &params_;
-  ctx.rng = &rng_;
+  ctx.rng = &track_rng;
   ctx.harmony = harmony_context_.get();
   ctx.chord_progression = &getChordProgression(params_);
   return ctx;
@@ -1567,7 +1570,8 @@ void Generator::generateAux() {
   AuxGenerator aux_gen;
 
   // Build FullTrackContext
-  FullTrackContext ctx = buildBaseContext();
+  std::mt19937 aux_rng(rng_util::trackStreamSeed(params_.seed, TrackRole::Aux));
+  FullTrackContext ctx = buildBaseContext(aux_rng);
 
   aux_gen.generateFullTrack(song_.aux(), ctx);
 }
@@ -1629,12 +1633,13 @@ void Generator::planTempoMap() {
   song_.setTempoMap(tempo_map);
 }
 
-void Generator::generateMotif() {
+void Generator::generateMotif(uint32_t seed) {
   // Use MotifGenerator for track generation
   MotifGenerator motif_gen;
 
   // Build FullTrackContext
-  FullTrackContext ctx = buildBaseContext();
+  std::mt19937 motif_rng(rng_util::trackStreamSeed(seed, TrackRole::Motif));
+  FullTrackContext ctx = buildBaseContext(motif_rng);
 
   // Same precedence as Coordinator::buildFullTrackContext: RhythmSync takes the
   // config-based register context (the motif comes before the vocal there);
@@ -1666,7 +1671,7 @@ void Generator::regenerateMotif(uint32_t new_seed) {
   song_.clearTrack(TrackRole::Motif);
   replayable_ = false;
   vocal_first_pending_ = false;
-  generateMotif();
+  generateMotif(seed);
   // Note: BackgroundMotif no longer generates Vocal (BGM-only mode)
 }
 

@@ -18,9 +18,12 @@
 #ifndef MIDISKETCH_CORE_RNG_UTIL_H
 #define MIDISKETCH_CORE_RNG_UTIL_H
 
+#include <array>
 #include <cstdint>
 #include <random>
 #include <utility>
+
+#include "core/basic_types.h"
 
 namespace midisketch {
 namespace rng_util {
@@ -110,6 +113,53 @@ inline void shuffle(RandomIt first, RandomIt last, std::mt19937& rng) {
     auto j = static_cast<decltype(i)>(rollIndex(rng, static_cast<size_t>(i) + 1));
     std::swap(first[i], first[j]);
   }
+}
+
+/// @brief Salts of the streams derived from the song seed.
+///
+/// Two streams on one salt are one stream, so every salt is listed here, where
+/// a test can state that they are pairwise distinct.
+namespace stream_salt {
+inline constexpr uint32_t kTritoneSub = 0x7A170E5U;
+inline constexpr uint32_t kChordExtension = 0xC07DE719U;
+inline constexpr uint32_t kFinalCadence = 0xF17A1CADU;
+inline constexpr uint32_t kSecondaryDominant = 0x5ECD0A17U;
+inline constexpr uint32_t kModulation = 0x30D0A7E5U;
+inline constexpr uint32_t kBlueprint = 0x424C5052U;  // "BLPR"
+/// One per track, indexed by TrackRole.
+inline constexpr std::array<uint32_t, kTrackCount> kTrack = {
+    0x1B873593U,  // Vocal
+    0xCC9E2D51U,  // Chord
+    0x85EBCA6BU,  // Bass
+    0xC2B2AE35U,  // Drums
+    0x27D4EB2FU,  // SE
+    0x165667B1U,  // Motif
+    0x9E3779B1U,  // Arpeggio
+    0x7FEB352DU,  // Aux
+    0x846CA68BU,  // Guitar
+};
+}  // namespace stream_salt
+
+/// @brief Seed of a stream derived from the song seed.
+///
+/// The seed is a function of the song seed and the salt alone, so a stream is
+/// the same whichever entry point reaches its consumer and whatever any other
+/// stream has drawn.
+///
+/// @param seed Song seed
+/// @param salt Salt naming the stream
+/// @return Non-zero seed for the stream's engine
+inline uint32_t saltedSeed(uint32_t seed, uint32_t salt) {
+  const uint32_t salted = seed ^ salt;
+  return salted == 0 ? salt : salted;
+}
+
+/// @brief Seed of the stream one track generates from.
+/// @param seed Song seed
+/// @param role Track the stream belongs to
+/// @return Seed for that track's engine
+inline uint32_t trackStreamSeed(uint32_t seed, TrackRole role) {
+  return saltedSeed(seed, stream_salt::kTrack[static_cast<size_t>(role)]);
 }
 
 }  // namespace rng_util

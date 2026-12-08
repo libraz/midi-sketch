@@ -2213,9 +2213,8 @@ void renderSongWithBlueprint(const ProductionBlueprint& blueprint, Song& out_son
   HarmonyCoordinator harmony;
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
-  std::mt19937 rng(params.seed);
   Coordinator coord;
-  coord.initialize(params, arrangement, rng, &harmony);
+  coord.initialize(params, arrangement, &harmony);
 
   out_song.setArrangement(arrangement);
   coord.generateAllTracks(out_song);
@@ -2223,6 +2222,7 @@ void renderSongWithBlueprint(const ProductionBlueprint& blueprint, Song& out_son
   EmotionCurve emotion_curve;
   emotion_curve.plan(arrangement.sections(), params.mood);
   PostProcessingPipeline pipeline;
+  std::mt19937 rng(params.seed);
   PostProcessingPipeline::Context ctx{out_song, params, harmony, rng, &blueprint, emotion_curve};
   pipeline.run(ctx);
 }
@@ -2275,9 +2275,8 @@ TEST_F(ProductionBlueprintTest, AuxFollowsTheSectionMaskIntoAnOutro) {
   HarmonyCoordinator harmony;
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
-  std::mt19937 rng(params.seed);
   Coordinator coord;
-  coord.initialize(params, arrangement, rng, &harmony);
+  coord.initialize(params, arrangement, &harmony);
 
   Song song;
   song.setArrangement(arrangement);
@@ -2855,9 +2854,8 @@ TEST_F(ProductionBlueprintTest, CoordinatorReportsTheBlueprintItIsRunning) {
     HarmonyCoordinator harmony;
     harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
-    std::mt19937 rng(params.seed);
     Coordinator coord;
-    coord.initialize(params, arrangement, rng, &harmony);
+    coord.initialize(params, arrangement, &harmony);
 
     EXPECT_EQ(coord.getBlueprintId(), id) << "Coordinator lost the identity of " << blueprint.name;
     EXPECT_EQ(coord.getBlueprint(), &blueprint);
@@ -2875,9 +2873,8 @@ TEST_F(ProductionBlueprintTest, CoordinatorRecoversTheBlueprintIdFromTheTableEnt
   HarmonyCoordinator harmony;
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
-  std::mt19937 rng(params.seed);
   Coordinator coord;
-  coord.initialize(params, arrangement, rng, &harmony);
+  coord.initialize(params, arrangement, &harmony);
 
   EXPECT_EQ(coord.getBlueprintId(), 7);
 }

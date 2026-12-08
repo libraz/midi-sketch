@@ -441,14 +441,17 @@ class Generator {
   /// multiple context construction sites in track generation methods.
   /// Callers may then set track-specific fields before passing to generators.
   ///
+  /// @param track_rng The stream of the track being generated; must outlive the context
   /// @return Pre-filled FullTrackContext
-  FullTrackContext buildBaseContext();
+  FullTrackContext buildBaseContext(std::mt19937& track_rng);
 
   /// @name Track Generation Methods
   /// Each generates a single track and registers notes with HarmonyContext
   /// @{
-  void generateMotif();  ///< Background motif track
-  void generateAux();    ///< Auxiliary melody track
+  /// @brief Background motif track.
+  /// @param seed Seed the motif's stream is derived from
+  void generateMotif(uint32_t seed);
+  void generateAux();  ///< Auxiliary melody track
   /// @}
 
   /// @name Post-Processing Methods

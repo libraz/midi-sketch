@@ -77,10 +77,7 @@ ModulationCalculator::ModulationResult ModulationCalculator::plan(
         }
       }
       if (!chorus_ticks.empty()) {
-        constexpr uint32_t kModulationSalt = 0x30D0A7E5U;
-        uint32_t modulation_seed = params.seed ^ kModulationSalt;
-        if (modulation_seed == 0) modulation_seed = kModulationSalt;
-        std::mt19937 rng(modulation_seed);
+        std::mt19937 rng(rng_util::saltedSeed(params.seed, rng_util::stream_salt::kModulation));
         mod_tick = rng_util::selectRandom(rng, chorus_ticks);
       }
       break;

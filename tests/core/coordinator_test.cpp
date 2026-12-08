@@ -311,12 +311,11 @@ TEST(CoordinatorTest, ExternalInitializePlansChordExtensionsIntoHarmony) {
   params.chord_extension.enable_9th = false;
   params.chord_extension.seventh_probability = 1.0f;
 
-  std::mt19937 rng(params.seed);
   HarmonyCoordinator harmony;
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, rng, &harmony);
+  coord.initialize(params, arrangement, &harmony);
 
   EXPECT_TRUE(harmony.hasChordExtensionAt(0));
   EXPECT_EQ(harmony.getChordExtensionAt(0), ChordExtension::Maj7);
@@ -430,12 +429,11 @@ TEST(CoordinatorTest, GenerateAllTracksMarksPriorityTargetsGenerated) {
   params.chord_id = 0;
   params.mood = Mood::StraightPop;
 
-  std::mt19937 rng(params.seed);
   HarmonyCoordinator harmony;
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, rng, &harmony);
+  coord.initialize(params, arrangement, &harmony);
   Song song;
   coord.generateAllTracks(song);
 

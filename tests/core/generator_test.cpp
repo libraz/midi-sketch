@@ -1127,5 +1127,93 @@ TEST(GeneratorTest, MaxChordCountCapsTheProgressionABackgroundMotifSongPlays) {
   EXPECT_LT(capped, full) << "max_chord_count did not reach the chords the song plays";
 }
 
+// ============================================================================
+// Per-track random streams
+// ============================================================================
+
+// Every track on, in a mood that owns a guitar, with calls so the SE track draws.
+GeneratorParams fullBandParams(uint8_t blueprint) {
+  GeneratorParams params;
+  params.structure = StructurePattern::StandardPop;
+  params.mood = Mood::LightRock;
+  params.seed = 3333;
+  params.bpm = 120;
+  params.blueprint_id = blueprint;
+  params.drums_enabled = true;
+  params.arpeggio_enabled = true;
+  params.guitar_enabled = true;
+  params.call_enabled = true;
+  params.humanize = false;
+  return params;
+}
+
+bool sameNotes(const MidiTrack& lhs, const MidiTrack& rhs) {
+  const auto& a = lhs.notes();
+  const auto& b = rhs.notes();
+  return a.size() == b.size() &&
+         std::equal(a.begin(), a.end(), b.begin(), [](const NoteEvent& x, const NoteEvent& y) {
+           return x.start_tick == y.start_tick && x.duration == y.duration && x.note == y.note &&
+                  x.velocity == y.velocity;
+         });
+}
+
+// The drums and the calls read when the vocal sings, never what it sings. The
+// pitched tracks are revoiced around the new melody, and what they draw while
+// doing so must not reach the two tracks that have no reason to move.
+TEST(GeneratorTest, ARepitchedVocalLeavesTheDrumsAndTheCallsAsTheyWere) {
+  for (uint8_t blueprint = 0; blueprint < getProductionBlueprintCount(); ++blueprint) {
+    const GeneratorParams params = fullBandParams(blueprint);
+    Generator source;
+    source.generateVocal(params);
+    const std::vector<NoteEvent> sung = source.getSong().vocal().notes();
+    ASSERT_GT(sung.size(), 8u);
+
+    std::vector<NoteEvent> repitched = sung;
+    for (size_t i = 0; i < repitched.size(); i += 2) {
+      const int moved = repitched[i].note >= 72 ? repitched[i].note - 5 : repitched[i].note + 7;
+      repitched[i].note = static_cast<uint8_t>(moved);
+    }
+
+    Generator as_sung;
+    as_sung.setVocalNotes(params, sung);
+    as_sung.generateAccompanimentForVocal();
+    Generator moved;
+    moved.setVocalNotes(params, repitched);
+    moved.generateAccompanimentForVocal();
+
+    ASSERT_FALSE(as_sung.getSong().drums().empty()) << "blueprint " << int(blueprint);
+    ASSERT_FALSE(as_sung.getSong().se().empty()) << "blueprint " << int(blueprint);
+    ASSERT_FALSE(sameNotes(as_sung.getSong().chord(), moved.getSong().chord()))
+        << "the accompaniment did not react to the melody; blueprint " << int(blueprint);
+    EXPECT_TRUE(sameNotes(as_sung.getSong().drums(), moved.getSong().drums()))
+        << "blueprint " << int(blueprint);
+    EXPECT_TRUE(sameNotes(as_sung.getSong().se(), moved.getSong().se()))
+        << "blueprint " << int(blueprint);
+  }
+}
+
+// The pitched tracks are voiced against the guitar and so differ by design.
+// The drums and the calls are not, and are generated after it: whatever the
+// guitar draws must not shift what they play.
+TEST(GeneratorTest, DroppingTheGuitarLeavesTheDrumsAndTheCallsAsTheyWere) {
+  for (uint8_t blueprint = 0; blueprint < getProductionBlueprintCount(); ++blueprint) {
+    GeneratorParams params = fullBandParams(blueprint);
+    Generator with_guitar;
+    with_guitar.generate(params);
+    params.guitar_enabled = false;
+    Generator without_guitar;
+    without_guitar.generate(params);
+
+    ASSERT_FALSE(with_guitar.getSong().guitar().empty()) << "blueprint " << int(blueprint);
+    ASSERT_TRUE(without_guitar.getSong().guitar().empty()) << "blueprint " << int(blueprint);
+    ASSERT_FALSE(with_guitar.getSong().drums().empty()) << "blueprint " << int(blueprint);
+    ASSERT_FALSE(with_guitar.getSong().se().empty()) << "blueprint " << int(blueprint);
+    EXPECT_TRUE(sameNotes(with_guitar.getSong().drums(), without_guitar.getSong().drums()))
+        << "blueprint " << int(blueprint);
+    EXPECT_TRUE(sameNotes(with_guitar.getSong().se(), without_guitar.getSong().se()))
+        << "blueprint " << int(blueprint);
+  }
+}
+
 }  // namespace
 }  // namespace midisketch

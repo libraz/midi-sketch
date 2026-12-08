@@ -104,9 +104,8 @@ class Coordinator {
   ///
   /// @param params Generation parameters
   /// @param arrangement Pre-built arrangement (with density progression, etc.)
-  /// @param rng Reference to external RNG (shared state)
   /// @param harmony Pointer to external harmony coordinator
-  void initialize(const GeneratorParams& params, const Arrangement& arrangement, std::mt19937& rng,
+  void initialize(const GeneratorParams& params, const Arrangement& arrangement,
                   IHarmonyCoordinator* harmony);
 
   /// @brief Validate all parameters for musical correctness.
@@ -202,9 +201,6 @@ class Coordinator {
   /// @brief Get the harmony coordinator (const).
   const IHarmonyCoordinator& harmony() const { return *harmony_; }
 
-  /// @brief Get the active RNG (external if set, otherwise owned).
-  std::mt19937& rng() { return getActiveRng(); }
-
   /// @brief Get the current parameters.
   const GeneratorParams& getParams() const { return params_; }
 
@@ -257,11 +253,6 @@ class Coordinator {
   std::unique_ptr<IHarmonyCoordinator> harmony_;     ///< Harmony coordinator (owned)
   IHarmonyCoordinator* external_harmony_ = nullptr;  ///< External harmony (not owned)
   std::map<TrackRole, std::unique_ptr<ITrackBase>> track_generators_;  ///< Track generators
-  std::mt19937 rng_;                      ///< Random number generator (owned)
-  std::mt19937* external_rng_ = nullptr;  ///< External RNG (not owned)
-
-  /// @brief Get the active RNG (external if set, otherwise owned).
-  std::mt19937& getActiveRng() { return external_rng_ ? *external_rng_ : rng_; }
 
   /// @brief Get the active harmony coordinator (external if set, otherwise owned).
   IHarmonyCoordinator& getActiveHarmony() {

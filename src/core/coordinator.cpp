@@ -41,7 +41,7 @@
 
 namespace midisketch {
 
-Coordinator::Coordinator() : harmony_(std::make_unique<HarmonyCoordinator>()), rng_(42) {}
+Coordinator::Coordinator() : harmony_(std::make_unique<HarmonyCoordinator>()) {}
 
 Coordinator::~Coordinator() = default;
 
@@ -58,11 +58,10 @@ void Coordinator::initialize(const GeneratorParams& params) {
   if (seed == 0) {
     seed = static_cast<uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count());
   }
-  // Harmony planning derives independent RNG streams from params_.seed. Keep
-  // the resolved value here so direct Coordinator users do not collapse every
-  // auto-seeded plan onto the same salt-only sequence.
+  // Harmony planning and every track derive their streams from params_.seed.
+  // Keep the resolved value here so direct Coordinator users do not collapse
+  // every auto-seeded song onto the same salt-only sequence.
   params_.seed = seed;
-  rng_.seed(seed);
 
   // Initialize blueprint
   initializeBlueprint();
@@ -101,13 +100,9 @@ void Coordinator::initialize(const GeneratorParams& params) {
 }
 
 void Coordinator::initialize(const GeneratorParams& params, const Arrangement& arrangement,
-                             std::mt19937& rng, IHarmonyCoordinator* harmony) {
+                             IHarmonyCoordinator* harmony) {
   params_ = params;
   warnings_.clear();
-
-  // Use external RNG reference (store seed for reproducibility tracking)
-  // Note: We don't own the RNG, just use it for generation
-  external_rng_ = &rng;
 
   // Use blueprint already resolved by Generator (stored in params_.blueprint_ref).
   // This avoids re-selecting the blueprint, which Generator has already done
@@ -377,8 +372,7 @@ void Coordinator::generateAllTracks(Song& song) {
   song.setArrangement(arrangement_);
   song.setBpm(bpm_);
 
-  // Get active RNG and harmony coordinator (use external if set)
-  std::mt19937& rng = getActiveRng();
+  // Get the active harmony coordinator (use external if set)
   IHarmonyCoordinator& harmony = getActiveHarmony();
 
   // Set up RhythmSync motif context for register separation
@@ -439,8 +433,10 @@ void Coordinator::generateAllTracks(Song& song) {
 
       // Build the complete FullTrackContext (drum grid, kick cache, vocal
       // analysis, motif reference, motif/SE options) via the shared helper so
-      // generateAllTracks() and regenerateTrack() stay in sync.
-      FullTrackContext ctx = buildFullTrackContext(role, song, rng, harmony);
+      // generateAllTracks() and regenerateTrack() stay in sync. The track
+      // draws from its own stream, so nothing another track draws reaches it.
+      std::mt19937 track_rng(rng_util::trackStreamSeed(params_.seed, role));
+      FullTrackContext ctx = buildFullTrackContext(role, song, track_rng, harmony);
 
       // Use generateFullTrack() pattern (section-spanning logic supported)
       it->second->generateFullTrack(track, ctx);
@@ -466,8 +462,7 @@ void Coordinator::generateAllTracks(Song& song) {
 }
 
 void Coordinator::regenerateTrack(TrackRole role, Song& song) {
-  // Get active RNG and harmony coordinator (use external if set)
-  std::mt19937& rng = getActiveRng();
+  // Get the active harmony coordinator (use external if set)
   IHarmonyCoordinator& harmony = getActiveHarmony();
 
   // Clear existing track
@@ -496,7 +491,8 @@ void Coordinator::regenerateTrack(TrackRole role, Song& song) {
       vocal_analysis_.reset();
     }
 
-    FullTrackContext ctx = buildFullTrackContext(role, song, rng, harmony);
+    std::mt19937 track_rng(rng_util::trackStreamSeed(params_.seed, role));
+    FullTrackContext ctx = buildFullTrackContext(role, song, track_rng, harmony);
 
     it->second->generateFullTrack(track, ctx);
 

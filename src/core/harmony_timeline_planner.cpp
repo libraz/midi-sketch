@@ -168,10 +168,7 @@ void planAndRegisterTritoneSubstitutions(const Arrangement& arrangement,
     return;
   }
 
-  constexpr uint32_t kTritoneSubSalt = 0x7A170E5U;
-  uint32_t substitution_seed = params.seed ^ kTritoneSubSalt;
-  if (substitution_seed == 0) substitution_seed = kTritoneSubSalt;
-  std::mt19937 rng(substitution_seed);
+  std::mt19937 rng(rng_util::saltedSeed(params.seed, rng_util::stream_salt::kTritoneSub));
 
   for (const auto& section : arrangement.sections()) {
     for (uint8_t bar = 0; bar < section.bars; ++bar) {
@@ -268,10 +265,8 @@ void planAndRegisterChordExtensions(const Arrangement& arrangement, const Genera
     return;
   }
 
-  constexpr uint32_t kChordExtensionSalt = 0xC07DE719;
-  uint32_t extension_seed = params.seed ^ kChordExtensionSalt;
-  if (extension_seed == 0) extension_seed = kChordExtensionSalt;
-  std::mt19937 extension_rng(extension_seed);
+  std::mt19937 extension_rng(
+      rng_util::saltedSeed(params.seed, rng_util::stream_salt::kChordExtension));
 
   ChordExtension prev_extension = ChordExtension::None;
 
@@ -337,10 +332,7 @@ void planAndRegisterFinalCadence(const Arrangement& arrangement, const Generator
   constexpr int8_t kTonic = 0;
   constexpr int8_t kSubdominant = 3;
   constexpr int8_t kDominant = 4;
-  constexpr uint32_t kFinalCadenceSalt = 0xF17A1CADU;
-  uint32_t cadence_seed = params.seed ^ kFinalCadenceSalt;
-  if (cadence_seed == 0) cadence_seed = kFinalCadenceSalt;
-  std::mt19937 rng(cadence_seed);
+  std::mt19937 rng(rng_util::saltedSeed(params.seed, rng_util::stream_salt::kFinalCadence));
   const bool coloured = params.chord_extension.enable_sus || params.chord_extension.enable_7th ||
                         params.chord_extension.enable_9th;
 
@@ -400,10 +392,8 @@ void registerPlannedHarmonyTimeline(const Arrangement& arrangement, const Genera
                                     const ChordProgression& progression,
                                     IHarmonyCoordinator& harmony) {
   harmony.registerVocalTensionUsage(params.melody_params.tension_usage);
-  constexpr uint32_t kSecDomSalt = 0x5ECD0A17;
-  uint32_t sec_dom_seed = params.seed ^ kSecDomSalt;
-  if (sec_dom_seed == 0) sec_dom_seed = kSecDomSalt;
-  std::mt19937 sec_dom_rng(sec_dom_seed);
+  std::mt19937 sec_dom_rng(
+      rng_util::saltedSeed(params.seed, rng_util::stream_salt::kSecondaryDominant));
   // Secondary dominants are planned first and every later planner writes around
   // them, so the order below is what keeps two devices from cancelling out.
   planAndRegisterSecondaryDominants(arrangement, progression, params.mood, sec_dom_rng, harmony,

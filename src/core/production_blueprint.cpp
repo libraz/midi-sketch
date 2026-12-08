@@ -2185,8 +2185,9 @@ uint8_t selectProductionBlueprintForMood(std::mt19937& rng, uint8_t explicit_id,
 
 uint8_t resolveProductionBlueprintId(uint32_t seed, uint8_t explicit_id, uint8_t mood,
                                      uint16_t implicit_bpm) {
-  constexpr uint32_t kBlueprintMagic = 0x424C5052;  // "BLPR"
-  std::mt19937 blueprint_rng(seed ^ kBlueprintMagic);
+  // Not zero-guarded: the guard would redraw the blueprint of the one seed that
+  // equals the salt.
+  std::mt19937 blueprint_rng(seed ^ rng_util::stream_salt::kBlueprint);
   return selectProductionBlueprintForMood(blueprint_rng, explicit_id, mood, implicit_bpm);
 }
 

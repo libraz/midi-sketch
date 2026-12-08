@@ -106,6 +106,7 @@ set(TEST_SOURCES
   core/vocal_sustain_gate_test.cpp
   core/select_best_candidate_test.cpp
   core/velocity_helper_test.cpp
+  core/rng_util_test.cpp
   core/constraint_pipeline_test.cpp
   core/chord_progression_tracker_test.cpp
   core/collision_detector_queries_test.cpp
