@@ -19,7 +19,9 @@
 #include "core/pitch_utils.h"
 #include "core/preset_data.h"
 #include "core/song.h"
+#include "core/structure.h"
 #include "core/types.h"
+#include "track/melody/melody_utils.h"
 
 namespace midisketch {
 namespace {
@@ -419,117 +421,82 @@ TEST_F(HarmonyIntegrationTest, MotifNotesAvoidDissonance) {
 }
 
 // =============================================================================
-// Test 7: Vocal extension consistency with ChordExtensionParams
+// Test 7: Chord extension params reach the vocal through the sounding chord
 // =============================================================================
 
-TEST_F(HarmonyIntegrationTest, VocalRespectsChordExtensionParams_ExtensionsDisabled) {
-  // When chord extensions are disabled, vocal should NOT use 7th/9th as chord tones
-  params_.chord_extension.enable_7th = false;
-  params_.chord_extension.enable_9th = false;
-  params_.seed = 12345;
+/// What the harmony context offers the vocal at its own onsets.
+struct VocalExtensionWalk {
+  size_t onsets = 0;
+  size_t outside_secondary_dominants = 0;
+  size_t past_the_spelled_chord = 0;  ///< Onsets offered a tone the chord's own spelling lacks
+};
 
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& song = gen.getSong();
-  const auto& vocal_notes = song.vocal().notes();
-  const auto& sections = song.arrangement().sections();
-  const auto& progression = getChordProgression(params_.chord_id);
-
-  int extension_on_strong_beat = 0;
-  int strong_beat_count = 0;
-
-  for (const auto& note : vocal_notes) {
-    for (const auto& section : sections) {
-      Tick section_end = section.endTick();
-      if (note.start_tick >= section.start_tick && note.start_tick < section_end) {
-        // Check if on strong beat (beat 1 or 3)
-        Tick position_in_bar = (note.start_tick - section.start_tick) % TICKS_PER_BAR;
-        bool is_strong_beat =
-            (position_in_bar < TICKS_PER_BEAT ||
-             (position_in_bar >= 2 * TICKS_PER_BEAT && position_in_bar < 3 * TICKS_PER_BEAT));
-
-        if (is_strong_beat) {
-          strong_beat_count++;
-          int bar = (note.start_tick - section.start_tick) / TICKS_PER_BAR;
-          int chord_idx = bar % progression.length;
-          int8_t degree = progression.at(chord_idx);
-
-          // Check if note is an extension (not a basic triad tone)
-          auto chord_tones = getChordTonePitchClasses(degree);
-          auto extensions = getExtensionPitchClasses(degree);
-          int pc = getPitchClass(note.note);
-
-          if (chord_tones.count(pc) == 0 && extensions.count(pc) > 0) {
-            extension_on_strong_beat++;
-          }
-        }
-        break;
-      }
-    }
+// A secondary dominant's seventh is that chord's spelling rather than an
+// extension, so Dom7 there is the one four-tone chord a plain song carries.
+VocalExtensionWalk walkVocalExtensions(const Generator& gen) {
+  VocalExtensionWalk walk;
+  const IHarmonyContext& harmony = gen.getHarmonyContext();
+  for (const auto& note : gen.getSong().vocal().notes()) {
+    const Tick onset = note.start_tick;
+    const bool secondary = harmony.isSecondaryDominantAt(onset);
+    const ChordExtension extension = harmony.getChordExtensionAt(onset);
+    walk.onsets++;
+    if (!secondary) walk.outside_secondary_dominants++;
+    const bool triad =
+        extension == ChordExtension::None && harmony.getChordTonesAt(onset).count <= 3;
+    const bool spelled_dominant = secondary && extension == ChordExtension::Dom7;
+    if (!triad && !spelled_dominant) walk.past_the_spelled_chord++;
   }
+  return walk;
+}
 
-  // With extensions disabled, extension notes should be infrequent on strong beats
-  // NOTE: MelodyDesigner's chord extension awareness is limited.
-  // Current threshold is relaxed to 30% to accommodate template-based generation.
-  if (strong_beat_count > 0) {
-    float extension_ratio = static_cast<float>(extension_on_strong_beat) / strong_beat_count;
-    EXPECT_LE(extension_ratio, 0.30f)
-        << "Too many extension notes on strong beats with extensions disabled: "
-        << (extension_ratio * 100) << "%";
+TEST_F(HarmonyIntegrationTest, DisabledExtensionsOfferTheVocalNoToneThePlainChordLacks) {
+  for (uint8_t blueprint : {uint8_t{0}, uint8_t{1}, uint8_t{2}, uint8_t{3}}) {
+    for (bool vocal_first : {false, true}) {
+      SCOPED_TRACE(testing::Message() << "blueprint " << int(blueprint)
+                                      << (vocal_first ? " vocal-first" : " one-call"));
+      params_.blueprint_id = blueprint;
+      params_.seed = 12345;
+
+      params_.chord_extension.enable_7th = false;
+      params_.chord_extension.enable_9th = false;
+      Generator plain;
+      vocal_first ? plain.generateWithVocal(params_) : plain.generate(params_);
+      const VocalExtensionWalk disabled = walkVocalExtensions(plain);
+      ASSERT_GT(disabled.onsets, 0u);
+      ASSERT_GT(disabled.outside_secondary_dominants, 0u);
+      EXPECT_EQ(disabled.past_the_spelled_chord, 0u);
+
+      params_.chord_extension.enable_7th = true;
+      params_.chord_extension.enable_9th = true;
+      params_.chord_extension.seventh_probability = 1.0f;
+      params_.chord_extension.ninth_probability = 1.0f;
+      Generator extended;
+      vocal_first ? extended.generateWithVocal(params_) : extended.generate(params_);
+      EXPECT_GT(walkVocalExtensions(extended).past_the_spelled_chord, 0u);
+    }
   }
 }
 
-TEST_F(HarmonyIntegrationTest, VocalRespectsChordExtensionParams_ExtensionsEnabled) {
-  // When chord extensions are enabled, vocal can use 7th/9th as chord tones
-  params_.chord_extension.enable_7th = true;
-  params_.chord_extension.enable_9th = true;
-  params_.chord_extension.seventh_probability = 0.5f;
-  params_.chord_extension.ninth_probability = 0.5f;
-  params_.seed = 12345;
+TEST(VocalChordExtensionTest, RegisteredSeventhIsAChordToneForAHeldNoteOnTheBeat) {
+  const Arrangement arrangement(buildStructure(StructurePattern::StandardPop));
+  const Tick bar = arrangement.sections().front().start_tick;
+  melody::MelodicNeighborhood held;
+  held.start = bar;
+  held.duration = TICK_HALF;
+  constexpr int kMajorSeventhOverC = 71;
 
-  Generator gen;
-  gen.generate(params_);
+  HarmonyContext plain;
+  plain.initialize(arrangement, getChordProgression(0), Mood::StraightPop);
+  ASSERT_EQ(plain.getChordDegreeAt(bar), 0);
+  EXPECT_EQ(melody::classifyVocalTone(plain, kMajorSeventhOverC, held),
+            melody::ToneLegality::Illegal);
 
-  const auto& song = gen.getSong();
-  const auto& vocal_notes = song.vocal().notes();
-  const auto& sections = song.arrangement().sections();
-  const auto& progression = getChordProgression(params_.chord_id);
-
-  int valid_count = 0;
-  int total_strong_beat = 0;
-
-  for (const auto& note : vocal_notes) {
-    for (const auto& section : sections) {
-      Tick section_end = section.endTick();
-      if (note.start_tick >= section.start_tick && note.start_tick < section_end) {
-        Tick position_in_bar = (note.start_tick - section.start_tick) % TICKS_PER_BAR;
-        bool is_strong_beat =
-            (position_in_bar < TICKS_PER_BEAT ||
-             (position_in_bar >= 2 * TICKS_PER_BEAT && position_in_bar < 3 * TICKS_PER_BEAT));
-
-        if (is_strong_beat) {
-          total_strong_beat++;
-          int bar = (note.start_tick - section.start_tick) / TICKS_PER_BAR;
-          int chord_idx = bar % progression.length;
-          int8_t degree = progression.at(chord_idx);
-
-          if (isValidChordTone(note.note, degree)) {
-            valid_count++;
-          }
-        }
-        break;
-      }
-    }
-  }
-
-  // With extensions enabled, most strong beat notes should be valid chord tones
-  // Some passing tones and approach notes are acceptable
-  if (total_strong_beat > 0) {
-    float valid_ratio = static_cast<float>(valid_count) / total_strong_beat;
-    EXPECT_GE(valid_ratio, 0.75f) << "Strong beat notes should be valid chord tones: "
-                                  << (valid_ratio * 100) << "%";
-  }
+  HarmonyContext extended;
+  extended.initialize(arrangement, getChordProgression(0), Mood::StraightPop);
+  extended.registerChordExtension(bar, bar + TICKS_PER_BAR, ChordExtension::Maj7);
+  EXPECT_EQ(melody::classifyVocalTone(extended, kMajorSeventhOverC, held),
+            melody::ToneLegality::ChordTone);
 }
 
 // =============================================================================
