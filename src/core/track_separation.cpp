@@ -476,10 +476,18 @@ void separateMotifFromBass(MidiTrack& motif, const MidiTrack& vocal, const MidiT
   }
 }
 
-void separateGuitarFromBass(MidiTrack& guitar, const MidiTrack& bass, IHarmonyContext& harmony) {
+void separateGuitarFromBass(MidiTrack& guitar, const MidiTrack& bass, IHarmonyContext& harmony,
+                            const std::function<Tick(Tick)>& bass_grid) {
   if (guitar.empty() || bass.empty()) {
     return;
   }
+
+  std::vector<const NoteEvent*> bass_by_onset;
+  bass_by_onset.reserve(bass.notes().size());
+  for (const auto& note : bass.notes()) bass_by_onset.push_back(&note);
+  std::stable_sort(
+      bass_by_onset.begin(), bass_by_onset.end(),
+      [](const NoteEvent* a, const NoteEvent* b) { return a->start_tick < b->start_tick; });
 
   const StrumVoices strum_voices(guitar);
   TrackPitchEditor editor(guitar, harmony, TrackRole::Guitar);
@@ -496,22 +504,27 @@ void separateGuitarFromBass(MidiTrack& guitar, const MidiTrack& bass, IHarmonyCo
     if (strum_voices.contains(guitar_note.start_tick)) {
       continue;
     }
-    Tick guitar_end = guitar_note.start_tick + guitar_note.duration;
-    for (const auto& bass_note : bass.notes()) {
-      Tick bass_end = bass_note.start_tick + bass_note.duration;
-      if (guitar_note.start_tick >= bass_end || guitar_end <= bass_note.start_tick) {
-        continue;
-      }
-      int interval =
-          std::abs(static_cast<int>(guitar_note.note) - static_cast<int>(bass_note.note));
-      if (interval > 0 && interval < 7 && guitar_note.note <= 115) {
-        // The octave up is a proposal, not a decision: a guitar note crowding
-        // the bass is muddy, but a verified clash one octave higher is worse,
-        // so a rejected move leaves the note where it is.
-        editor.moveTo(i, static_cast<uint8_t>(guitar_note.note + 12),
-                      TransformStepType::OctaveAdjust, 12, 0);
-        break;
-      }
+    // The grid plays the bass early or late; the later of the two ticks is where both have entered.
+    const Tick slot = std::max(bass_grid(guitar_note.start_tick), guitar_note.start_tick);
+    const Tick guitar_end = guitar_note.start_tick + guitar_note.duration;
+    auto after =
+        std::upper_bound(bass_by_onset.begin(), bass_by_onset.end(), slot,
+                         [](Tick tick, const NoteEvent* note) { return tick < note->start_tick; });
+    if (after == bass_by_onset.begin()) {
+      continue;
+    }
+    const NoteEvent& owner = **(after - 1);
+    if (owner.start_tick + owner.duration <= guitar_note.start_tick ||
+        owner.start_tick >= guitar_end) {
+      continue;  // The two never sound together
+    }
+    int interval = std::abs(static_cast<int>(guitar_note.note) - static_cast<int>(owner.note));
+    if (interval > 0 && interval < 7 && guitar_note.note <= 115) {
+      // The octave up is a proposal, not a decision: a guitar note crowding
+      // the bass is muddy, but a verified clash one octave higher is worse,
+      // so a rejected move leaves the note where it is.
+      editor.moveTo(i, static_cast<uint8_t>(guitar_note.note + 12), TransformStepType::OctaveAdjust,
+                    12, 0);
     }
   }
 }

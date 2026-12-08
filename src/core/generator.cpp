@@ -267,6 +267,22 @@ GeneratorParams rebuildVocalParams(const GeneratorParams& base, const VocalConfi
   return next;
 }
 
+/// Where the rhythm section plays a written tick: the grid the drums used for
+/// that bar, at the same amount.
+Tick rhythmSectionTick(const std::vector<Section>& sections, const GeneratorParams& params,
+                       uint16_t bpm, Tick written) {
+  for (const auto& section : sections) {
+    if (written < section.start_tick || written >= section.endTick()) continue;
+    const uint8_t bar = static_cast<uint8_t>((written - section.start_tick) / TICKS_PER_BAR);
+    return drums::makeGrooveGrid(
+               section, bar,
+               drums::resolveSectionDrumGroove(params.mood, params.paradigm, section.swing_amount),
+               section.time_feel, bpm)
+        .resolve(written);
+  }
+  return written;
+}
+
 }  // namespace
 
 Generator::Generator()
@@ -663,20 +679,10 @@ void Generator::generateAllTracksViaCoordinator() {
   // each note asks the grid the drums used for its bar, at the same amount.
   // Scaling the amount down for the bass would separate it from the kick,
   // which this grid places at the full amount, so no role factor is applied.
-  const auto& sections = song_.arrangement().sections();
   placeBassOnGrid(
       song_.bass().notes(),
       [&](Tick written) {
-        for (const auto& section : sections) {
-          if (written < section.start_tick || written >= section.endTick()) continue;
-          const uint8_t bar = static_cast<uint8_t>((written - section.start_tick) / TICKS_PER_BAR);
-          return drums::makeGrooveGrid(section, bar,
-                                       drums::resolveSectionDrumGroove(
-                                           params_.mood, params_.paradigm, section.swing_amount),
-                                       section.time_feel, song_.bpm())
-              .resolve(written);
-        }
-        return written;
+        return rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(), written);
       },
       *harmony_context_);
 }
@@ -882,7 +888,9 @@ void Generator::applyPostProcessingEffects() {
                                             harmony_context_.get());
     PostProcessor::fixTrackReferenceClashes(song_.guitar(), song_.aux(), TrackRole::Guitar,
                                             harmony_context_.get());
-    separateGuitarFromBass(song_.guitar(), song_.bass(), *harmony_context_);
+    separateGuitarFromBass(song_.guitar(), song_.bass(), *harmony_context_, [&](Tick written) {
+      return rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(), written);
+    });
     removeComfortClashesAgainstReference(song_.guitar(), song_.vocal(), *harmony_context_);
     removeComfortClashesAgainstReference(song_.guitar(), song_.motif(), *harmony_context_);
     removeComfortClashesAgainstReference(song_.guitar(), song_.chord(), *harmony_context_);
