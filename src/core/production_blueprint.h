@@ -453,6 +453,23 @@ const ProductionBlueprint& getProductionBlueprint(uint8_t id);
  */
 uint8_t getProductionBlueprintCount();
 
+/// @name Rules every section flow keeps
+///
+/// - Once the bass or the kit has entered it plays in every slot up to the
+///   last chorus, except in one breakdown slot directly before that chorus.
+/// - A chorus keeps the Chord track; only the breakdown slot may drop it.
+/// - Every intro and outro has a pitched part above the bass. SE is not one.
+/// @{
+
+/// @brief Whether the kit keeps time in a slot; a kit reduced to effects does not.
+bool slotHasKit(const SectionSlot& slot);
+
+/// @brief The flow's breakdown: the slot directly before its last chorus, when it is stripped.
+/// @return Slot index, or -1 when the flow has no breakdown
+int findBreakdownSlot(const ProductionBlueprint& blueprint);
+
+/// @}
+
 /**
  * @brief Select a blueprint based on weights or explicit ID.
  * @param rng Random number generator

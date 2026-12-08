@@ -294,19 +294,24 @@ TEST_F(ProductionBlueprintTest, BalladBlueprint) {
 TEST_F(ProductionBlueprintTest, RhythmLockSectionFlowContainsDropChorus) {
   const auto& bp = getProductionBlueprint(1);  // RhythmLock
 
-  // Check for drop chorus (vocal-forward section with rhythm floor)
-  bool has_vocal_breakdown = false;
+  // The drop chorus thins the bed to voice, harmony, riff and rhythm section.
+  bool has_drop_chorus = false;
   for (uint8_t i = 0; i < bp.section_count; ++i) {
     const auto& slot = bp.section_flow[i];
-    // SE carries calls, not instruments, so it is outside the breakdown's texture.
-    TrackMask expected = TrackMask::Vocal | TrackMask::Drums | TrackMask::Bass | TrackMask::Motif;
-    if (slot.type == SectionType::Chorus && (slot.enabled_tracks & ~TrackMask::SE) == expected) {
-      has_vocal_breakdown = true;
+    // SE carries calls, not instruments, so it is outside the drop's texture.
+    TrackMask expected =
+        TrackMask::Vocal | TrackMask::Chord | TrackMask::Drums | TrackMask::Bass | TrackMask::Motif;
+    if (slot.type == SectionType::Chorus && slot.drop_style == ChorusDropStyle::DrumHit &&
+        (slot.enabled_tracks & ~TrackMask::SE) == expected) {
+      has_drop_chorus = true;
+      EXPECT_EQ(slot.bars, 4);
+      ASSERT_LT(i + 1, bp.section_count);
+      EXPECT_EQ(bp.section_flow[i + 1].peak_level, PeakLevel::Max)
+          << "The drop leads directly into the final chorus";
       break;
     }
   }
-  EXPECT_TRUE(has_vocal_breakdown)
-      << "RhythmLock should have a drop chorus with a light rhythm floor";
+  EXPECT_TRUE(has_drop_chorus) << "RhythmLock should have a drop chorus that keeps its harmony";
 }
 
 TEST_F(ProductionBlueprintTest, RhythmLockSustainsPrechorusesIntoChorusesAtMatchedDuration) {
@@ -710,19 +715,21 @@ TEST_F(ProductionBlueprintTest, RhythmLockLastChorusHasMaxPeak) {
   EXPECT_TRUE(found_max_peak) << "RhythmLock should have a Max peak chorus";
 }
 
-TEST_F(ProductionBlueprintTest, BalladHasMinimalDrumRole) {
+TEST_F(ProductionBlueprintTest, BalladKitEntersLightBeforeTheFirstChorus) {
   const auto& bp = getProductionBlueprint(3);  // Ballad
 
-  // Find the first chorus (should have Minimal drums)
-  bool found_minimal = false;
+  int first_kit = -1;
+  int first_chorus = -1;
   for (uint8_t i = 0; i < bp.section_count; ++i) {
     const auto& slot = bp.section_flow[i];
-    if (slot.type == SectionType::Chorus && slot.drum_role == DrumRole::Minimal) {
-      found_minimal = true;
-      break;
-    }
+    if (first_kit < 0 && slotHasKit(slot)) first_kit = i;
+    if (first_chorus < 0 && slot.type == SectionType::Chorus) first_chorus = i;
   }
-  EXPECT_TRUE(found_minimal) << "Ballad should have a chorus with Minimal drums";
+  ASSERT_GE(first_kit, 0);
+  ASSERT_GE(first_chorus, 0);
+  EXPECT_LT(first_kit, first_chorus);
+  EXPECT_EQ(bp.section_flow[first_kit].drum_role, DrumRole::Minimal);
+  EXPECT_EQ(bp.section_flow[first_chorus].drum_role, DrumRole::Full);
 }
 
 TEST_F(ProductionBlueprintTest, SectionSlotHasValidDensityPercent) {

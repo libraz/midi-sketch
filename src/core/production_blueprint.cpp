@@ -214,9 +214,10 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      55,
      0},
 
-    // Drop chorus: vocal-forward breakdown with a light rhythm floor.
+    // Drop chorus: a drum hit, then the refrain over a thinner bed that keeps its harmony.
     {SectionType::Chorus, 4,
-     TrackMask::Vocal | TrackMask::Drums | TrackMask::Bass | TrackMask::Motif | TrackMask::SE,
+     TrackMask::Vocal | TrackMask::Chord | TrackMask::Drums | TrackMask::Bass | TrackMask::Motif |
+         TrackMask::SE,
      EntryPattern::Immediate, SectionEnergy::High, 85, 70, PeakLevel::None, DrumRole::Full, -1.0f,
      SectionModifier::None, 100, ExitPattern::CutOff, TimeFeel::OnBeat, 1.0f,
      ChorusDropStyle::DrumHit},
@@ -249,10 +250,11 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      55,
      0},
 
-    // Outro: fade out (all defaults)
-    {SectionType::Outro, 4, TrackMask::Drums | TrackMask::Bass, EntryPattern::Immediate,
-     SectionEnergy::Low, 60, 50, PeakLevel::None, DrumRole::Ambient, -1.0f, SectionModifier::None,
-     100, ExitPattern::Fadeout, TimeFeel::OnBeat, 2.0f, ChorusDropStyle::None},
+    // Outro: the riff fades out over bass and kit (all defaults)
+    {SectionType::Outro, 4, TrackMask::Drums | TrackMask::Bass | TrackMask::Motif,
+     EntryPattern::Immediate, SectionEnergy::Low, 60, 50, PeakLevel::None, DrumRole::Ambient, -1.0f,
+     SectionModifier::None, 100, ExitPattern::Fadeout, TimeFeel::OnBeat, 2.0f,
+     ChorusDropStyle::None},
 };
 
 // StoryPop-style section flow: melody-driven, full arrangement
@@ -505,7 +507,7 @@ constexpr SectionSlot BALLAD_FLOW[] = {
     // A melody: Fingerpick, voice limit=2, guide tone 70%, vocal range 15st, phrase tail rest
     {SectionType::A,
      8,
-     TrackMask::Vocal | TrackMask::Chord,
+     TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass,
      EntryPattern::Immediate,
      SectionEnergy::Low,
      65,
@@ -533,13 +535,13 @@ constexpr SectionSlot BALLAD_FLOW[] = {
     // B melody: Fingerpick, voice limit=2, guide tone 70%, vocal range 15st, phrase tail rest
     {SectionType::B,
      8,
-     TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass | TrackMask::SE,
+     TrackMask::Basic | TrackMask::SE,
      EntryPattern::GradualBuild,
      SectionEnergy::Medium,
      70,
      75,
      PeakLevel::None,
-     DrumRole::Full,
+     DrumRole::Minimal,
      0.15f,
      SectionModifier::None,
      100,
@@ -567,7 +569,7 @@ constexpr SectionSlot BALLAD_FLOW[] = {
      78,
      80,
      PeakLevel::None,
-     DrumRole::Minimal,
+     DrumRole::Full,
      0.2f,
      SectionModifier::None,
      100,
@@ -586,21 +588,22 @@ constexpr SectionSlot BALLAD_FLOW[] = {
      65,
      15},
 
-    // Interlude: chord only (all defaults)
-    {SectionType::Interlude, 4, TrackMask::Chord, EntryPattern::Immediate, SectionEnergy::Low, 60,
-     55, PeakLevel::None, DrumRole::Full, 0.15f, SectionModifier::None, 100, ExitPattern::None,
-     TimeFeel::LaidBack, 2.0f, ChorusDropStyle::None},
+    // Interlude: the band keeps playing under the keys
+    {SectionType::Interlude, 4, TrackMask::Chord | TrackMask::Bass | TrackMask::Drums,
+     EntryPattern::Immediate, SectionEnergy::Low, 60, 55, PeakLevel::None, DrumRole::Minimal, 0.15f,
+     SectionModifier::None, 100, ExitPattern::None, TimeFeel::LaidBack, 2.0f,
+     ChorusDropStyle::None},
 
     // 2nd A melody: Fingerpick, voice limit=2, guide tone 70%, vocal range 15st, phrase tail rest
     {SectionType::A,
      8,
-     TrackMask::Vocal | TrackMask::Chord,
+     TrackMask::Basic,
      EntryPattern::Immediate,
      SectionEnergy::Low,
      67,
      72,
      PeakLevel::None,
-     DrumRole::Full,
+     DrumRole::Minimal,
      0.15f,
      SectionModifier::None,
      100,
@@ -622,7 +625,7 @@ constexpr SectionSlot BALLAD_FLOW[] = {
     // 2nd B melody: Fingerpick, voice limit=2, guide tone 70%, vocal range 15st, phrase tail rest
     {SectionType::B,
      8,
-     TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass | TrackMask::SE,
+     TrackMask::Basic | TrackMask::SE,
      EntryPattern::GradualBuild,
      SectionEnergy::Medium,
      73,
@@ -714,10 +717,10 @@ constexpr SectionSlot BALLAD_FLOW[] = {
 //            -> Bridge(8) -> LastChorus(16) -> Outro(4) = 80 bars
 // Uses OnBeat time_feel for clean idol pop timing, Subtle drops for smooth transitions
 constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
-    // Intro: kick only (all defaults)
-    {SectionType::Intro, 4, TrackMask::Drums | TrackMask::SE, EntryPattern::Immediate,
-     SectionEnergy::Low, 60, 50, PeakLevel::None, DrumRole::Minimal, -1.0f, SectionModifier::None,
-     100, ExitPattern::None, TimeFeel::OnBeat, 1.0f, ChorusDropStyle::None},
+    // Intro: keys over kick and hat
+    {SectionType::Intro, 4, TrackMask::Chord | TrackMask::Drums | TrackMask::SE,
+     EntryPattern::Immediate, SectionEnergy::Low, 60, 50, PeakLevel::None, DrumRole::Minimal, -1.0f,
+     SectionModifier::None, 100, ExitPattern::None, TimeFeel::OnBeat, 1.0f, ChorusDropStyle::None},
 
     // A melody: Strum, voice limit=3, guide tone 55%, phrase tail rest
     // Bass joins from 1st A: idol references keep bass through verses
@@ -729,7 +732,7 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      65,
      60,
      PeakLevel::None,
-     DrumRole::Minimal,
+     DrumRole::Full,
      -1.0f,
      SectionModifier::None,
      100,
@@ -1163,7 +1166,7 @@ constexpr SectionSlot IDOL_KAWAII_FLOW[] = {
      70,
      75,
      PeakLevel::None,
-     DrumRole::Minimal,
+     DrumRole::Full,
      -1.0f,
      SectionModifier::None,
      100,
@@ -1211,11 +1214,12 @@ constexpr SectionSlot IDOL_KAWAII_FLOW[] = {
      60,
      12},
 
-    // 2nd Chorus (Ochisabi): stripped to vocal + keys, voice limit=3, guide tone 55%, vocal range
-    // 12st
+    // 2nd Chorus: the band stays in; the break after it is the one stripped section
+    // voice limit=3, guide tone 55%, vocal range 12st
     {SectionType::Chorus,
      8,
-     TrackMask::Vocal | TrackMask::Chord | TrackMask::SE,
+     TrackMask::Vocal | TrackMask::Drums | TrackMask::Chord | TrackMask::Bass | TrackMask::Aux |
+         TrackMask::Motif | TrackMask::SE,
      EntryPattern::DropIn,
      SectionEnergy::High,
      75,
@@ -1223,7 +1227,7 @@ constexpr SectionSlot IDOL_KAWAII_FLOW[] = {
      PeakLevel::None,
      DrumRole::Full,
      -1.0f,
-     SectionModifier::Ochisabi,
+     SectionModifier::None,
      100,
      ExitPattern::None,
      TimeFeel::OnBeat,
@@ -1469,7 +1473,7 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
     // A melody: Fingerpick, voice limit=2, guide tone 70%, vocal range 12st, phrase tail rest
     {SectionType::A,
      8,
-     TrackMask::Vocal | TrackMask::Chord,
+     TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass,
      EntryPattern::Immediate,
      SectionEnergy::Low,
      58,
@@ -1497,7 +1501,7 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
     // B melody: Strum, voice limit=3, guide tone 65%, vocal range 15st, phrase tail rest
     {SectionType::B,
      8,
-     TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass | TrackMask::SE,
+     TrackMask::Basic | TrackMask::SE,
      EntryPattern::GradualBuild,
      SectionEnergy::Medium,
      65,
@@ -1550,19 +1554,19 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
      60,
      0},
 
-    // Quiet A (Ochisabi): Fingerpick, voice limit=2, guide tone 70%, vocal range 12st, phrase tail
+    // Quiet A: Fingerpick, voice limit=2, guide tone 70%, vocal range 12st, phrase tail
     // rest
     {SectionType::A,
      4,
-     TrackMask::Vocal | TrackMask::Chord,
+     TrackMask::Basic,
      EntryPattern::Immediate,
      SectionEnergy::Low,
      55,
      50,
      PeakLevel::None,
-     DrumRole::Ambient,
+     DrumRole::Minimal,
      -1.0f,
-     SectionModifier::Ochisabi,
+     SectionModifier::None,
      100,
      ExitPattern::None,
      TimeFeel::LaidBack,
@@ -2074,6 +2078,24 @@ const ProductionBlueprint& getProductionBlueprint(uint8_t id) {
 }
 
 uint8_t getProductionBlueprintCount() { return BLUEPRINT_COUNT; }
+
+bool slotHasKit(const SectionSlot& slot) {
+  return hasTrack(slot.enabled_tracks, TrackMask::Drums) && slot.drum_role != DrumRole::FXOnly;
+}
+
+int findBreakdownSlot(const ProductionBlueprint& blueprint) {
+  int last_chorus = -1;
+  for (int i = 0; i < blueprint.section_count; ++i) {
+    if (blueprint.section_flow[i].type == SectionType::Chorus) last_chorus = i;
+  }
+  if (last_chorus < 1) return -1;
+  const SectionSlot& slot = blueprint.section_flow[last_chorus - 1];
+  const bool stripped =
+      slot.modifier == SectionModifier::Ochisabi ||
+      !hasTrack(slot.enabled_tracks, TrackMask::Bass) || !slotHasKit(slot) ||
+      (slot.type == SectionType::Chorus && !hasTrack(slot.enabled_tracks, TrackMask::Chord));
+  return stripped ? last_chorus - 1 : -1;
+}
 
 uint8_t selectProductionBlueprint(std::mt19937& rng, uint8_t explicit_id) {
   // If explicit ID is specified and valid, use it

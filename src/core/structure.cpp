@@ -977,6 +977,13 @@ size_t overlaySlotIndex(const std::vector<const SectionSlot*>& slots, size_t idx
   return regular.empty() ? 0 : regular[(idx - 1) % regular.size()];
 }
 
+/// @brief Withdraw one slot from the per-type lists the overlay chooses from.
+void eraseSlot(std::map<SectionType, std::vector<const SectionSlot*>>& slot_map,
+               const SectionSlot* slot) {
+  auto& slots = slot_map[slot->type];
+  slots.erase(std::remove(slots.begin(), slots.end(), slot), slots.end());
+}
+
 }  // namespace
 
 std::vector<Section> buildStructureFromBlueprint(const ProductionBlueprint& blueprint) {
@@ -1004,63 +1011,73 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
     slot_map[blueprint.section_flow[i].type].push_back(&blueprint.section_flow[i]);
   }
 
-  // IdolHyper's teaser and ochisabi describe specific positions in its native
-  // flow. Duration-built and explicitly chosen forms can put those slots in a
-  // different part of the song, so only expose them when the form has the same
-  // surrounding sections.
-  if (blueprint.section_flow == getProductionBlueprint(5).section_flow) {
-    auto& chorus_slots = slot_map[SectionType::Chorus];
-    if (!chorus_slots.empty() && chorus_slots.front()->bars <= 4) {
-      bool opens_with_teaser = false;
-      for (const auto& section : sections) {
-        if (section.type == SectionType::A || section.type == SectionType::B) break;
-        if (section.type == SectionType::Chorus) {
-          opens_with_teaser = section.bars <= chorus_slots.front()->bars;
-          break;
-        }
+  // A chorus slot written ahead of the first verse is a teaser. It is offered
+  // only to a form that also opens on a chorus no longer than it.
+  const SectionSlot* teaser = nullptr;
+  for (uint8_t i = 0; i < blueprint.section_count; ++i) {
+    const SectionType type = blueprint.section_flow[i].type;
+    if (type == SectionType::A || type == SectionType::B) break;
+    if (type == SectionType::Chorus) {
+      teaser = &blueprint.section_flow[i];
+      break;
+    }
+  }
+  if (teaser != nullptr) {
+    bool opens_with_teaser = false;
+    for (const auto& section : sections) {
+      if (section.type == SectionType::A || section.type == SectionType::B) break;
+      if (section.type == SectionType::Chorus) {
+        opens_with_teaser = section.bars <= teaser->bars;
+        break;
       }
-      if (!opens_with_teaser) chorus_slots.erase(chorus_slots.begin());
     }
+    if (!opens_with_teaser) eraseSlot(slot_map, teaser);
+  }
 
-    size_t penultimate_chorus = sections.size();
-    size_t final_chorus = sections.size();
-    for (size_t i = 0; i < sections.size(); ++i) {
-      if (sections[i].type != SectionType::Chorus) continue;
-      penultimate_chorus = final_chorus;
-      final_chorus = i;
-    }
-    const bool ochisabi_leads_into_final =
-        penultimate_chorus < sections.size() && penultimate_chorus + 1 == final_chorus;
-    if (!ochisabi_leads_into_final) {
-      chorus_slots.erase(std::remove_if(chorus_slots.begin(), chorus_slots.end(),
-                                        [](const SectionSlot* slot) {
-                                          return slot->modifier == SectionModifier::Ochisabi;
-                                        }),
-                         chorus_slots.end());
+  // The breakdown is written for the section directly before the final chorus
+  // and goes nowhere else; every other section of its type takes a regular slot.
+  const int breakdown_index = findBreakdownSlot(blueprint);
+  const SectionSlot* breakdown =
+      breakdown_index < 0 ? nullptr : &blueprint.section_flow[breakdown_index];
+  size_t final_chorus = sections.size();
+  for (size_t i = 0; i < sections.size(); ++i) {
+    if (sections[i].type == SectionType::Chorus) final_chorus = i;
+  }
+  size_t breakdown_section = sections.size();
+  if (breakdown != nullptr) {
+    eraseSlot(slot_map, breakdown);
+    if (final_chorus < sections.size() && final_chorus > 0 &&
+        sections[final_chorus - 1].type == breakdown->type) {
+      breakdown_section = final_chorus - 1;
     }
   }
 
   // Count occurrences first: duration-built forms add and remove whole blocks,
   // so a slot is chosen by position within its type, not by index alone.
   std::map<SectionType, size_t> generated_count;
-  for (const auto& section : sections) {
-    ++generated_count[section.type];
+  for (size_t i = 0; i < sections.size(); ++i) {
+    if (i != breakdown_section) ++generated_count[sections[i].type];
   }
 
   // Track occurrence index per section type across the generated sections.
   std::map<SectionType, size_t> occurrence_index;
 
-  for (auto& section : sections) {
-    auto it = slot_map.find(section.type);
-    if (it == slot_map.end() || it->second.empty()) {
-      // No matching blueprint slots for this section type — skip overlay
-      continue;
+  for (size_t i = 0; i < sections.size(); ++i) {
+    Section& section = sections[i];
+    const SectionSlot* chosen = nullptr;
+    if (i == breakdown_section) {
+      chosen = breakdown;
+    } else {
+      auto it = slot_map.find(section.type);
+      if (it == slot_map.end() || it->second.empty()) {
+        // No matching blueprint slots for this section type — skip overlay
+        continue;
+      }
+      const auto& slots = it->second;
+      const size_t idx = occurrence_index[section.type]++;
+      chosen = slots[overlaySlotIndex(slots, idx, generated_count[section.type])];
     }
-
-    const auto& slots = it->second;
-    const size_t idx = occurrence_index[section.type]++;
-    const size_t slot_idx = overlaySlotIndex(slots, idx, generated_count[section.type]);
-    const SectionSlot& slot = *slots[slot_idx];
+    const SectionSlot& slot = *chosen;
 
     // --- Overlay fields (limited list) ---
     section.track_mask = slot.enabled_tracks;
@@ -1107,6 +1124,25 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
     // exactly as it replaces every other slot-derived field above.
     section.layer_events.clear();
     applySlotLayerSchedule(section, slot);
+  }
+
+  // A form may order its sections differently from the flow the slots were
+  // written for, so the entered rhythm section is kept here as well.
+  bool bass_entered = false;
+  bool kit_entered = false;
+  for (size_t i = 0; i < final_chorus && i < sections.size(); ++i) {
+    Section& section = sections[i];
+    if (i == breakdown_section) continue;
+    const bool has_kit =
+        hasTrack(section.track_mask, TrackMask::Drums) && section.drum_role != DrumRole::FXOnly;
+    if (bass_entered) section.track_mask = section.track_mask | TrackMask::Bass;
+    if (kit_entered && !has_kit) {
+      section.track_mask = section.track_mask | TrackMask::Drums;
+      section.drum_role = DrumRole::Minimal;
+    }
+    section.backing_density = trackMaskToBackingDensity(section.track_mask);
+    bass_entered = bass_entered || hasTrack(section.track_mask, TrackMask::Bass);
+    kit_entered = kit_entered || has_kit;
   }
 }
 

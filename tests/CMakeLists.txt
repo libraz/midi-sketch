@@ -82,6 +82,7 @@ set(TEST_SOURCES
   core/section_utils_test.cpp
   core/json_helpers_test.cpp
   core/production_blueprint_test.cpp
+  core/blueprint_flow_invariant_test.cpp
   core/euclidean_rhythm_test.cpp
   core/staggered_entry_test.cpp
   core/layer_schedule_test.cpp
