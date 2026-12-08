@@ -11,6 +11,7 @@
 #include "core/rewrite_pitch_guard.h"
 #include "core/section_utils.h"
 #include "core/velocity_helper.h"
+#include "track/vocal/vocal_helpers.h"
 
 namespace midisketch {
 
@@ -242,16 +243,20 @@ void applyRhythmSyncLeadDna(MidiTrack& vocal, MidiTrack& motif,
   static const std::vector<int> kFinalChorusVocal = {0, 0, 2, 5, 9, 9, 12, 9, 7, 9, 12, 12};
   static const std::vector<int> kDefaultVocal = {0, 2, 4, 2, 0, 2};
 
-  for (size_t section_idx = 0; section_idx < sections.size(); ++section_idx) {
+  // Only the last chorus or a declared peak escalates; every other chorus
+  // restates the first one's pattern and register, so the hook returns as heard.
+  const auto escalates = [&](size_t section_idx, TrackMask track) {
+    return sections[section_idx].peak_level == PeakLevel::Max ||
+           classifyChorusOccurrence(sections, section_idx, track) == ChorusOccurrence::Final;
+  };
+  const auto isHook = [](const Section& section) {
+    return section.type == SectionType::Chorus || section.type == SectionType::Drop;
+  };
+
+  // `vocal_top`: the highest pitch either vocal writer may reach in this section.
+  const auto stampVocal = [&](size_t section_idx, uint8_t vocal_top) {
     const Section& section = sections[section_idx];
-    // Only the last chorus or a declared peak escalates; every other chorus
-    // restates the first one's pattern and register, so the hook returns as heard.
-    const auto escalates = [&](TrackMask track) {
-      return section.peak_level == PeakLevel::Max ||
-             classifyChorusOccurrence(sections, section_idx, track) == ChorusOccurrence::Final;
-    };
-    const bool vocal_escalates = escalates(TrackMask::Vocal);
-    const bool motif_escalates = escalates(TrackMask::Motif);
+    const bool vocal_escalates = escalates(section_idx, TrackMask::Vocal);
     int vocal_shift = -4;
     uint8_t vocal_boost = 4;
     const std::vector<int>* vocal_pattern = &kDefaultVocal;
@@ -288,15 +293,15 @@ void applyRhythmSyncLeadDna(MidiTrack& vocal, MidiTrack& motif,
     switch (section.type) {
       case SectionType::A:
         shapeSectionRegister(all_vocal_notes, vocal_center - 9, vocal_center + 2, params.vocal_low,
-                             params.vocal_high, 0, 0, 1, &harmony);
+                             vocal_top, 0, 0, 1, &harmony);
         break;
       case SectionType::B:
         shapeSectionRegister(all_vocal_notes, vocal_center - 4, vocal_center + 7, params.vocal_low,
-                             params.vocal_high, 0, 3, 2, &harmony);
+                             vocal_top, 0, 3, 2, &harmony);
         break;
       case SectionType::Chorus:
         shapeSectionRegister(all_vocal_notes, vocal_center, vocal_center + 10, params.vocal_low,
-                             params.vocal_high, vocal_escalates ? 1 : 0, vocal_escalates ? 3 : 1, 3,
+                             vocal_top, vocal_escalates ? 1 : 0, vocal_escalates ? 3 : 1, 3,
                              &harmony);
         break;
       default:
@@ -305,7 +310,7 @@ void applyRhythmSyncLeadDna(MidiTrack& vocal, MidiTrack& motif,
 
     auto vocal_notes = collectSectionNotes(vocal, section, 12);
     applyDnaPattern(vocal_notes, vocal_center + vocal_shift, *vocal_pattern, params.vocal_low,
-                    params.vocal_high, vocal_boost, &harmony);
+                    vocal_top, vocal_boost, &harmony);
     // A chorus states its hook again at the midpoint (restateChorusHead), so
     // the DNA stamped on the head is stamped there too; stamping only the head
     // turned the second statement into a different line.
@@ -315,8 +320,26 @@ void applyRhythmSyncLeadDna(MidiTrack& vocal, MidiTrack& motif,
       answer.bars = static_cast<uint8_t>(section.bars - section.bars / 2);
       auto answer_notes = collectSectionNotes(vocal, answer, vocal_notes.size());
       applyDnaPattern(answer_notes, vocal_center + vocal_shift, *vocal_pattern, params.vocal_low,
-                      params.vocal_high, vocal_boost, &harmony);
+                      vocal_top, vocal_boost, &harmony);
     }
+  };
+  // A hook's peak is what the stamp makes it, so hooks are stamped first and
+  // every other section under the peak of the hook it leads into.
+  for (size_t section_idx = 0; section_idx < sections.size(); ++section_idx) {
+    if (isHook(sections[section_idx])) stampVocal(section_idx, params.vocal_high);
+  }
+  const ChorusPeaks peaks = realizedChorusPeaks(vocal.notes(), sections);
+  for (size_t section_idx = 0; section_idx < sections.size(); ++section_idx) {
+    const Section& section = sections[section_idx];
+    if (isHook(section)) continue;
+    stampVocal(section_idx,
+               std::max(vocalCeilingAt(section.start_tick, sections, peaks, params.vocal_high),
+                        params.vocal_low));
+  }
+
+  for (size_t section_idx = 0; section_idx < sections.size(); ++section_idx) {
+    const Section& section = sections[section_idx];
+    const bool motif_escalates = escalates(section_idx, TrackMask::Motif);
 
     // Motif register shaping uses the bar-uniform variant: the motif is the
     // locked riff, and per-note resolution would scatter its cycles into

@@ -2019,6 +2019,68 @@ TEST(RestateChorusHeadTest, LeadDnaStampsTheMidpointLikeTheHead) {
   }
 }
 
+TEST(RhythmSyncLeadTest, AStampedSectionStaysUnderTheHookItLeadsInto) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 4, 7});
+
+  std::vector<Section> sections;
+  const SectionType types[] = {SectionType::A, SectionType::B, SectionType::Chorus};
+  for (uint8_t idx = 0; idx < 3; ++idx) {
+    Section section;
+    section.type = types[idx];
+    section.start_bar = static_cast<uint8_t>(4 * idx);
+    section.start_tick = 4 * idx * TICKS_PER_BAR;
+    section.bars = 4;
+    sections.push_back(section);
+  }
+  constexpr uint8_t kVocalLow = 57;
+  auto stamped = [&](uint8_t vocal_high) {
+    MidiTrack vocal;
+    MidiTrack motif;
+    for (const Section& section : sections) {
+      for (int idx = 0; idx < 16; ++idx) {
+        vocal.addNote(NoteEventTestHelper::create(
+            section.start_tick + static_cast<Tick>(idx) * TICK_QUARTER, TICK_QUARTER, 67, 90));
+      }
+    }
+    GeneratorParams params;
+    params.vocal_low = kVocalLow;
+    params.vocal_high = vocal_high;
+    applyRhythmSyncLeadDna(vocal, motif, sections, params, harmony);
+    return vocal.notes();
+  };
+  auto peakIn = [](const std::vector<NoteEvent>& notes, const Section& section) {
+    int peak = 0;
+    for (const NoteEvent& note : notes) {
+      if (note.start_tick >= section.start_tick && note.start_tick < section.endTick()) {
+        peak = std::max<int>(peak, note.note);
+      }
+    }
+    return peak;
+  };
+
+  // A range the pre-chorus climb does not fit under: its octave is the singer's top.
+  constexpr uint8_t kNarrowHigh = 79;
+  const std::vector<NoteEvent> narrow = stamped(kNarrowHigh);
+  const ChorusPeaks peaks = realizedChorusPeaks(narrow, sections);
+  for (const Section& section : sections) {
+    if (section.type == SectionType::Chorus) continue;
+    EXPECT_LE(peakIn(narrow, section),
+              vocalCeilingAt(section.start_tick, sections, peaks, kNarrowHigh))
+        << "section at bar " << static_cast<int>(section.start_bar);
+  }
+  EXPECT_LT(peakIn(narrow, sections[1]), peakIn(narrow, sections[2]));
+
+  // Control: with room for both figures the climb keeps its whole octave.
+  constexpr uint8_t kWideHigh = 91;
+  const int climb_base = (kVocalLow + kWideHigh) / 2 - 1;
+  const std::vector<NoteEvent> wide = stamped(kWideHigh);
+  EXPECT_GE(peakIn(wide, sections[1]), climb_base + 11);
+  EXPECT_LT(peakIn(wide, sections[1]), peakIn(wide, sections[2]));
+}
+
 }  // namespace
 }  // namespace midisketch
 
