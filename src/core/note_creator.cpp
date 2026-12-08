@@ -12,6 +12,7 @@
 #include "core/i_harmony_context.h"
 #include "core/midi_track.h"
 #include "core/pitch_utils.h"
+#include "track/vocal/vocal_helpers.h"
 
 namespace midisketch {
 
@@ -327,8 +328,13 @@ void finalizeResult(CreateNoteResult& result, NoteEvent event, uint8_t final_pit
 }  // namespace
 
 bool doublesVocalPitchClass(const ICollisionDetector& harmony, uint8_t pitch, Tick start,
-                            Tick duration) {
+                            Tick duration, Tick next_onset) {
   Tick end = start + duration;
+  if (next_onset > start + kMaxEarlyVocalGrooveShift) {
+    end = std::min(end, next_onset - kMaxEarlyVocalGrooveShift);
+  }
+  // The note's own onset is always its question, however short the note.
+  end = std::max(end, start + 1);
   uint8_t vocal_low = harmony.getLowestPitchForTrackInRange(start, end, TrackRole::Vocal);
   if (vocal_low == 0) return false;  // No vocal sounding across this span
   uint8_t vocal_high = harmony.getHighestPitchForTrackInRange(start, end, TrackRole::Vocal);
@@ -782,7 +788,8 @@ std::vector<PitchCandidate> getSafePitchCandidates(const ICollisionDetector& har
     // lead rather than shadowing it an octave below, and no other role is voiced
     // against the vocal that way.
     if (preference == PitchPreference::PreferRootFifth) {
-      candidate.doubles_vocal = doublesVocalPitchClass(harmony, pitch, start, duration);
+      candidate.doubles_vocal =
+          doublesVocalPitchClass(harmony, pitch, start, duration, start + duration);
     }
 
     // Annotate cross-boundary safety for notes with meaningful duration

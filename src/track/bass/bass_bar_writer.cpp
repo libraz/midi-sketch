@@ -205,7 +205,8 @@ uint8_t getApproachNote(uint8_t current_root, uint8_t next_root, int8_t target_d
 /// instead, so the pitch that ends up sounding is held to it either way.
 uint8_t separateFromVocalDoubling(const IHarmonyContext& harmony, uint8_t pitch, Tick start,
                                   Tick duration) {
-  if (!doublesVocalPitchClass(harmony, pitch, start, duration)) {
+  // A written length runs to the next onset.
+  if (!doublesVocalPitchClass(harmony, pitch, start, duration, start + duration)) {
     return pitch;
   }
   int lowered = static_cast<int>(pitch) - 12;
@@ -1104,8 +1105,9 @@ void applyBassMicrovariation(MidiTrack& track, Tick bar_start, IHarmonyContext& 
       // nothing downstream of the random stream moves.
       uint8_t other = (new_pitch == static_cast<uint8_t>(up)) ? static_cast<uint8_t>(down)
                                                               : static_cast<uint8_t>(up);
-      if (doublesVocalPitchClass(harmony, new_pitch, note_start, note_duration) &&
-          !doublesVocalPitchClass(harmony, other, note_start, note_duration)) {
+      const Tick next_onset = note_start + note_duration;
+      if (doublesVocalPitchClass(harmony, new_pitch, note_start, note_duration, next_onset) &&
+          !doublesVocalPitchClass(harmony, other, note_start, note_duration, next_onset)) {
         new_pitch = other;
       }
     } else if (up_ok) {

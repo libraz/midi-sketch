@@ -160,6 +160,11 @@ NoteEvent createNoteWithoutHarmonyAndAdd(MidiTrack& track, Tick start, Tick dura
  * over the whole span the note sounds rather than sampled at its onset: a vocal
  * note entering halfway through doubles it just as audibly.
  *
+ * This is a question about the bass note's role, so it is asked of the note
+ * that owns the vocal entry: one the groove feel pushed ahead of the next bass
+ * onset belongs to that note. Whether two notes clash is a different question
+ * and stays the collision detector's, which counts any overlap.
+ *
  * Exposed because the rule has to hold at two points that cannot see each
  * other: the bass writers clear it on the pitch they ask for, and the candidate
  * search has to keep it when it returns a different pitch than the one asked.
@@ -168,9 +173,10 @@ NoteEvent createNoteWithoutHarmonyAndAdd(MidiTrack& track, Tick start, Tick dura
  * @param pitch Candidate MIDI pitch
  * @param start Note start tick
  * @param duration Note duration in ticks
+ * @param next_onset Tick of the bass onset that follows this note
  */
 bool doublesVocalPitchClass(const ICollisionDetector& harmony, uint8_t pitch, Tick start,
-                            Tick duration);
+                            Tick duration, Tick next_onset);
 
 /**
  * @brief Get safe pitch candidates for a desired pitch.

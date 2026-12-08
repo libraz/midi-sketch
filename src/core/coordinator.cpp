@@ -1056,9 +1056,11 @@ int findConsonantChordTone(IHarmonyCoordinator& harmony, uint8_t snapped, uint8_
                            Tick start, Tick duration, TrackRole role, uint8_t range_low = 0,
                            uint8_t range_high = 127,
                            const std::vector<uint8_t>* taken_pcs = nullptr,
-                           bool avoid_vocal_double = false) {
+                           std::optional<Tick> vocal_double_next_onset = std::nullopt) {
+  // Bass only: asked when the caller names the bass onset that follows the note.
   auto shadowsVocal = [&](uint8_t pitch) {
-    return avoid_vocal_double && doublesVocalPitchClass(harmony, pitch, start, duration);
+    return vocal_double_next_onset &&
+           doublesVocalPitchClass(harmony, pitch, start, duration, *vocal_double_next_onset);
   };
   auto chord_tones = harmony.getChordTonesAt(start);
   int orig_octave = original / 12;
@@ -1741,26 +1743,35 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
         //
         // The bass writer clears it an octave down (separateFromVocalDoubling),
         // which keeps the note's function; another chord tone is the fallback.
+        Tick next_onset = fb.bar_start + TICKS_PER_BAR;
+        for (size_t later : bar_note_indices) {
+          if (notes[later].start_tick > note.start_tick) {
+            next_onset = notes[later].start_tick;
+            break;
+          }
+        }
         if (fb.role == TrackRole::Bass &&
-            doublesVocalPitchClass(harmony, candidate, note.start_tick, note.duration)) {
+            doublesVocalPitchClass(harmony, candidate, note.start_tick, note.duration,
+                                   next_onset)) {
           const int lowered = static_cast<int>(candidate) - 12;
           int cleared = -1;
           if (lowered >= range_low &&
               !doublesVocalPitchClass(harmony, static_cast<uint8_t>(lowered), note.start_tick,
-                                      note.duration) &&
+                                      note.duration, next_onset) &&
               harmony.isConsonantWithOtherTracks(static_cast<uint8_t>(lowered), note.start_tick,
                                                  note.duration, fb.role)) {
             cleared = lowered;
           } else {
             cleared = findConsonantChordTone(harmony, candidate, wanted, note.start_tick,
                                              note.duration, fb.role, range_low, note_range_high,
-                                             &onset_taken_pcs, /*avoid_vocal_double=*/true);
+                                             &onset_taken_pcs, next_onset);
           }
           if (cleared >= 0) {
             uint8_t settled =
                 clearOfOnsetVoices(harmony, static_cast<uint8_t>(cleared), note.start_tick,
                                    sounding, range_low, note_range_high);
-            if (!doublesVocalPitchClass(harmony, settled, note.start_tick, note.duration)) {
+            if (!doublesVocalPitchClass(harmony, settled, note.start_tick, note.duration,
+                                        next_onset)) {
               candidate = settled;
               // The onset's record was written before this step, so correct it
               // rather than leave the following voices avoiding a pitch that is

@@ -15,6 +15,7 @@
 #include "core/midi_track.h"
 #include "core/timing_constants.h"
 #include "test_support/stub_harmony_context.h"
+#include "track/vocal/vocal_helpers.h"
 
 using namespace midisketch;
 
@@ -585,4 +586,55 @@ TEST_F(NoteCreatorTest, PreserveContourPreference) {
 
   // Verify we got candidates (may or may not include octave shifts)
   EXPECT_GT(candidates.size(), 0u);
+}
+
+class VocalDoublingSpanTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    Section chorus;
+    chorus.type = SectionType::Chorus;
+    chorus.start_tick = 0;
+    chorus.bars = 8;
+    chorus.name = "Chorus";
+    arrangement_ = Arrangement({chorus});
+    progression_ = getChordProgression(0);
+    harmony_.initialize(arrangement_, progression_, Mood::StraightPop);
+  }
+
+  /// A bass C3 struck on the bar's second beat, with the vocal's C4 entering at @p vocal_start.
+  bool doubles(Tick vocal_start, Tick bass_duration = TICK_QUARTER, Tick step = TICK_QUARTER) {
+    harmony_.registerNote(vocal_start, TICK_QUARTER, 60, TrackRole::Vocal);
+    return doublesVocalPitchClass(harmony_, 48, kBassStart, bass_duration, kBassStart + step);
+  }
+
+  static constexpr Tick kBassStart = TICKS_PER_BEAT;
+  Arrangement arrangement_;
+  ChordProgression progression_;
+  HarmonyContext harmony_;
+};
+
+TEST_F(VocalDoublingSpanTest, AnEntryTheFeelPushedAheadOfTheNextBeatBelongsToTheNextNote) {
+  EXPECT_FALSE(doubles(kBassStart + TICK_QUARTER - kMaxEarlyVocalGrooveShift));
+}
+
+TEST_F(VocalDoublingSpanTest, TheSmallerEarlyShiftIsHandedOnAsWell) {
+  EXPECT_FALSE(doubles(kBassStart + TICK_QUARTER - kMaxEarlyVocalGrooveShift / 2));
+}
+
+TEST_F(VocalDoublingSpanTest, AnEntryTheFeelPushedLateOnThisBeatIsStillThisNotes) {
+  EXPECT_TRUE(doubles(kBassStart + TICK_SIXTEENTH / 2));
+}
+
+TEST_F(VocalDoublingSpanTest, AWrittenPickupBeforeTheNextBeatIsStillThisNotes) {
+  // The shortest value the vocal writes ahead of a beat, a triplet sixteenth.
+  EXPECT_TRUE(doubles(kBassStart + TICK_QUARTER - TICK_SIXTEENTH * 2 / 3));
+}
+
+TEST_F(VocalDoublingSpanTest, ANoteNoLongerThanTheShiftStillAnswersForItsOwnOnset) {
+  EXPECT_TRUE(doubles(kBassStart, TICK_SIXTEENTH / 2, TICK_SIXTEENTH / 2));
+}
+
+TEST_F(VocalDoublingSpanTest, AnOnsetAtTheStartOfTheSongIsAskedWithoutWrapping) {
+  harmony_.registerNote(0, TICK_QUARTER, 60, TrackRole::Vocal);
+  EXPECT_TRUE(doublesVocalPitchClass(harmony_, 48, 0, TICK_SIXTEENTH / 4, TICK_SIXTEENTH / 4));
 }
