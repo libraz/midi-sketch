@@ -263,51 +263,32 @@ BassPattern avoidPedalUnderArpeggio(BassPattern pattern, const Section& section,
 // RiffPolicy Pattern Selection (Generic Template)
 // ============================================================================
 
-/// Core implementation of pattern selection with RiffPolicy support.
-/// Extracts common logic for Locked/Evolving/Free mode handling.
-/// @tparam PatternSelector Callable returning BassPattern (invoked for new selection)
-/// @param cache Riff cache to store/retrieve cached pattern
+/// Core of pattern selection under the riff policy (see BassRiffCache for the table).
+/// @tparam PatternSelector Callable returning BassPattern (invoked for a new draw)
+/// @param cache The figures held so far, one per section role
+/// @param section_type Decides the role, and with it which held figure is asked for
 /// @param sec_idx Current section index
 /// @param params Generator parameters (contains riff_policy)
 /// @param rng Random number generator
-/// @param selector Callable that returns a new pattern when selection is needed
+/// @param selector Callable that returns a new pattern when a draw is needed
 /// @return Selected bass pattern
 template <typename PatternSelector>
-BassPattern selectPatternWithPolicyCore(BassRiffCache& cache, size_t sec_idx,
-                                        const GeneratorParams& params, std::mt19937& rng,
-                                        PatternSelector&& selector) {
-  BassPattern pattern;
-
-  RiffPolicy policy = params.riff_policy;
-
-  // Handle Locked variants (LockedContour, LockedPitch, LockedAll) as same behavior
-  bool is_locked = isLockedRiffPolicy(policy);
-
-  if (is_locked && cache.cached) {
-    // Locked: always use cached pattern
-    pattern = cache.pattern;
-  } else if (policy == RiffPolicy::Evolving && cache.cached) {
-    // Evolving: 30% chance to select new pattern every 2 sections
-    if (sec_idx % 2 == 0 && rng_util::rollProbability(rng, 0.3f)) {
-      // Allow evolution - select new pattern
-      pattern = selector();
-      cache.pattern = pattern;
-    } else {
-      // Keep using cached pattern
-      pattern = cache.pattern;
-    }
-  } else {
-    // Free: select pattern normally (per-section)
-    pattern = selector();
+BassPattern selectPatternWithPolicyCore(BassRiffCache& cache, SectionType section_type,
+                                        size_t sec_idx, const GeneratorParams& params,
+                                        std::mt19937& rng, PatternSelector&& selector) {
+  const RiffPolicy policy = params.riff_policy;
+  if (policy == RiffPolicy::Free) {
+    return selector();
   }
 
-  // Cache the first valid pattern for Locked/Evolving modes
-  if (!cache.cached) {
-    cache.pattern = pattern;
-    cache.cached = true;
+  const size_t role = static_cast<size_t>(toBassSection(section_type));
+  const bool redraw = cache.cached[role] && policy == RiffPolicy::Evolving && sec_idx % 2 == 0 &&
+                      rng_util::rollProbability(rng, 0.3f);
+  if (!cache.cached[role] || redraw) {
+    cache.pattern[role] = selector();
+    cache.cached[role] = true;
   }
-
-  return pattern;
+  return cache.pattern[role];
 }
 
 /// Apply PeakLevel-based pattern promotion for thicker bass in peak sections.
@@ -334,7 +315,7 @@ BassPattern applyPeakLevelPromotion(BassPattern pattern, PeakLevel peak_level) {
 }  // namespace
 
 /// Select pattern based on RiffPolicy, using cache for Locked/Evolving modes.
-/// @param cache Riff cache to store/retrieve cached pattern
+/// @param cache The figures held so far, one per section role
 /// @param section Current section info
 /// @param sec_idx Current section index
 /// @param params Generator parameters (contains riff_policy)
@@ -353,10 +334,11 @@ BassPattern selectPatternWithPolicy(BassRiffCache& cache, const Section& section
     }
   }
 
-  BassPattern base_pattern = selectPatternWithPolicyCore(cache, sec_idx, params, rng, [&]() {
-    return selectPattern(section.type, params.drums_enabled, params.mood,
-                         section.getEffectiveBackingDensity(), rng);
-  });
+  BassPattern base_pattern =
+      selectPatternWithPolicyCore(cache, section.type, sec_idx, params, rng, [&]() {
+        return selectPattern(section.type, params.drums_enabled, params.mood,
+                             section.getEffectiveBackingDensity(), rng);
+      });
 
   // RhythmSync paradigm: adjust bass density based on BPM.
   // High BPM (>=150): promote sparse patterns to Driving for rhythmic pulse.
@@ -408,9 +390,9 @@ BassPattern selectPatternWithPolicyForVocal(BassRiffCache& cache, const Section&
     }
   }
 
-  BassPattern pattern = selectPatternWithPolicyCore(cache, sec_idx, params, rng, [&]() {
-    return selectPatternForVocalDensity(vocal_density, section, params, rng);
-  });
+  BassPattern pattern = selectPatternWithPolicyCore(
+      cache, section.type, sec_idx, params, rng,
+      [&]() { return selectPatternForVocalDensity(vocal_density, section, params, rng); });
 
   // RhythmSync paradigm: adjust bass density based on BPM.
   // High BPM (>=150): promote sparse to Driving. Mid-high: prevent over-degradation.

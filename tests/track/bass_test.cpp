@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <map>
 #include <random>
 #include <set>
@@ -1991,6 +1992,89 @@ TEST(BassPatternSelectionTest, DrumlessBalladKeepsASustainedBass) {
     }
   }
   EXPECT_EQ(checked, 5u * 3u * 12u);
+}
+
+// A riff the policy holds is held per section role: every return of a role
+// plays the figure first drawn for it, drawn from that role's own row.
+TEST(BassPatternSelectionTest, HeldRiffReturnsPerSectionRoleFromItsOwnRow) {
+  GeneratorParams params;
+  params.mood = Mood::ElectroPop;
+  params.paradigm = GenerationParadigm::Traditional;
+  params.drums_enabled = true;
+
+  const BassGenrePatterns& table = getBassGenrePatterns(getMoodBassGenre(params.mood));
+  auto in_row = [&](BassSection role, BassPattern pattern) {
+    const BassPatternChoice& row = table.sections[static_cast<int>(role)];
+    const auto id = static_cast<BassPatternId>(static_cast<uint8_t>(pattern));
+    return id == row.primary || id == row.secondary || id == row.tertiary;
+  };
+  const BassPattern chorus_primary = static_cast<BassPattern>(
+      static_cast<uint8_t>(table.sections[static_cast<int>(BassSection::Chorus)].primary));
+  ASSERT_FALSE(in_row(BassSection::A, chorus_primary))
+      << "The verse and chorus rows must differ, or a leak between them cannot show";
+
+  struct Slot {
+    SectionType type;
+    BassSection role;
+    PeakLevel peak;
+  };
+  const Slot form[] = {
+      {SectionType::Intro, BassSection::Intro, PeakLevel::None},
+      {SectionType::A, BassSection::A, PeakLevel::None},
+      {SectionType::B, BassSection::B, PeakLevel::None},
+      {SectionType::Chorus, BassSection::Chorus, PeakLevel::None},
+      {SectionType::A, BassSection::A, PeakLevel::None},
+      {SectionType::B, BassSection::B, PeakLevel::None},
+      {SectionType::Chorus, BassSection::Chorus, PeakLevel::None},
+      {SectionType::Chorus, BassSection::Chorus, PeakLevel::Max},
+      {SectionType::Outro, BassSection::Outro, PeakLevel::None},
+  };
+
+  for (RiffPolicy policy : {RiffPolicy::LockedContour, RiffPolicy::LockedPitch,
+                            RiffPolicy::LockedAll, RiffPolicy::Evolving}) {
+    params.riff_policy = policy;
+    for (bool with_vocal : {false, true}) {
+      int chorus_off_verse_row = 0;
+      for (uint32_t seed = 1; seed <= 40; ++seed) {
+        std::mt19937 rng(seed);
+        BassRiffCache cache;
+        std::map<BassSection, BassPattern> held;
+        for (size_t idx = 0; idx < std::size(form); ++idx) {
+          Section section{};
+          section.type = form[idx].type;
+          section.bars = 8;
+          section.backing_density = BackingDensity::Normal;
+          section.track_mask = TrackMask::Bass | TrackMask::Drums;
+          const BassPattern base =
+              with_vocal ? selectPatternWithPolicyForVocal(cache, section, idx, params, 0.5f, rng)
+                         : selectPatternWithPolicy(cache, section, idx, params, rng);
+          SCOPED_TRACE(testing::Message() << "policy " << static_cast<int>(policy) << " vocal "
+                                          << with_vocal << " seed " << seed << " section " << idx);
+          EXPECT_TRUE(in_row(form[idx].role, base)) << "pattern " << static_cast<int>(base);
+
+          section.peak_level = form[idx].peak;
+          if (form[idx].peak != PeakLevel::None) {
+            // The peak asks again for the same role: the held figure, promoted.
+            BassRiffCache peak_cache = cache;
+            std::mt19937 peak_rng = rng;
+            const BassPattern lifted =
+                with_vocal ? selectPatternWithPolicyForVocal(peak_cache, section, idx, params, 0.5f,
+                                                             peak_rng)
+                           : selectPatternWithPolicy(peak_cache, section, idx, params, peak_rng);
+            EXPECT_EQ(lifted, promoteBassPatternForPeakLevel(held[form[idx].role], form[idx].peak));
+          }
+
+          if (isLockedRiffPolicy(policy) && held.count(form[idx].role) > 0) {
+            EXPECT_EQ(base, held[form[idx].role]) << "A locked role changed its figure";
+          }
+          held[form[idx].role] = base;
+        }
+        if (!in_row(BassSection::A, held[BassSection::Chorus])) ++chorus_off_verse_row;
+      }
+      EXPECT_GT(chorus_off_verse_row, 0)
+          << "policy " << static_cast<int>(policy) << ": no chorus drew outside the verse row";
+    }
+  }
 }
 
 TEST(BassPatternSelectionTest, ArpeggioPedalVetoAgreesBetweenVocalAndNoVocalSelectors) {
