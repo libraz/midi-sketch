@@ -1,19 +1,17 @@
 /**
  * @file pitch_crossing_regression_test.cpp
- * @brief Regression tests for accompaniment-above-vocal pitch crossings.
+ * @brief Accompaniment must not sound above the vocal it overlaps.
  *
- * Mirrors scripts/check_pitch_crossing.py: an accompaniment note (Motif, Aux,
- * Chord, Arpeggio, Guitar) that temporally overlaps a vocal note must not sound ABOVE
- * it (the vocal owns the top register in pop arrangement).
+ * Mirrors scripts/check_pitch_crossing.py: Motif, Aux, Chord, Arpeggio and
+ * Guitar notes that temporally overlap a vocal note stay at or below it. The
+ * motif is held to this only where motifKeepsUnderVocal() says so: under
+ * RhythmSync it is the axis the vocal is written against and keeps the
+ * register it was written in.
  *
- * The specific seeds below reproduced violations before the June 2026 fixes:
- * - RhythmLock (BP1) seed 10: the motif-vocal dissonance pass raised motif C4
- *   to A4 over a D4 vocal because the strict register [MOTIF_LOW, ceiling]
- *   contained only clashing chord tones (pinched range). Fixed by relaxing the
- *   resolution floor one octave below MOTIF_LOW in resolveMotifAboveVocal.
+ * Seeds kept from past violations:
+ * - RhythmLock (BP1) seed 10: a pinched search range raised a pitch over the vocal.
  * - IdolStandard (BP4) seed 8: the aux monotony tracker raised A4 to C5 over
- *   an A4 vocal because only the section-level ceiling (vocal HIGHEST pitch)
- *   was applied. Fixed by a per-onset vocal ceiling in the aux note loop.
+ *   an A4 vocal under a section-level ceiling.
  */
 
 #include <gtest/gtest.h>
@@ -22,6 +20,7 @@
 #include <vector>
 
 #include "core/preset_data.h"
+#include "core/section_types.h"
 #include "core/types.h"
 #include "midisketch.h"
 
@@ -35,9 +34,10 @@ struct Crossing {
   uint8_t vocal_pitch;
 };
 
-// Count accompaniment notes sounding above a temporally overlapping vocal
-// note (threshold 0, same criterion as scripts/check_pitch_crossing.py).
-std::vector<Crossing> findCrossings(const Song& song) {
+// Collect accompaniment notes sounding above a temporally overlapping vocal
+// note (threshold 0, same criterion as scripts/check_pitch_crossing.py). The
+// motif is included only when it is voiced under the vocal.
+std::vector<Crossing> findCrossings(const Song& song, bool motif_keeps_under_vocal) {
   std::vector<Crossing> crossings;
   const auto& vocal_notes = song.vocal().notes();
 
@@ -47,6 +47,7 @@ std::vector<Crossing> findCrossings(const Song& song) {
   };
 
   for (const auto& [track, name] : tracks) {
+    if (track == &song.motif() && !motif_keeps_under_vocal) continue;
     for (const auto& note : track->notes()) {
       Tick note_end = note.start_tick + note.duration;
       for (const auto& v_note : vocal_notes) {
@@ -72,10 +73,11 @@ std::string describeCrossings(const std::vector<Crossing>& crossings) {
 
 // With no vocal or no chord notes there is nothing to cross, so the check must
 // be given a song that has both.
-void expectNoCrossings(const Song& song, const std::string& label) {
+void expectNoCrossings(const MidiSketch& sketch, const std::string& label) {
+  const Song& song = sketch.getSong();
   ASSERT_FALSE(song.vocal().notes().empty()) << label << ": the vocal is empty";
   ASSERT_FALSE(song.chord().notes().empty()) << label << ": the chord track is empty";
-  const auto crossings = findCrossings(song);
+  const auto crossings = findCrossings(song, motifKeepsUnderVocal(sketch.getParams().paradigm));
   EXPECT_TRUE(crossings.empty()) << label << "\n" << describeCrossings(crossings);
 }
 
@@ -92,23 +94,24 @@ class PitchCrossingRegressionTest : public ::testing::Test {
   MidiSketch sketch_;
 };
 
-// RhythmLock pinched-range regression: motif raised above the vocal because
-// no consonant chord tone existed in [MOTIF_LOW, vocal_floor].
-TEST_F(PitchCrossingRegressionTest, RhythmLockMotifStaysAtOrBelowVocal) {
+// RhythmLock writes the vocal against its riff, so the riff is the one track
+// not held under the vocal; everything voiced after it still is.
+TEST_F(PitchCrossingRegressionTest, RhythmLockKeepsEveryTrackButItsAxisRiffAtOrBelowVocal) {
   generateSong(/*seed=*/10, /*style=*/0, /*chord=*/0, /*blueprint=*/1);
-  expectNoCrossings(sketch_.getSong(), "blueprint=1 seed=10");
+  ASSERT_FALSE(motifKeepsUnderVocal(sketch_.getParams().paradigm));
+  expectNoCrossings(sketch_, "blueprint=1 seed=10");
 }
 
 // IdolStandard aux regression: monotony tracker raised aux above a locally
 // lower vocal note (section-level ceiling only).
 TEST_F(PitchCrossingRegressionTest, IdolStandardAuxStaysAtOrBelowVocal) {
   generateSong(/*seed=*/8, /*style=*/0, /*chord=*/0, /*blueprint=*/4);
-  expectNoCrossings(sketch_.getSong(), "blueprint=4 seed=8");
+  expectNoCrossings(sketch_, "blueprint=4 seed=8");
 }
 
 // Broader safety net across the blueprints that dominated the residual
 // violations (RhythmSync BP1/5/7, MelodyDriven BP2/4) and the seeds that
-// reproduced them.
+// reproduced them. The MelodyDriven ones carry a motif that is held under the vocal.
 TEST_F(PitchCrossingRegressionTest, NoCrossingsAcrossProblemBlueprints) {
   constexpr uint32_t kSeeds[] = {1, 4, 6, 7, 10};
   constexpr uint8_t kBlueprints[] = {1, 2, 4, 5, 7};
@@ -116,7 +119,7 @@ TEST_F(PitchCrossingRegressionTest, NoCrossingsAcrossProblemBlueprints) {
   for (uint8_t blueprint : kBlueprints) {
     for (uint32_t seed : kSeeds) {
       generateSong(seed, /*style=*/0, /*chord=*/0, blueprint);
-      expectNoCrossings(sketch_.getSong(),
+      expectNoCrossings(sketch_,
                         "blueprint=" + std::to_string(blueprint) + " seed=" + std::to_string(seed));
     }
   }
