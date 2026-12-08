@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 # cli_utils module resolve whether run from repo root or scripts/.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cli_utils import ProgressCounter, isolated_work_dir, run_cli
-from music_analyzer import BLUEPRINT_NAMES
+from music_analyzer import BLUEPRINT_NAMES, BLUEPRINT_PROFILES
 
 
 # MIDI note name lookup
@@ -164,6 +164,19 @@ def find_crossings(
     return violations
 
 
+def tracks_under_the_vocal(check_tracks: list[str], blueprint) -> list[str]:
+    """The tracks a vocal ceiling applies to under the given blueprint.
+
+    Under RhythmSync the motif is the coordinate axis the vocal is written
+    against and the generator puts no vocal ceiling on it, so it is not judged
+    by one. An unknown blueprint keeps every track.
+    """
+    profile = BLUEPRINT_PROFILES.get(blueprint)
+    if profile is not None and profile.paradigm == "RhythmSync":
+        return [t for t in check_tracks if t != "motif"]
+    return check_tracks
+
+
 def analyze_output_json(
     data: dict,
     check_tracks: list[str],
@@ -171,6 +184,8 @@ def analyze_output_json(
 ) -> tuple[list[Violation], dict[str, TrackSummary], int, int]:
     """Analyze output.json data for pitch crossings."""
     tracks = data.get("tracks", [])
+    check_tracks = tracks_under_the_vocal(
+        check_tracks, data.get("metadata", {}).get("blueprint"))
 
     # Find vocal track
     vocal_notes = []

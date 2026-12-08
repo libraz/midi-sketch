@@ -500,7 +500,9 @@ class ArrangementAnalyzer(BaseAnalyzer):
 
         In pop music, sub-melodies should stay below the vocal to maintain
         clarity. This checks beat-by-beat overlap and overall range
-        encroachment.
+        encroachment. Under RhythmSync the motif is the coordinate axis the
+        vocal is written against and the generator puts no vocal ceiling on
+        it, so it is not judged by one here; Aux still is.
         """
         vocal = self.notes_by_channel.get(0, [])
         if not vocal:
@@ -535,7 +537,12 @@ class ArrangementAnalyzer(BaseAnalyzer):
             },
         ]
 
+        motif_is_axis = (self.profile is not None
+                         and self.profile.paradigm == "RhythmSync")
+
         for config in submelody_configs:
+            if config['name'] == 'Motif' and motif_is_axis:
+                continue
             sub_notes = self.notes_by_channel.get(config['channel'], [])
             if not sub_notes:
                 continue

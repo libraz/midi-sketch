@@ -213,6 +213,46 @@ class TestSubmelodyVocalCrossing(unittest.TestCase):
         ]
         self.assertEqual(len(above_issues), 0)
 
+    def _motif_above_vocal_issues(self, blueprint):
+        notes = []
+        for beat in range(16):
+            tick = beat * TICKS_PER_BEAT
+            notes.append(_make_note(0, tick, TICKS_PER_BEAT, 65))
+            notes.append(_make_note(3, tick, TICKS_PER_BEAT, 74))
+        result = MusicAnalyzer(notes, blueprint=blueprint).analyze_all()
+        return [
+            iss for iss in result.issues
+            if iss.subcategory == "submelody_vocal_crossing"
+            and iss.track == "Motif/Vocal"
+        ]
+
+    def test_coordinate_axis_motif_is_not_judged_by_a_vocal_ceiling(self):
+        """Under RhythmSync the generator puts no ceiling on the motif."""
+        for blueprint in (1, 5, 7, 9):
+            self.assertEqual(self._motif_above_vocal_issues(blueprint), [],
+                             f"blueprint {blueprint}")
+
+    def test_accompanying_motif_keeps_the_vocal_ceiling(self):
+        """Every other paradigm still reports a motif above the vocal."""
+        for blueprint in (0, 2, 3, 4, 6, 8):
+            self.assertTrue(self._motif_above_vocal_issues(blueprint),
+                            f"blueprint {blueprint}")
+
+    def test_aux_keeps_the_vocal_ceiling_under_rhythm_sync(self):
+        """Only the axis track is exempt; Aux is still an accompaniment."""
+        notes = []
+        for beat in range(16):
+            tick = beat * TICKS_PER_BEAT
+            notes.append(_make_note(0, tick, TICKS_PER_BEAT, 65))
+            notes.append(_make_note(5, tick, TICKS_PER_BEAT, 72))
+        result = MusicAnalyzer(notes, blueprint=1).analyze_all()
+        aux = [
+            iss for iss in result.issues
+            if iss.subcategory == "submelody_vocal_crossing"
+            and iss.track == "Aux/Vocal" and "sounds above" in iss.message
+        ]
+        self.assertTrue(aux)
+
 
 class TestMotifVocalInterference(unittest.TestCase):
     """Test motif/vocal clash detection with harmonic context."""
