@@ -11,7 +11,6 @@
 #include <map>
 #include <random>
 #include <set>
-#include <sstream>
 #include <unordered_map>
 
 #include "core/config_converter.h"
@@ -35,6 +34,7 @@
 #include "test_support/test_helpers.h"
 #include "track/melody/melody_utils.h"
 #include "track/vocal/phrase_variation.h"
+#include "track/vocal/vocal_helpers.h"
 
 namespace midisketch {
 namespace {
@@ -584,65 +584,59 @@ TEST_F(VocalTest, VocaloidStylesGenerateValidNoOverlapOutput) {
 // Section Cadence Tests
 // ============================================================================
 
-TEST_F(VocalTest, SectionFinalNoteIsChordTone) {
-  constexpr double kMinChordToneFinalRate = 0.7;
-  // Test that the final note of each section resolves to a chord tone
-  params_.seed = 98765;
-  params_.structure = StructurePattern::StandardPop;
-  params_.chord_id = 0;  // Canon progression
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& vocal = gen.getSong().vocal();
-  const auto& sections = gen.getSong().arrangement().sections();
-
-  ASSERT_FALSE(vocal.empty()) << "Vocal track should have notes";
-  ASSERT_FALSE(sections.empty()) << "Should have sections";
-
-  const auto& harmony = gen.getHarmonyContext();
+TEST_F(VocalTest, TheLastNoteBeforeTheVocalStopsIsAChordTone) {
+  // A note with nothing after it has nowhere to resolve, so the line lands on
+  // the chord. Only a section the vocal stops after is asked: before a sung
+  // section the last note by tick is that section's pickup, and a pre-chorus
+  // ends on the leading tone into its chorus by design.
+  struct Form {
+    StructurePattern structure;
+    uint8_t blueprint;
+  };
+  const Form kForms[] = {{StructurePattern::RepeatChorus, 0},
+                         {StructurePattern::DriveUpbeat, 0},
+                         {StructurePattern::StandardPop, 1}};
+  auto isSung = [](const Section& section) {
+    return sectionHasVocals(section.type) && hasTrack(section.track_mask, TrackMask::Vocal);
+  };
   int examined = 0;
-  int chord_tone_finals = 0;
-  std::ostringstream misses;
+  for (const Form& form : kForms) {
+    for (uint32_t seed = 1; seed <= 20; ++seed) {
+      params_.structure = form.structure;
+      params_.blueprint_id = form.blueprint;
+      params_.seed = seed;
+      Generator gen;
+      gen.generate(params_);
+      const auto& harmony = gen.getHarmonyContext();
+      const auto& sections = gen.getSong().arrangement().sections();
 
-  for (const auto& section : sections) {
-    // Skip sections without vocals (Intro, Interlude, Outro, Chant, MixBreak)
-    if (section.type == SectionType::Intro || section.type == SectionType::Interlude ||
-        section.type == SectionType::Outro || section.type == SectionType::Chant ||
-        section.type == SectionType::MixBreak) {
-      continue;
-    }
-
-    Tick section_start = section.start_tick;
-    Tick section_end = section.endTick();
-
-    const NoteEvent* last_note = nullptr;
-    for (const auto& note : vocal.notes()) {
-      if (note.start_tick >= section_start && note.start_tick < section_end) {
-        if (last_note == nullptr || note.start_tick > last_note->start_tick) {
-          last_note = &note;
+      for (size_t idx = 0; idx < sections.size(); ++idx) {
+        if (!isSung(sections[idx])) continue;
+        if (idx + 1 < sections.size() && isSung(sections[idx + 1])) continue;
+        const NoteEvent* last_note = nullptr;
+        for (const auto& note : gen.getSong().vocal().notes()) {
+          if (note.start_tick < sections[idx].start_tick ||
+              note.start_tick >= sections[idx].endTick()) {
+            continue;
+          }
+          if (last_note == nullptr || note.start_tick > last_note->start_tick) last_note = &note;
         }
+        if (last_note == nullptr) continue;
+
+        ++examined;
+        const int pitch_class = last_note->note % 12;
+        bool is_chord_tone = false;
+        for (int tone : harmony.getChordTonesAt(last_note->start_tick)) {
+          if (tone == pitch_class) is_chord_tone = true;
+        }
+        EXPECT_TRUE(is_chord_tone)
+            << "structure " << static_cast<int>(form.structure) << " blueprint "
+            << static_cast<int>(form.blueprint) << " seed " << seed << ": " << sections[idx].name
+            << " stops on pitch class " << pitch_class << " at tick " << last_note->start_tick;
       }
     }
-    if (last_note == nullptr) continue;
-
-    ++examined;
-    const int pc = last_note->note % 12;
-    bool is_chord_tone = false;
-    for (int tone : harmony.getChordTonesAt(last_note->start_tick)) {
-      if (tone == pc) is_chord_tone = true;
-    }
-    if (is_chord_tone) {
-      ++chord_tone_finals;
-    } else {
-      misses << " " << section.name << "(pc=" << pc << ")";
-    }
   }
-
-  ASSERT_GT(examined, 0) << "No vocal section had notes";
-  EXPECT_GE(static_cast<double>(chord_tone_finals) / examined, kMinChordToneFinalRate)
-      << chord_tone_finals << "/" << examined
-      << " section-final notes are chord tones; misses:" << misses.str();
+  EXPECT_GT(examined, 0) << "No section was followed by a rest of the vocal";
 }
 
 TEST_F(VocalTest, CadenceAppliedToMultipleSections) {
@@ -4056,88 +4050,6 @@ TEST_F(VocalTest, RhythmSyncBreathOpportunities) {
   ASSERT_GT(examined, 0u) << "No phrase boundary with a following onset was examined";
 }
 
-TEST_F(VocalTest, RhythmSyncVerseTravelsLessFarThanChorus) {
-  // The locked-rhythm pitch selector reads the section type, and the verse is
-  // the section it is meant to hold back: the chorus should carry a direction
-  // for longer before it turns, the verse should keep turning.
-  //
-  // A bound on the longest run cannot say this. The selector does not cap a
-  // run -- it biases each note's direction -- so the longest run a song
-  // contains is whatever the seed rolled, and the number this test used to
-  // assert was simply the longest run that blueprint 0 produced, because the
-  // paradigm field it set was overwritten from the blueprint before any note
-  // was written. Under the blueprints that really are RhythmSync the same
-  // songs run to 12.
-  //
-  // The comparison is what belongs to the section type, so measure it against
-  // the section type, and average over the blueprints of the paradigm: one
-  // blueprint's arrangement moves this further than the verse/chorus gap does.
-  auto meanRunLength = [this](uint8_t blueprint_id, SectionType type) {
-    constexpr uint32_t kSeedCount = 12;
-    double sum = 0.0;
-    uint32_t scored = 0;
-    for (uint32_t seed = 1; seed <= kSeedCount; ++seed) {
-      params_.blueprint_id = blueprint_id;
-      params_.structure = StructurePattern::FullWithBridge;
-      params_.seed = seed;
-      Generator gen;
-      gen.generate(params_);
-
-      for (const auto& section : gen.getSong().arrangement().sections()) {
-        if (section.type != type) continue;
-        const auto notes = collectNotesInSection(gen.getSong().vocal(), section, 0);
-        if (notes.size() < 6) continue;
-
-        int runs = 0;
-        int run_total = 0;
-        int current = 0;
-        int previous = 0;
-        for (size_t i = 1; i < notes.size(); ++i) {
-          const int movement =
-              static_cast<int>(notes[i]->note) - static_cast<int>(notes[i - 1]->note);
-          const int direction = (movement > 0) ? 1 : (movement < 0) ? -1 : 0;
-          if (direction == 0) continue;  // a repeated pitch travels nowhere
-          if (direction == previous) {
-            ++current;
-          } else {
-            if (current > 0) {
-              run_total += current;
-              ++runs;
-            }
-            current = 1;
-          }
-          previous = direction;
-        }
-        if (current > 0) {
-          run_total += current;
-          ++runs;
-        }
-        if (runs == 0) continue;
-
-        sum += static_cast<double>(run_total) / runs;
-        ++scored;
-      }
-    }
-    EXPECT_GT(scored, 0u) << "blueprint " << static_cast<int>(blueprint_id)
-                          << " has no section long enough to score";
-    return scored > 0 ? sum / scored : 0.0;
-  };
-
-  double verse = 0.0;
-  double chorus = 0.0;
-  for (uint8_t blueprint_id : {1, 5, 7, 9}) {
-    verse += meanRunLength(blueprint_id, SectionType::A);
-    chorus += meanRunLength(blueprint_id, SectionType::Chorus);
-  }
-  verse /= 4;
-  chorus /= 4;
-
-  EXPECT_LT(verse, chorus)
-      << "The verse should turn sooner than the chorus, not later. Notes per unbroken "
-         "direction: verse "
-      << verse << ", chorus " << chorus;
-}
-
 TEST_F(VocalTest, MelodyDrivenHasBreathGaps) {
   // MelodyDriven paradigm (StoryPop blueprint) should have breath gaps
   // between vocal phrases, even when PhrasePlan is provided.
@@ -4715,6 +4627,34 @@ TEST(VocalIntroPickupTest, ArrangementPassesKeepThePickupSungOverAScheduledIntro
     }
   }
   ASSERT_GT(pickup_notes, 0u) << "no fixture song sings over a scheduled Intro";
+}
+
+TEST(VocalPitchHintsTest, ARisingVerseStopsClimbingAtItsRegisterAndAChorusDoesNot) {
+  // The locked-rhythm selector holds the verse back through one input: a rising
+  // line stops being pushed upward at the tessitura center in a verse and two
+  // semitones past it in a pre-chorus, and is never stopped in a chorus.
+  const TessituraRange tessitura{62, 74, 68, 60, 84};
+  auto directionAt = [&](SectionType type, uint8_t prev_pitch) {
+    MelodyDesigner::SectionContext ctx;
+    ctx.section_type = type;
+    ctx.tessitura = tessitura;
+    LockedRhythmMelodicState state{prev_pitch};
+    state.direction_inertia = 2;
+    return buildPitchHints(state, TICK_EIGHTH, ctx, nullptr, 0, {}).contour_direction;
+  };
+
+  // Below the center every section keeps rising.
+  for (SectionType type : {SectionType::A, SectionType::B, SectionType::Chorus}) {
+    EXPECT_EQ(directionAt(type, tessitura.center - 1), 1) << static_cast<int>(type);
+  }
+  // At the center the verse turns; the pre-chorus has two semitones left.
+  EXPECT_EQ(directionAt(SectionType::A, tessitura.center), 0);
+  EXPECT_EQ(directionAt(SectionType::B, tessitura.center), 1);
+  EXPECT_EQ(directionAt(SectionType::B, tessitura.center + 1), 1);
+  EXPECT_EQ(directionAt(SectionType::B, tessitura.center + 2), 0);
+  // The chorus is not held back anywhere in the range.
+  EXPECT_EQ(directionAt(SectionType::Chorus, tessitura.center), 1);
+  EXPECT_EQ(directionAt(SectionType::Chorus, tessitura.vocal_high), 1);
 }
 
 }  // namespace
