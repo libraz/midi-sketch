@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/euclidean_rhythm.h"
+#include "core/note_timeline_utils.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
 #include "core/rng_util.h"
@@ -883,6 +884,12 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
   {
     DrumPlayabilityChecker playability_checker;
     playability_checker.applyToTrack(track);
+  }
+
+  // The grid plays a note late at its written length; none outlasts the arrangement.
+  const Tick arrangement_end = song.arrangement().totalTicks();
+  for (auto& note : track.notes()) {
+    NoteTimeline::endByArrangementEnd(note, arrangement_end);
   }
 }
 

@@ -2342,9 +2342,9 @@ TEST(PlaceBassOnGridTest, ANoteKeepsItsWrittenShareOfTheSpaceTheGridLeavesIt) {
       NoteEventBuilder::create(TICK_EIGHTH, 204, 36, 90),    // off-beat: space 240 -> 200
       NoteEventBuilder::create(TICKS_PER_BEAT, 60, 43, 90),  // 16th, space unchanged
       NoteEventBuilder::create(TICKS_PER_BEAT + TICK_SIXTEENTH, 60, 43, 90),  // space 120 -> 160
-      NoteEventBuilder::create(TICKS_PER_BEAT + TICK_EIGHTH, 204, 36, 90),    // last note
+      NoteEventBuilder::create(TICKS_PER_BEAT + TICK_EIGHTH, 204, 36, 90),    // 1200 -> 1160
   };
-  placeBassOnGrid(notes, swing, test::StubHarmonyContext());
+  placeBassOnGrid(notes, swing, test::StubHarmonyContext(), TICKS_PER_BAR);
 
   EXPECT_EQ(notes[0].start_tick, 0u);
   EXPECT_EQ(notes[0].duration, 238u);
@@ -2355,7 +2355,26 @@ TEST(PlaceBassOnGridTest, ANoteKeepsItsWrittenShareOfTheSpaceTheGridLeavesIt) {
   EXPECT_EQ(notes[2].duration, 60u);
   EXPECT_EQ(notes[3].duration, 80u);
   EXPECT_EQ(notes[4].start_tick, TICKS_PER_BEAT + TICK_EIGHTH + 40);
-  EXPECT_EQ(notes[4].duration, 204u);
+  // The last note's space runs to the arrangement's end and starts 40 later.
+  const Tick written_space = TICKS_PER_BAR - (TICKS_PER_BEAT + TICK_EIGHTH);
+  EXPECT_EQ(notes[4].duration, 204u * (written_space - 40) / written_space);
+}
+
+TEST(PlaceBassOnGridTest, TheLastOnsetIsMeasuredAgainstTheArrangementsEnd) {
+  const Tick arrangement_end = 2 * TICKS_PER_BAR;
+  const Tick last = arrangement_end - TICK_QUARTER;
+  const auto late = [last](Tick written) { return written == last ? written + 21 : written; };
+  std::vector<NoteEvent> notes = {
+      NoteEventBuilder::create(0, TICK_QUARTER, 36, 90),
+      NoteEventBuilder::create(last, TICK_QUARTER, 36, 90),  // written to the end
+      NoteEventBuilder::create(last, TICK_EIGHTH, 48, 90),   // written to half of it
+  };
+  placeBassOnGrid(notes, late, test::StubHarmonyContext(), arrangement_end);
+
+  EXPECT_EQ(notes[1].start_tick, last + 21);
+  EXPECT_EQ(notes[1].start_tick + notes[1].duration, arrangement_end)
+      << "the last note, played late, sounds past the arrangement";
+  EXPECT_EQ(notes[2].duration, 229u);  // 240 * 459 / 480
 }
 
 TEST(PlaceBassOnGridTest, NotesSharingAnOnsetAreMeasuredAgainstTheNextOne) {
@@ -2365,7 +2384,7 @@ TEST(PlaceBassOnGridTest, NotesSharingAnOnsetAreMeasuredAgainstTheNextOne) {
       NoteEventBuilder::create(TICK_EIGHTH, 240, 48, 90),
       NoteEventBuilder::create(TICKS_PER_BEAT, 240, 43, 90),
   };
-  placeBassOnGrid(notes, late, test::StubHarmonyContext());
+  placeBassOnGrid(notes, late, test::StubHarmonyContext(), TICKS_PER_BAR);
 
   EXPECT_EQ(notes[0].start_tick, notes[1].start_tick);
   EXPECT_EQ(notes[0].duration, 100u);
@@ -2393,11 +2412,11 @@ TEST(PlaceBassOnGridTest, AReleaseTheOtherTracksRefuseStaysWhereItWasWritten) {
   };
 
   std::vector<NoteEvent> free_notes = written;
-  placeBassOnGrid(free_notes, late, test::StubHarmonyContext());
+  placeBassOnGrid(free_notes, late, test::StubHarmonyContext(), TICKS_PER_BAR);
   EXPECT_EQ(free_notes[0].start_tick + free_notes[0].duration, TICK_EIGHTH + 31 + 50);
 
   std::vector<NoteEvent> bounded = written;
-  placeBassOnGrid(bounded, late, EntryAtWrittenRelease());
+  placeBassOnGrid(bounded, late, EntryAtWrittenRelease(), TICKS_PER_BAR);
   EXPECT_EQ(bounded[0].start_tick, TICK_EIGHTH + 31);
   EXPECT_EQ(bounded[0].start_tick + bounded[0].duration, TICK_EIGHTH + 60);
 }

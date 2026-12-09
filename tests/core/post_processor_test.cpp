@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <random>
 #include <set>
 #include <vector>
@@ -1421,6 +1422,30 @@ TEST(MicroTimingTest, DriveFeelAffectsVocalPhraseOffsets) {
   EXPECT_LE(offset, 2) << "Vocal offset capped at +2 even with aggressive drive";
 }
 
+TEST(MicroTimingTest, ANotePlayedLateEndsByTheArrangementsEnd) {
+  MidiTrack vocal, bass, drums;
+
+  std::vector<Section> sections;
+  Section section;
+  section.type = SectionType::Outro;
+  section.start_tick = 0;
+  section.bars = 4;
+  sections.push_back(section);
+  const Tick arrangement_end = section.endTick();
+
+  // Both are written to the arrangement's end; the last beat's snare is laid back.
+  const Tick last_beat = arrangement_end - TICKS_PER_BEAT;
+  bass.addNote(NoteEventBuilder::create(last_beat, TICKS_PER_BEAT, 36, 80));
+  drums.addNote(NoteEventBuilder::create(last_beat, TICKS_PER_BEAT, SNARE, 80));
+
+  PostProcessor::applyMicroTimingOffsets(vocal, bass, drums, &sections, 100);
+
+  ASSERT_GT(bass.notes()[0].start_tick, last_beat) << "the bass was not laid back";
+  ASSERT_GT(drums.notes()[0].start_tick, last_beat) << "the snare was not laid back";
+  EXPECT_EQ(bass.notes()[0].start_tick + bass.notes()[0].duration, arrangement_end);
+  EXPECT_EQ(drums.notes()[0].start_tick + drums.notes()[0].duration, arrangement_end);
+}
+
 TEST(MicroTimingTest, DefaultDriveFeelMatchesNeutral) {
   constexpr uint8_t HH = 42;
   Tick start = TICKS_PER_BAR;
@@ -2801,6 +2826,7 @@ TEST(DrumTimingProfileTest, DriveFeelAppliesOnTopOfProfile) {
 
 class BassKickSyncTest : public ::testing::Test {
  protected:
+  static constexpr Tick kNoEnd = std::numeric_limits<Tick>::max();
   MidiTrack bass_;
   MidiTrack drums_;
 };
@@ -2810,7 +2836,7 @@ TEST_F(BassKickSyncTest, SnapsNearbyBassNoteToKick) {
   drums_.addNote(NoteEventBuilder::create(480, 60, KICK, 100));
   bass_.addNote(NoteEventBuilder::create(500, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Standard);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Standard);
 
   // Standard tolerance is 48, so 20 ticks should snap
   EXPECT_EQ(bass_.notes()[0].start_tick, 480u) << "Bass note within tolerance should snap to kick";
@@ -2821,7 +2847,7 @@ TEST_F(BassKickSyncTest, DoesNotSnapBeyondTolerance) {
   drums_.addNote(NoteEventBuilder::create(480, 60, KICK, 100));
   bass_.addNote(NoteEventBuilder::create(580, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Standard);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Standard);
 
   // 100 ticks exceeds Standard tolerance of 48
   EXPECT_EQ(bass_.notes()[0].start_tick, 580u) << "Bass note beyond tolerance should not be moved";
@@ -2832,7 +2858,7 @@ TEST_F(BassKickSyncTest, AlreadyAlignedNotMoved) {
   drums_.addNote(NoteEventBuilder::create(960, 60, KICK, 100));
   bass_.addNote(NoteEventBuilder::create(960, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Standard);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Standard);
 
   EXPECT_EQ(bass_.notes()[0].start_tick, 960u) << "Already-aligned bass note should stay put";
 }
@@ -2843,9 +2869,25 @@ TEST_F(BassKickSyncTest, SnapsToNearestKick) {
   drums_.addNote(NoteEventBuilder::create(960, 60, KICK, 100));
   bass_.addNote(NoteEventBuilder::create(930, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Standard);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Standard);
 
   EXPECT_EQ(bass_.notes()[0].start_tick, 960u) << "Bass note should snap to the nearest kick";
+}
+
+TEST_F(BassKickSyncTest, ANoteMovedOntoALaterKickEndsByTheArrangementsEnd) {
+  const Tick arrangement_end = 4 * TICKS_PER_BAR;
+  const Tick kick = arrangement_end - 200;
+  drums_.addNote(NoteEventBuilder::create(kick, 60, KICK, 100));
+  // Written to the arrangement's end, 20 ticks before the kick.
+  bass_.addNote(NoteEventBuilder::create(kick - 20, 220, 36, 80));
+
+  PostProcessor::synchronizeBassKick(bass_, drums_, arrangement_end, DrumStyle::Standard);
+
+  const auto& note = bass_.notes()[0];
+  ASSERT_EQ(note.start_tick, kick) << "the note was not moved onto the kick";
+  EXPECT_EQ(note.start_tick + note.duration, arrangement_end)
+      << "the moved note ends at " << note.start_tick + note.duration << ", the arrangement at "
+      << arrangement_end;
 }
 
 TEST_F(BassKickSyncTest, IgnoresNonKickDrumNotes) {
@@ -2853,7 +2895,7 @@ TEST_F(BassKickSyncTest, IgnoresNonKickDrumNotes) {
   drums_.addNote(NoteEventBuilder::create(480, 60, SNARE, 100));
   bass_.addNote(NoteEventBuilder::create(500, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Standard);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Standard);
 
   EXPECT_EQ(bass_.notes()[0].start_tick, 500u)
       << "Bass note should not snap to non-kick drum notes";
@@ -2862,7 +2904,7 @@ TEST_F(BassKickSyncTest, IgnoresNonKickDrumNotes) {
 TEST_F(BassKickSyncTest, EmptyDrumsDoesNothing) {
   bass_.addNote(NoteEventBuilder::create(500, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Standard);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Standard);
 
   EXPECT_EQ(bass_.notes()[0].start_tick, 500u) << "Empty drums should leave bass unchanged";
 }
@@ -2873,7 +2915,7 @@ TEST_F(BassKickSyncTest, SparseStyleHasLooseTolerance) {
   drums_.addNote(NoteEventBuilder::create(480, 60, KICK, 100));
   bass_.addNote(NoteEventBuilder::create(540, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Sparse);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Sparse);
 
   EXPECT_EQ(bass_.notes()[0].start_tick, 480u)
       << "Sparse style should use looser tolerance (72 ticks)";
@@ -2885,7 +2927,7 @@ TEST_F(BassKickSyncTest, ElectronicStyleHasTightTolerance) {
   drums_.addNote(NoteEventBuilder::create(480, 60, KICK, 100));
   bass_.addNote(NoteEventBuilder::create(510, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::FourOnFloor);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::FourOnFloor);
 
   EXPECT_EQ(bass_.notes()[0].start_tick, 510u)
       << "FourOnFloor style should use tight tolerance (24 ticks)";
@@ -2896,7 +2938,7 @@ TEST_F(BassKickSyncTest, ElectronicStyleSnapsWithinTightTolerance) {
   drums_.addNote(NoteEventBuilder::create(480, 60, KICK, 100));
   bass_.addNote(NoteEventBuilder::create(500, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::FourOnFloor);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::FourOnFloor);
 
   EXPECT_EQ(bass_.notes()[0].start_tick, 480u)
       << "FourOnFloor style should snap within tight tolerance";
@@ -2911,7 +2953,7 @@ TEST_F(BassKickSyncTest, MultipleBassNotesProcessedIndependently) {
   bass_.addNote(NoteEventBuilder::create(500, 240, 36, 80));
   bass_.addNote(NoteEventBuilder::create(1200, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Standard);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Standard);
 
   EXPECT_EQ(bass_.notes()[0].start_tick, 480u) << "First bass note should snap to nearby kick";
   EXPECT_EQ(bass_.notes()[1].start_tick, 1200u)
@@ -2923,7 +2965,7 @@ TEST_F(BassKickSyncTest, BassBeforeKickSnapsForward) {
   drums_.addNote(NoteEventBuilder::create(480, 60, KICK, 100));
   bass_.addNote(NoteEventBuilder::create(460, 240, 36, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Standard);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Standard);
 
   EXPECT_EQ(bass_.notes()[0].start_tick, 480u)
       << "Bass note slightly before kick should snap forward to kick";
@@ -2934,7 +2976,7 @@ TEST_F(BassKickSyncTest, DoesNotSnapForwardIntoNextBassNote) {
   bass_.addNote(NoteEventBuilder::create(460, 240, 36, 80));  // Ends exactly at next note.
   bass_.addNote(NoteEventBuilder::create(700, 240, 38, 80));
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Standard);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Standard);
 
   EXPECT_EQ(bass_.notes()[0].start_tick, 460u)
       << "Forward snapping must not overlap the following bass note.";
@@ -2945,7 +2987,7 @@ TEST_F(BassKickSyncTest, DoesNotSnapBackwardIntoPreviousBassNote) {
   bass_.addNote(NoteEventBuilder::create(0, 480, 36, 80));
   bass_.addNote(NoteEventBuilder::create(500, 240, 38, 80));  // Starts after the previous note.
 
-  PostProcessor::synchronizeBassKick(bass_, drums_, DrumStyle::Standard);
+  PostProcessor::synchronizeBassKick(bass_, drums_, kNoEnd, DrumStyle::Standard);
 
   EXPECT_EQ(bass_.notes()[1].start_tick, 500u)
       << "Backward snapping must not overlap the preceding bass note.";

@@ -105,7 +105,8 @@ class TimingOffsetCalculator {
 
   /// @brief Apply timing offsets to all notes in a drum track.
   /// @param drum_track Drum track to modify (in-place)
-  void applyDrumOffsets(MidiTrack& drum_track) const;
+  /// @param arrangement_end Tick no moved note may end after
+  void applyDrumOffsets(MidiTrack& drum_track, Tick arrangement_end) const;
 
   // ============================================================================
   // Bass Timing
@@ -117,7 +118,8 @@ class TimingOffsetCalculator {
 
   /// @brief Apply timing offset to all notes in a bass track.
   /// @param bass_track Bass track to modify (in-place)
-  void applyBassOffset(MidiTrack& bass_track) const;
+  /// @param arrangement_end Tick no moved note may end after
+  void applyBassOffset(MidiTrack& bass_track, Tick arrangement_end) const;
 
   // ============================================================================
   // Vocal Timing (Human Body Model)
@@ -164,7 +166,8 @@ class TimingOffsetCalculator {
   /// @brief Apply uniform offset to all notes in a track.
   /// @param track Track to modify (in-place)
   /// @param offset Offset in ticks
-  static void applyUniformOffset(MidiTrack& track, int offset);
+  /// @param arrangement_end Tick no moved note may end after
+  static void applyUniformOffset(MidiTrack& track, int offset, Tick arrangement_end);
 
  private:
   float timing_mult_;                 ///< Timing multiplier from drive feel

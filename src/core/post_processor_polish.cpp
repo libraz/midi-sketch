@@ -16,6 +16,7 @@
 #include "core/i_harmony_context.h"
 #include "core/note_creator.h"
 #include "core/note_source.h"
+#include "core/note_timeline_utils.h"
 #include "core/overlap_note_filter.h"
 #include "core/pitch_utils.h"
 #include "core/post_processor.h"
@@ -665,7 +666,7 @@ void PostProcessor::fixInterTrackClashes(MidiTrack& chord, const MidiTrack& bass
 }
 
 void PostProcessor::synchronizeBassKick(MidiTrack& bass, const MidiTrack& drums,
-                                        DrumStyle drum_style) {
+                                        Tick arrangement_end, DrumStyle drum_style) {
   const auto& drum_notes = drums.notes();
   if (drum_notes.empty()) return;
 
@@ -752,6 +753,8 @@ void PostProcessor::synchronizeBassKick(MidiTrack& bass, const MidiTrack& drums,
       }
 #endif
       note.start_tick = best_kick;
+      // Moved onto a later kick the note is shortened, not left off the kick.
+      NoteTimeline::endByArrangementEnd(note, arrangement_end);
     }
   }
 }

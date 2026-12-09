@@ -449,7 +449,8 @@ void PostProcessingPipeline::applyGrooveTiming(const Context& ctx, float timing_
 
   // Synchronize bass-kick timing for tighter groove pocket. It repairs the
   // alignment the offsets above just disturbed, so it belongs to the same pass.
-  PostProcessor::synchronizeBassKick(ctx.song.bass(), ctx.song.drums(), drum_style);
+  PostProcessor::synchronizeBassKick(ctx.song.bass(), ctx.song.drums(),
+                                     ctx.song.arrangement().totalTicks(), drum_style);
 }
 
 // ============================================================================

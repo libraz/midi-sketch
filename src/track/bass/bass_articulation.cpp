@@ -176,7 +176,7 @@ void applyBassArticulationBySection(MidiTrack& track,
 }
 
 void placeBassOnGrid(std::vector<NoteEvent>& notes, const std::function<Tick(Tick)>& resolve,
-                     const IHarmonyContext& harmony) {
+                     const IHarmonyContext& harmony, Tick arrangement_end) {
   std::map<Tick, Tick> played;  // written onset -> played onset
   for (const auto& note : notes) {
     if (played.find(note.start_tick) == played.end()) {
@@ -187,9 +187,12 @@ void placeBassOnGrid(std::vector<NoteEvent>& notes, const std::function<Tick(Tic
   for (auto& note : notes) {
     const auto here = played.find(note.start_tick);
     const auto next = std::next(here);
-    if (next != played.end() && next->second > here->second) {
-      const uint64_t written_step = next->first - here->first;
-      const uint64_t played_step = next->second - here->second;
+    // The last onset has the arrangement's end where the others have the next onset.
+    const Tick written_next = next != played.end() ? next->first : arrangement_end;
+    const Tick played_next = next != played.end() ? next->second : arrangement_end;
+    if (written_next > here->first && played_next > here->second) {
+      const uint64_t written_step = written_next - here->first;
+      const uint64_t played_step = played_next - here->second;
       const Tick written_end = note.start_tick + note.duration;
       note.duration =
           std::max<Tick>(1, static_cast<Tick>(note.duration * played_step / written_step));

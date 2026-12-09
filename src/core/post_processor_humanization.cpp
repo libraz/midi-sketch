@@ -8,6 +8,7 @@
  */
 
 #include <algorithm>
+#include <limits>
 
 #include "core/note_timeline_utils.h"
 #include "core/post_processor.h"
@@ -104,7 +105,7 @@ void PostProcessor::applySectionAwareVelocityHumanization(std::vector<MidiTrack*
 
 void PostProcessor::applyMicroTimingOffsets(MidiTrack& /*vocal*/, MidiTrack& bass,
                                             MidiTrack& drum_track,
-                                            const std::vector<Section>* /*sections*/,
+                                            const std::vector<Section>* sections,
                                             uint8_t drive_feel, VocalStylePreset vocal_style,
                                             DrumStyle drum_style, float humanize_timing,
                                             GenerationParadigm paradigm) {
@@ -113,11 +114,16 @@ void PostProcessor::applyMicroTimingOffsets(MidiTrack& /*vocal*/, MidiTrack& bas
   // humanize_timing scales all timing offsets (0.0 = no timing variation, 1.0 = full variation)
   TimingOffsetCalculator calculator(drive_feel, vocal_style, drum_style, humanize_timing, paradigm);
 
+  // A note moved late ends by the arrangement's end; without sections there is none to ask.
+  const Tick arrangement_end = (sections != nullptr && !sections->empty())
+                                   ? sections->back().endTick()
+                                   : std::numeric_limits<Tick>::max();
+
   // Apply drum timing (beat-position-aware offsets)
-  calculator.applyDrumOffsets(drum_track);
+  calculator.applyDrumOffsets(drum_track, arrangement_end);
 
   // Apply bass timing (consistent layback)
-  calculator.applyBassOffset(bass);
+  calculator.applyBassOffset(bass, arrangement_end);
 
   // Vocal timing offsets DISABLED: vocal is a reference track (Vocaloid=precise,
   // recorded=pre-humanized). Timing shifts caused cascading issues:

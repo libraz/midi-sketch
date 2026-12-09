@@ -667,7 +667,7 @@ void Generator::generateAllTracksViaCoordinator() {
         return drums::rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(),
                                         written);
       },
-      *harmony_context_);
+      *harmony_context_, song_.arrangement().totalTicks());
 }
 
 void Generator::applyPostProcessingEffects() {

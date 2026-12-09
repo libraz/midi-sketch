@@ -111,14 +111,15 @@ void applyBassArticulationBySection(MidiTrack& track,
 /// @brief Move bass notes onto the rhythm section's grid.
 ///
 /// The grid changes the space a note has before the next onset, and the note
-/// keeps its written share of it. The last note and notes sharing an onset
-/// keep their length. A release that would land later than it was written is
+/// keeps its written share of it. The last onset's space runs to the
+/// arrangement's end. A release that would land later than it was written is
 /// held to what the other tracks leave safe, and never earlier than written.
 /// @param notes Notes written on the straight grid; start and duration are updated
 /// @param resolve Played tick for a written onset
 /// @param harmony Registered state of the other tracks
+/// @param arrangement_end Tick the arrangement ends on
 void placeBassOnGrid(std::vector<NoteEvent>& notes, const std::function<Tick(Tick)>& resolve,
-                     const IHarmonyContext& harmony);
+                     const IHarmonyContext& harmony, Tick arrangement_end);
 
 }  // namespace midisketch
 

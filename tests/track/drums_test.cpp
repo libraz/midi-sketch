@@ -17,6 +17,7 @@
 #include "core/euclidean_rhythm.h"
 #include "core/generator.h"
 #include "core/preset_data.h"
+#include "core/production_blueprint.h"
 #include "core/song.h"
 #include "core/timing_constants.h"
 #include "core/timing_offset_calculator.h"
@@ -3652,8 +3653,27 @@ TEST(DrumMicroTimingTest, NoteAtTickZeroIsNeverPushedBeforeTheSong) {
   MidiTrack track;
   track.addNote(
       NoteEventTestHelper::create(0, TICK_EIGHTH, TimingOffsetCalculator::kBassNote, 100));
-  calculator.applyDrumOffsets(track);
+  calculator.applyDrumOffsets(track, TICKS_PER_BAR);
   EXPECT_EQ(track.notes()[0].start_tick, 0u);
+}
+
+TEST(DrumGridTest, NoKitNoteOutlastsTheArrangement) {
+  // Every blueprint: each has its own grid, and a late one moves the last bar's notes.
+  for (uint8_t blueprint_id = 0; blueprint_id < getProductionBlueprintCount(); ++blueprint_id) {
+    SongConfig config = createDefaultSongConfig(3);
+    config.blueprint_id = blueprint_id;
+    config.seed = 7;
+
+    Generator generator;
+    generator.generateFromConfig(config);
+
+    const Tick arrangement_end = generator.getSong().arrangement().totalTicks();
+    for (const auto& note : generator.getSong().drums().notes()) {
+      EXPECT_LE(note.start_tick + note.duration, arrangement_end)
+          << "blueprint " << static_cast<int>(blueprint_id) << ", kit note "
+          << static_cast<int>(note.note) << " at " << note.start_tick;
+    }
+  }
 }
 
 TEST(DrumSectionEntryTest, QuietChorusGetsNeitherCrashNorLeadInFill) {

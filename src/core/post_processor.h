@@ -62,7 +62,7 @@ class PostProcessor {
   // @param vocal Vocal track (push ahead)
   // @param bass Bass track (lay back)
   // @param drum_track Drums track (per-instrument offsets)
-  // @param sections Optional section info for phrase-aware vocal timing
+  // @param sections Sections of the arrangement; a note moved late ends by their end
   // @param drive_feel Drive feel value (0-100), scales timing offset intensity
   // @param vocal_style Vocal style preset for physics parameter scaling
   // @param drum_style Drum style for timing profile selection
@@ -255,8 +255,9 @@ class PostProcessor {
   ///
   /// @param bass Bass track to modify (in-place)
   /// @param drums Drums track (read-only, used to extract kick positions)
+  /// @param arrangement_end Tick no moved note may end after
   /// @param drum_style Drum style for tolerance calculation
-  static void synchronizeBassKick(MidiTrack& bass, const MidiTrack& drums,
+  static void synchronizeBassKick(MidiTrack& bass, const MidiTrack& drums, Tick arrangement_end,
                                   DrumStyle drum_style = DrumStyle::Standard);
 
   /// @brief Apply stereo panning to tracks via CC#10.

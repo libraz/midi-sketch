@@ -8,8 +8,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 
 #include "core/midi_track.h"
+#include "core/note_timeline_utils.h"
 #include "core/post_processor.h"
 #include "core/timing_constants.h"
 #include "core/velocity.h"
@@ -111,7 +113,7 @@ int TimingOffsetCalculator::getDrumTimingOffset(uint8_t note_number, Tick tick) 
   return static_cast<int>(base_offset * timing_mult_ * humanize_timing_);
 }
 
-void TimingOffsetCalculator::applyDrumOffsets(MidiTrack& drum_track) const {
+void TimingOffsetCalculator::applyDrumOffsets(MidiTrack& drum_track, Tick arrangement_end) const {
   auto& notes = drum_track.notes();
   for (auto& note : notes) {
     int offset = getDrumTimingOffset(note.note, note.start_tick);
@@ -123,6 +125,7 @@ void TimingOffsetCalculator::applyDrumOffsets(MidiTrack& drum_track) const {
                               static_cast<int8_t>(std::clamp(offset, -128, 127)), 1);
 #endif
         note.start_tick = static_cast<Tick>(new_tick);
+        NoteTimeline::endByArrangementEnd(note, arrangement_end);
       }
     }
   }
@@ -136,9 +139,9 @@ int TimingOffsetCalculator::getBassTimingOffset() const {
   return static_cast<int>(kBassBaseOffset * timing_mult_ * humanize_timing_);
 }
 
-void TimingOffsetCalculator::applyBassOffset(MidiTrack& bass_track) const {
+void TimingOffsetCalculator::applyBassOffset(MidiTrack& bass_track, Tick arrangement_end) const {
   int offset = getBassTimingOffset();
-  applyUniformOffset(bass_track, offset);
+  applyUniformOffset(bass_track, offset, arrangement_end);
 }
 
 // ============================================================================
@@ -231,7 +234,8 @@ void TimingOffsetCalculator::applyVocalOffsets(MidiTrack& vocal_track,
   if (vocal_track.empty() || sections.empty()) {
     // Fallback: apply uniform offset (also scaled by humanize_timing)
     int vocal_offset = static_cast<int>(4 * timing_mult_ * humanize_timing_);
-    applyUniformOffset(vocal_track, vocal_offset);
+    // No sections, so no arrangement end to hold a moved note to.
+    applyUniformOffset(vocal_track, vocal_offset, std::numeric_limits<Tick>::max());
     return;
   }
 
@@ -263,7 +267,8 @@ void TimingOffsetCalculator::applyVocalOffsets(MidiTrack& vocal_track,
 // Utility
 // ============================================================================
 
-void TimingOffsetCalculator::applyUniformOffset(MidiTrack& track, int offset) {
+void TimingOffsetCalculator::applyUniformOffset(MidiTrack& track, int offset,
+                                                Tick arrangement_end) {
   if (offset == 0 || track.empty()) return;
   auto& notes = track.notes();
   for (auto& note : notes) {
@@ -274,6 +279,7 @@ void TimingOffsetCalculator::applyUniformOffset(MidiTrack& track, int offset) {
                             static_cast<int8_t>(std::clamp(offset, -128, 127)), 2);
 #endif
       note.start_tick = static_cast<Tick>(new_tick);
+      NoteTimeline::endByArrangementEnd(note, arrangement_end);
     }
   }
 }
