@@ -409,10 +409,8 @@ void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, Mi
       // + collision-safety logic as the single source of truth for the clamp.
       std::vector<NoteEvent> one{note};
       enforceSectionCeiling(one, harmony, sc.low, sc.high, &all_notes);
-      note.note = one.front().note;
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-      note.prov_original_pitch = one.front().prov_original_pitch;
-#endif
+      // The whole note comes back, so the clamp's transform record comes with the pitch.
+      note = one.front();
       break;
     }
   }
