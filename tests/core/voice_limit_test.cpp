@@ -32,10 +32,10 @@ namespace test {
 
 namespace {
 
-/// @brief Tracks subject to voice limiting. The bass follows the chord and is not limited.
+/// @brief Tracks subject to voice limiting. The bass follows the chord and the
+///        riff policy owns the motif's repetition, so neither is limited.
 constexpr TrackRole kLimitedTracks[] = {
-    TrackRole::Vocal, TrackRole::Chord,    TrackRole::Aux,
-    TrackRole::Motif, TrackRole::Arpeggio, TrackRole::Guitar,
+    TrackRole::Vocal, TrackRole::Chord, TrackRole::Aux, TrackRole::Arpeggio, TrackRole::Guitar,
 };
 constexpr size_t kLimitedTrackCount = sizeof(kLimitedTracks) / sizeof(kLimitedTracks[0]);
 
@@ -427,16 +427,16 @@ std::vector<Section> makeFrozenBarSections() {
   return {sec, makeClosingSection(2)};
 }
 
-/// @brief Craft a song that forces the limiter to freeze Motif's bar 1.
+/// @brief Craft a song in which the vocal and `role` both move from bar 0 to bar 1.
 ///
-/// Vocal and Motif both change pitch classes between bar 0 and bar 1, so both
-/// count as "moving". With max_moving_voices=1, the lowest-priority moving
-/// track (Motif) is frozen: its bar-1 notes are replaced by copies of bar 0
-/// and re-quantized to the current chord.
+/// Both change pitch classes between the bars, so both count as "moving" when
+/// `role` is limited. With max_moving_voices=1 the one below the vocal is
+/// frozen: its bar-1 notes are replaced by copies of bar 0 and re-quantized to
+/// the current chord.
 ///
-/// Motif uses F#4 (66, non-diatonic in C major) so re-quantization is
+/// `role` uses F#4 (66, non-diatonic in C major) in bar 0 so re-quantization is
 /// guaranteed to change the pitch regardless of which chord is active.
-void buildFrozenMotifSong(Song& song) {
+void buildMovingBarsSong(Song& song, TrackRole role) {
   // Vocal: C5 on every beat in bar 0, D5 in bar 1 (moving, stays unfrozen)
   for (int beat = 0; beat < 4; ++beat) {
     song.vocal().addNote(
@@ -444,18 +444,18 @@ void buildFrozenMotifSong(Song& song) {
     song.vocal().addNote(
         NoteEventTestHelper::create(TICKS_PER_BAR + beat * TICKS_PER_BEAT, TICKS_PER_BEAT, 74, 90));
   }
-  // Motif: F#4 on every beat in bar 0, A4 in bar 1 (moving, gets frozen)
+  // F#4 on every beat in bar 0, A4 in bar 1
   for (int beat = 0; beat < 4; ++beat) {
-    song.motif().addNote(
+    song.track(role).addNote(
         NoteEventTestHelper::create(beat * TICKS_PER_BEAT, TICKS_PER_BEAT, 66, 80));
-    song.motif().addNote(
+    song.track(role).addNote(
         NoteEventTestHelper::create(TICKS_PER_BAR + beat * TICKS_PER_BEAT, TICKS_PER_BEAT, 69, 80));
   }
 }
 
-/// @brief Run applyVoiceLimit on a crafted song and return bar-1 motif notes
-///        sorted chronologically.
-std::vector<NoteEvent> applyVoiceLimitToFrozenMotif(Song& song) {
+/// @brief Run applyVoiceLimit on a crafted song whose aux bar 1 is frozen and
+///        return bar-1 aux notes sorted chronologically.
+std::vector<NoteEvent> applyVoiceLimitToFrozenAux(Song& song) {
   auto params = makeVoiceLimitParams();
   auto sections = makeFrozenBarSections();
   Arrangement arrangement(sections);
@@ -467,11 +467,11 @@ std::vector<NoteEvent> applyVoiceLimitToFrozenMotif(Song& song) {
   Coordinator coord;
   coord.initialize(params, arrangement, &harmony);
 
-  buildFrozenMotifSong(song);
+  buildMovingBarsSong(song, TrackRole::Aux);
   coord.applyVoiceLimit(song, sections);
 
   std::vector<NoteEvent> bar1_notes;
-  for (const auto& note : song.motif().notes()) {
+  for (const auto& note : song.aux().notes()) {
     if (note.start_tick >= TICKS_PER_BAR && note.start_tick < 2 * TICKS_PER_BAR) {
       bar1_notes.push_back(note);
     }
@@ -481,7 +481,7 @@ std::vector<NoteEvent> applyVoiceLimitToFrozenMotif(Song& song) {
   return bar1_notes;
 }
 
-/// @brief Freeze a high-register target track while Motif remains moving.
+/// @brief Freeze a high-register target track while a track above it remains moving.
 ///
 /// Bar 1 of FourChordPop is G major, so B7 remains a valid chord tone.  This
 /// makes it possible to distinguish the generator's real high bound from a
@@ -526,7 +526,7 @@ std::vector<NoteEvent> applyVoiceLimitToFrozenHighTrack(Song& song, TrackRole ro
 
 TEST(VoiceLimitRequantizeTest, FrozenBarReplacesNotesWithPreviousBarCopy) {
   Song song;
-  auto bar1_notes = applyVoiceLimitToFrozenMotif(song);
+  auto bar1_notes = applyVoiceLimitToFrozenAux(song);
 
   // Bar 1's original A4 notes were replaced by copies of bar 0 (one per beat)
   ASSERT_EQ(bar1_notes.size(), 4u);
@@ -537,7 +537,7 @@ TEST(VoiceLimitRequantizeTest, FrozenBarReplacesNotesWithPreviousBarCopy) {
 
 TEST(VoiceLimitRequantizeTest, RequantizedPitchChangesFromNonDiatonicSource) {
   Song song;
-  auto bar1_notes = applyVoiceLimitToFrozenMotif(song);
+  auto bar1_notes = applyVoiceLimitToFrozenAux(song);
 
   // F#4 (66) is not a chord tone of any diatonic C-major chord, so every
   // frozen copy must have been re-quantized to a different pitch.
@@ -549,14 +549,14 @@ TEST(VoiceLimitRequantizeTest, RequantizedPitchChangesFromNonDiatonicSource) {
 
 namespace {
 
-/// @brief Craft a three-bar song whose motif is fitted to the bar the freeze
+/// @brief Craft a three-bar song whose aux line is fitted to the bar the freeze
 ///        is about to replace, and run the limiter over it.
 ///
 /// Bar 0 holds one note long enough to reach the first onset of bar 1, and
 /// bar 1 holds two shorter ones. Freezing bar 1 replaces those two with a copy
 /// of bar 0's single long note, so both the note before the seam and the copy
 /// inside it are now longer than the music that follows them.
-std::vector<NoteEvent> applyVoiceLimitToLongMotifNote(Song& song) {
+std::vector<NoteEvent> applyVoiceLimitToLongAuxNote(Song& song) {
   auto params = makeVoiceLimitParams();
   Section sec(SectionType::A);
   sec.name = "A";
@@ -573,7 +573,7 @@ std::vector<NoteEvent> applyVoiceLimitToLongMotifNote(Song& song) {
   Coordinator coord;
   coord.initialize(params, arrangement, &harmony);
 
-  // Vocal moves every bar, so it outranks the motif and stays unfrozen.
+  // Vocal moves every bar, so it outranks the aux and stays unfrozen.
   for (int bar = 0; bar < 3; ++bar) {
     for (int beat = 0; beat < 4; ++beat) {
       song.vocal().addNote(NoteEventTestHelper::create(bar * TICKS_PER_BAR + beat * TICKS_PER_BEAT,
@@ -582,16 +582,16 @@ std::vector<NoteEvent> applyVoiceLimitToLongMotifNote(Song& song) {
     }
   }
 
-  // Motif, as a clean single line: every note ends exactly where the next
+  // Aux, as a clean single line: every note ends exactly where the next
   // begins, and the first one is fitted to an onset a bar and a quarter away.
-  song.motif().addNote(NoteEventTestHelper::create(0, 2400, 60, 80));
-  song.motif().addNote(NoteEventTestHelper::create(2400, 480, 62, 80));
-  song.motif().addNote(NoteEventTestHelper::create(2880, 960, 64, 80));
-  song.motif().addNote(NoteEventTestHelper::create(2 * TICKS_PER_BAR, TICKS_PER_BAR, 60, 80));
+  song.aux().addNote(NoteEventTestHelper::create(0, 2400, 60, 80));
+  song.aux().addNote(NoteEventTestHelper::create(2400, 480, 62, 80));
+  song.aux().addNote(NoteEventTestHelper::create(2880, 960, 64, 80));
+  song.aux().addNote(NoteEventTestHelper::create(2 * TICKS_PER_BAR, TICKS_PER_BAR, 60, 80));
 
   coord.applyVoiceLimit(song, sections);
 
-  std::vector<NoteEvent> notes = song.motif().notes();
+  std::vector<NoteEvent> notes = song.aux().notes();
   std::sort(notes.begin(), notes.end(),
             [](const NoteEvent& a, const NoteEvent& b) { return a.start_tick < b.start_tick; });
   return notes;
@@ -601,7 +601,7 @@ std::vector<NoteEvent> applyVoiceLimitToLongMotifNote(Song& song) {
 
 TEST(VoiceLimitRequantizeTest, AFrozenBarLeavesNoNoteSoundingOverTheNextOnset) {
   Song song;
-  const auto notes = applyVoiceLimitToLongMotifNote(song);
+  const auto notes = applyVoiceLimitToLongAuxNote(song);
   ASSERT_FALSE(notes.empty());
 
   // The freeze has to have happened, or the invariant below is vacuous: bar 1
@@ -615,13 +615,13 @@ TEST(VoiceLimitRequantizeTest, AFrozenBarLeavesNoNoteSoundingOverTheNextOnset) {
   ASSERT_EQ(bar1_onsets.size(), 1u) << "bar 1 should hold the single onset copied from bar 0";
   EXPECT_EQ(bar1_onsets[0], 0u);
 
-  // A motif is one line. No note may still be sounding when a later one starts.
+  // The line is a single voice. No note may still be sounding when a later one starts.
   for (size_t i = 0; i < notes.size(); ++i) {
     const Tick end = notes[i].start_tick + notes[i].duration;
     for (size_t j = i + 1; j < notes.size(); ++j) {
       if (notes[j].start_tick == notes[i].start_tick) continue;
       if (notes[j].start_tick >= end) break;
-      ADD_FAILURE() << "motif note " << static_cast<int>(notes[i].note) << " at "
+      ADD_FAILURE() << "aux note " << static_cast<int>(notes[i].note) << " at "
                     << notes[i].start_tick << " lasts " << notes[i].duration
                     << " ticks and is still sounding at " << notes[j].start_tick;
       break;
@@ -632,7 +632,7 @@ TEST(VoiceLimitRequantizeTest, AFrozenBarLeavesNoNoteSoundingOverTheNextOnset) {
 #ifdef MIDISKETCH_NOTE_PROVENANCE
 TEST(VoiceLimitRequantizeTest, RecordsChordToneSnapTransform) {
   Song song;
-  auto bar1_notes = applyVoiceLimitToFrozenMotif(song);
+  auto bar1_notes = applyVoiceLimitToFrozenAux(song);
 
   // Every re-quantized note must record the pitch change as a ChordToneSnap
   // transform step so provenance debugging can trace the modification.
@@ -657,7 +657,7 @@ TEST(VoiceLimitRequantizeTest, RecordsChordToneSnapTransform) {
 
 TEST(VoiceLimitRequantizeTest, BreaksSamePitchRuns) {
   Song song;
-  auto bar1_notes = applyVoiceLimitToFrozenMotif(song);
+  auto bar1_notes = applyVoiceLimitToFrozenAux(song);
 
   // All four frozen copies share the same source pitch (F#4), so naive
   // nearest-chord-tone snapping would map them all to the same pitch,
@@ -674,7 +674,7 @@ TEST(VoiceLimitRequantizeTest, BreaksSamePitchRuns) {
 
 TEST(VoiceLimitRequantizeTest, RequantizedPitchStaysBelowConcurrentVocal) {
   Song song;
-  auto bar1_notes = applyVoiceLimitToFrozenMotif(song);
+  auto bar1_notes = applyVoiceLimitToFrozenAux(song);
 
   // The source pitch (F#4=66) is below the concurrent vocal (D5=74).
   // Re-quantization must not push backing notes above the main melody.
@@ -688,7 +688,7 @@ TEST(VoiceLimitRequantizeTest, RequantizedPitchStaysBelowConcurrentVocal) {
 TEST(VoiceLimitRequantizeTest, UsesArpeggioPhysicalModelRange) {
   Song song;
   const auto bar1_notes =
-      applyVoiceLimitToFrozenHighTrack(song, TrackRole::Arpeggio, 107, TrackRole::Motif);
+      applyVoiceLimitToFrozenHighTrack(song, TrackRole::Arpeggio, 107, TrackRole::Aux);
 
   ASSERT_EQ(bar1_notes.size(), 1u);
   EXPECT_EQ(bar1_notes.front().note, 107)
@@ -815,13 +815,12 @@ TEST(VoiceLimitRequantizeTest, AFrozenBarKeepsTheLengthWhenTheHarmonyHolds) {
          "fit has nothing to take from it";
 }
 
-TEST(VoiceLimitRequantizeTest, ALockedRiffIsNeverFrozenAndTheLimitBindsElsewhere) {
-  // A locked riff is replayed from what its first statement played, so a copy
-  // written over one of its bars makes the riff heard differ from the riff
-  // replayed. It is left out of the count the way the drums are, and the limit
-  // still binds on the parts that are counted.
+TEST(VoiceLimitRequantizeTest, AMotifThatVariesItsBarIsNeverFrozenAndTheLimitBindsElsewhere) {
+  // How much a riff repeats and what it varies is the riff policy's to say. A
+  // riff free to vary is varying its bar here, under a limit of one moving voice
+  // that the vocal and a chord part also move against: the bar it plays is the
+  // one its writer wrote, and the limit binds on the chord.
   auto params = makeVoiceLimitParams();
-  params.blueprint_id = 6;  // IdolKawaii: Locked riff policy
   auto sections = makeFrozenBarSections();
   Arrangement arrangement(sections);
 
@@ -830,12 +829,10 @@ TEST(VoiceLimitRequantizeTest, ALockedRiffIsNeverFrozenAndTheLimitBindsElsewhere
 
   Coordinator coord;
   coord.initialize(params, arrangement, &harmony);
-  ASSERT_TRUE(coord.getRiffPolicy() == RiffPolicy::LockedContour ||
-              coord.getRiffPolicy() == RiffPolicy::LockedPitch ||
-              coord.getRiffPolicy() == RiffPolicy::LockedAll);
+  ASSERT_EQ(coord.getRiffPolicy(), RiffPolicy::Free);
 
   Song song;
-  buildFrozenMotifSong(song);
+  buildMovingBarsSong(song, TrackRole::Motif);
   // A chord part moving C4 -> C#4 under the same limit of one moving voice. C#
   // is outside the key, so a copy re-quantized to the chord cannot land on it.
   for (int beat = 0; beat < 4; ++beat) {
@@ -852,7 +849,7 @@ TEST(VoiceLimitRequantizeTest, ALockedRiffIsNeverFrozenAndTheLimitBindsElsewhere
       motif_bar1.push_back(note.note);
     }
   }
-  EXPECT_EQ(motif_bar1, std::vector<uint8_t>(4, 69)) << "the locked riff's bar was rewritten";
+  EXPECT_EQ(motif_bar1, std::vector<uint8_t>(4, 69)) << "the riff's bar was rewritten";
 
   size_t chord_bar1 = 0;
   for (const auto& note : song.chord().notes()) {

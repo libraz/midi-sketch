@@ -184,7 +184,8 @@ struct SectionSlot {
   bool phrase_tail_rest = false;
 
   /// @brief Maximum simultaneous moving voices (0=unlimited, 2-4 typical).
-  /// Counts pitch-class changes on strong beats only (passing tones excluded).
+  /// A part moves in a bar when its onsets, or the pitch classes struck on any
+  /// beat, differ from the bar before. Bass, motif, drums and SE are not counted.
   uint8_t max_moving_voices = 0;
 
   /// @brief Motif motion hint (0=auto, 1-6 = MotifMotion enum + 1).

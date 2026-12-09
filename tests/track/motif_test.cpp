@@ -2880,14 +2880,8 @@ TEST_F(MotifVocalCeilingTest, TraditionalMotifStaysAtOrBelowVocal) {
 // changed to rotate root/3rd/5th instead of root/octave, which collapsed to a
 // single pitch class, and the coordinate-axis safety valve breaks runs earlier).
 // These tests assert the motif track carries genuine pitch variety and that
-// same-pitch runs are bounded.
-//
-// NOTE: a residual long run can still be introduced downstream by the
-// voice-limit freeze (Coordinator::applyVoiceLimit copies the previous bar and
-// re-quantizes it, which can collapse distinct pitches onto one chord tone).
-// That mechanism is outside the motif generator. These tests therefore assert
-// the generator-controllable invariants: a hard cap that the freeze never
-// exceeds in practice, plus a distinct-pitch-count floor.
+// same-pitch runs are bounded: a hard cap on the run plus a distinct-pitch-count
+// floor.
 
 namespace {
 
@@ -2933,9 +2927,8 @@ TEST_F(MotifVarietyTest, RhythmSyncMotifHasBoundedRunsAndVariety) {
     EXPECT_GE(distinct, 6) << "seed=" << seed << ": motif uses only " << distinct
                            << " distinct pitches (too concentrated)";
     // Generator-side runs are bounded by the coordinate-axis safety valve
-    // (kCoordAxisMonotonyThreshold = 5 in motif.cpp). With this fixture's
-    // arrangement the voice-limit freeze does not extend motif runs, so the
-    // observed run stays at 3; the cap below guards against monotony regression.
+    // (kCoordAxisMonotonyThreshold = 5 in motif.cpp); the cap below guards
+    // against monotony regression.
     EXPECT_LE(run, 5) << "seed=" << seed << ": same-pitch run of " << run
                       << " indicates motif monotony regression";
   }
