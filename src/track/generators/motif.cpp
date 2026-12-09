@@ -82,13 +82,12 @@ ScaleType selectScaleType(bool is_minor, Mood mood) {
 // degreeToPitch() is now in pitch_utils.h.
 
 // Adjust pitch to avoid dissonance by resolving to nearest chord tone.
-// The avoid-note rule is stated in terms of the degree and cannot see an
-// alteration the timeline registered, so the tone a secondary dominant or a
-// suspension replaced passes it untouched; `helper` is what knows the chord is
-// spelled otherwise here.
+// The avoid-note rule sees the registered extension but not an alteration, so
+// the tone a secondary dominant replaced passes it untouched; `helper` is what
+// knows the chord is spelled otherwise here.
 int adjustForChord(int pitch, uint8_t chord_root, bool is_minor, int8_t chord_degree,
-                   const ChordToneHelper& helper) {
-  if (!isAvoidNoteWithContext(pitch, chord_root, is_minor, chord_degree) &&
+                   ChordExtension extension, const ChordToneHelper& helper) {
+  if (!isAvoidNoteWithContext(pitch, chord_root, is_minor, chord_degree, extension) &&
       !helper.contradictsAlteration(pitch % 12)) {
     return pitch;
   }
@@ -619,7 +618,8 @@ MotifPitchResult calculateMotifPitch(const NoteEvent& note, const MotifNoteConte
     int pre_avoid = pitch;
     ChordToneHelper ct_helper = chordToneHelperAt(*harmony, ctx.absolute_tick);
     if (motif_params.rhythm_template == MotifRhythmTemplate::ChordPulseStabs ||
-        isAvoidNoteWithContext(pitch, current_root, current_is_minor, current_degree) ||
+        isAvoidNoteWithContext(pitch, current_root, current_is_minor, current_degree,
+                               harmony->getChordExtensionAt(ctx.absolute_tick)) ||
         ct_helper.contradictsAlteration(pitch % 12)) {
       pitch = ct_helper.nearestInRange(static_cast<uint8_t>(std::clamp(pitch, 0, 127)),
                                        ctx.motif_range_low, ctx.motif_range_high);
@@ -640,7 +640,8 @@ MotifPitchResult calculateMotifPitch(const NoteEvent& note, const MotifNoteConte
   ScaleType scale = motif_detail::selectScaleType(is_minor, params.mood);
   int adjusted_pitch = motif_detail::adjustPitchToScale(note.note, 0, scale);
   adjusted_pitch =
-      motif_detail::adjustForChord(adjusted_pitch, chord_root, is_minor, degree, ct_helper);
+      motif_detail::adjustForChord(adjusted_pitch, chord_root, is_minor, degree,
+                                   harmony->getChordExtensionAt(ctx.absolute_tick), ct_helper);
 
   if (vocal_ctx && motif_params.dynamic_register && base_note_override != 0) {
     int original_base = motif_params.register_high ? 67 : 60;
@@ -1041,7 +1042,7 @@ bool isMotifAvoidNoteAt(int pitch, const IHarmonyCoordinator& harmony, Tick tick
   const int8_t degree = harmony.getChordDegreeAt(tick);
   const Chord chord = getChordNotes(degree);
   return isAvoidNoteWithContext(pitch, degreeToRoot(degree, Key::C), chord.intervals[1] == 3,
-                                degree) ||
+                                degree, harmony.getChordExtensionAt(tick)) ||
          chordToneHelperAt(harmony, tick).contradictsAlteration(pitch % 12);
 }
 

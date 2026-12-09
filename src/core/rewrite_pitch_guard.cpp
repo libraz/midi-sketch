@@ -36,9 +36,10 @@ uint8_t clampScalePitchAvoidingChord(int pitch, Tick tick, const IHarmonyContext
   uint8_t chord_root = degreeToRoot(degree, Key::C);
   Chord chord = getChordNotes(degree);
   bool is_minor = (chord.intervals[1] == 3);
+  ChordExtension extension = harmony.getChordExtensionAt(tick);
 
   uint8_t initial = clampScalePitch(pitch, low, high);
-  if (!isAvoidNoteWithContext(initial, chord_root, is_minor, degree)) {
+  if (!isAvoidNoteWithContext(initial, chord_root, is_minor, degree, extension)) {
     return initial;
   }
 
@@ -53,7 +54,7 @@ uint8_t clampScalePitchAvoidingChord(int pitch, Tick tick, const IHarmonyContext
         continue;
       }
       uint8_t candidate = clampScalePitch(candidate_pitch, low, high);
-      if (!isAvoidNoteWithContext(candidate, chord_root, is_minor, degree)) {
+      if (!isAvoidNoteWithContext(candidate, chord_root, is_minor, degree, extension)) {
         return candidate;
       }
     }
@@ -69,14 +70,17 @@ uint8_t clampScalePitchAvoidingChord(int pitch, Tick tick, const IHarmonyContext
 bool isAvoidNoteOverSpan(uint8_t pitch, Tick tick, Tick duration, const IHarmonyContext& harmony) {
   Tick end = tick + std::max<Tick>(duration, 1);
   int8_t last_degree = -100;
+  ChordExtension last_extension = ChordExtension::None;
   for (Tick t = tick; t < end; t += TICKS_PER_BEAT) {
     int8_t degree = harmony.getChordDegreeAt(t);
-    if (degree == last_degree) continue;
+    ChordExtension extension = harmony.getChordExtensionAt(t);
+    if (degree == last_degree && extension == last_extension) continue;
     last_degree = degree;
+    last_extension = extension;
     uint8_t chord_root = degreeToRoot(degree, Key::C);
     Chord chord = getChordNotes(degree);
     bool is_minor = (chord.intervals[1] == 3);
-    if (isAvoidNoteWithContext(pitch, chord_root, is_minor, degree)) {
+    if (isAvoidNoteWithContext(pitch, chord_root, is_minor, degree, extension)) {
       return true;
     }
   }

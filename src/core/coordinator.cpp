@@ -1060,12 +1060,14 @@ int findConsonantChordTone(IHarmonyCoordinator& harmony, uint8_t snapped, uint8_
   const int8_t sounding_degree = harmony.getChordDegreeAt(start);
   const uint8_t chord_root = degreeToRoot(sounding_degree, Key::C);
   const Chord sounding_chord = getChordNotes(sounding_degree);
+  const ChordExtension sounding_extension = harmony.getChordExtensionAt(start);
   auto chordRejects = [&](int pitch) {
     if (std::find(chord_tones.begin(), chord_tones.end(), pitch % 12) != chord_tones.end()) {
       return false;
     }
     return isAvoidNoteWithContext(static_cast<uint8_t>(pitch), chord_root,
-                                  sounding_chord.intervals[1] == 3, sounding_degree);
+                                  sounding_chord.intervals[1] == 3, sounding_degree,
+                                  sounding_extension);
   };
   std::vector<Candidate> scale_candidates;
   for (int pc : {0, 2, 4, 5, 7, 9, 11}) {
