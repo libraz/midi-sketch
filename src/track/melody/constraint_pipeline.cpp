@@ -169,6 +169,26 @@ int findChordToneInDirection(int current_pitch, int8_t chord_degree, int directi
   return best_pitch;
 }
 
+bool absorbShortFinalNote(std::vector<NoteEvent>& notes, const IHarmonyContext& harmony) {
+  if (notes.size() < 2) return false;
+  const NoteEvent& last = notes.back();
+  if (last.duration >= TICK_QUARTER) return false;
+  NoteEvent& prev = notes[notes.size() - 2];
+  const Tick extended_dur = last.start_tick + last.duration - prev.start_tick;
+  const Tick safe_dur = clampToChordBoundary(prev.start_tick, extended_dur, harmony, prev.note);
+  if (safe_dur > prev.duration) {
+    if (safe_dur < extended_dur) return false;
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+    prev.addTransformStep(TransformStepType::ChordBoundaryClip,
+                          static_cast<uint8_t>(prev.duration >> 8),
+                          static_cast<uint8_t>(safe_dur >> 8), 0, 0);
+#endif
+    prev.duration = safe_dur;
+  }
+  notes.pop_back();
+  return true;
+}
+
 Tick applyAllDurationConstraints(Tick note_start, Tick note_duration,
                                  const IHarmonyContext& harmony, Tick phrase_end,
                                  const GateContext& ctx, uint8_t pitch) {

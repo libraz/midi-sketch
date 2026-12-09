@@ -3,7 +3,8 @@
  * @brief Tests for melody constraint pipeline functions.
  *
  * Tests calculateGateRatio, applyGateRatio, clampToChordBoundary,
- * clampToPhraseBoundary, findChordToneInDirection, applyAllDurationConstraints.
+ * clampToPhraseBoundary, findChordToneInDirection, applyAllDurationConstraints,
+ * absorbShortFinalNote.
  */
 
 #include "track/melody/constraint_pipeline.h"
@@ -14,6 +15,8 @@
 #include "core/chord.h"
 #include "core/harmony_context.h"
 #include "core/timing_constants.h"
+#include "test_helpers/note_event_test_helper.h"
+#include "test_support/stub_harmony_context.h"
 
 using namespace midisketch;
 using namespace midisketch::melody;
@@ -286,4 +289,63 @@ TEST_F(ChordBoundaryClampTest, AllConstraints_PhraseClampTakesPriority) {
   Tick result = applyAllDurationConstraints(900, TICK_QUARTER, harmony_, 960, ctx, 60);
   // clampToPhraseBoundary: 900+480=1380 > 960, new_dur=60 < 120 => keep 480
   EXPECT_EQ(result, 480u);
+}
+
+// ============================================================================
+// absorbShortFinalNote Tests
+// ============================================================================
+
+namespace {
+
+std::vector<NoteEvent> shortEnding() {
+  // The and of four held an eighth triplet, then beat two of the next bar just under a quarter.
+  return {NoteEventTestHelper::create(TICKS_PER_BAR - TICK_EIGHTH, TICK_EIGHTH_TRIPLET, 64, 80),
+          NoteEventTestHelper::create(TICKS_PER_BAR + TICK_QUARTER, TICK_QUARTER - 10, 64, 80)};
+}
+
+ChordBoundaryInfo barLineChange(CrossBoundarySafety safety, Tick safe_duration) {
+  ChordBoundaryInfo info;
+  info.boundary_tick = TICKS_PER_BAR;
+  info.overlap_ticks = TICK_QUARTER * 2;
+  info.safety = safety;
+  info.safe_duration = safe_duration;
+  return info;
+}
+
+}  // namespace
+
+TEST(ConstraintPipelineTest, AbsorbShortFinalNote_KeepsANoteThePreviousCannotReach) {
+  auto notes = shortEnding();
+  const std::vector<NoteEvent> written = notes;
+  test::StubHarmonyContext harmony;
+  // The previous note can be held only to the bar line, short of the final note.
+  harmony.setChordBoundaryInfo(barLineChange(CrossBoundarySafety::NonChordTone, TICK_EIGHTH));
+
+  EXPECT_FALSE(absorbShortFinalNote(notes, harmony));
+  ASSERT_EQ(notes.size(), 2u);
+  EXPECT_EQ(notes[0].duration, written[0].duration);
+  EXPECT_EQ(notes[1].start_tick, written[1].start_tick);
+  EXPECT_EQ(notes[1].duration, written[1].duration);
+}
+
+TEST(ConstraintPipelineTest, AbsorbShortFinalNote_FoldsANoteThePreviousReaches) {
+  auto notes = shortEnding();
+  const Tick end = notes[1].start_tick + notes[1].duration;
+  test::StubHarmonyContext harmony;
+  harmony.setChordBoundaryInfo(barLineChange(CrossBoundarySafety::ChordTone, 0));
+
+  EXPECT_TRUE(absorbShortFinalNote(notes, harmony));
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_EQ(notes[0].start_tick + notes[0].duration, end);
+}
+
+TEST(ConstraintPipelineTest, AbsorbShortFinalNote_DropsANoteThePreviousCannotExtendToward) {
+  auto notes = shortEnding();
+  const Tick prev_duration = notes[0].duration;
+  test::StubHarmonyContext harmony;
+  harmony.setChordBoundaryInfo(barLineChange(CrossBoundarySafety::NonChordTone, prev_duration));
+
+  EXPECT_TRUE(absorbShortFinalNote(notes, harmony));
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_EQ(notes[0].duration, prev_duration);
 }

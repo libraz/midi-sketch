@@ -1395,35 +1395,9 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
         melody::clampToChordBoundary(note.start_tick, note.duration, harmony, note.note);
   }
 
-  // Absorb short final note into previous note when chord-boundary clipping
-  // creates a very short phrase ending (< quarter note). A 230t fragment at
-  // phrase end sounds choppy; extending the previous note is more singable.
-  if (result.notes.size() >= 2) {
-    auto& last = result.notes.back();
-    if (last.duration < TICK_QUARTER) {
-      auto& prev = result.notes[result.notes.size() - 2];
-      Tick target_end = last.start_tick + last.duration;
-      Tick extended_dur = target_end - prev.start_tick;
-      // Verify the extension is safe at chord boundaries for the previous note's pitch
-      Tick safe_dur =
-          melody::clampToChordBoundary(prev.start_tick, extended_dur, harmony, prev.note);
-      if (safe_dur > prev.duration) {
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-        Tick old_dur = prev.duration;
-        prev.addTransformStep(TransformStepType::ChordBoundaryClip,
-                              static_cast<uint8_t>(old_dur >> 8),
-                              static_cast<uint8_t>(safe_dur >> 8), 0, 0);
-#endif
-        prev.duration = safe_dur;
-        result.notes.pop_back();
-        current_pitch = result.notes.back().note;
-      } else {
-        // Can't extend prev across chord boundary.
-        // Remove the short trailing note — phrase resolves on the previous sustained note.
-        result.notes.pop_back();
-        current_pitch = result.notes.empty() ? current_pitch : result.notes.back().note;
-      }
-    }
+  // A very short phrase ending is folded into the note before it when that note can carry it.
+  if (melody::absorbShortFinalNote(result.notes, harmony)) {
+    current_pitch = result.notes.back().note;
   }
 
   result.last_pitch = current_pitch;

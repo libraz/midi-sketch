@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "core/basic_types.h"
 
@@ -75,6 +76,20 @@ Tick applyGateRatio(Tick duration, const GateContext& ctx, Tick min_duration = 0
  */
 Tick clampToChordBoundary(Tick note_start, Tick note_duration, const IHarmonyContext& harmony,
                           uint8_t pitch, Tick min_duration = 0);
+
+/**
+ * @brief End a phrase on its previous note when its final note is shorter than a quarter.
+ *
+ * The final note is absorbed only when the previous note, clamped at the chord
+ * boundary, reaches the final note's end; a previous note that can be extended
+ * only part way leaves both notes as written. A previous note that cannot be
+ * extended at all drops the final note.
+ *
+ * @param notes Phrase notes in onset order
+ * @param harmony Harmony context for the chord-boundary clamp
+ * @return True when the final note was removed
+ */
+bool absorbShortFinalNote(std::vector<NoteEvent>& notes, const IHarmonyContext& harmony);
 
 /**
  * @brief Clamp note duration to phrase boundary.
