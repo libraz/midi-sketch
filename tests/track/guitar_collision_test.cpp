@@ -28,8 +28,10 @@
 #include "core/structure.h"
 #include "core/timing_constants.h"
 #include "core/track_collision_detector.h"
+#include "test_helpers/note_event_test_helper.h"
 #include "test_support/collision_test_helper.h"
 #include "test_support/generator_test_fixture.h"
+#include "test_support/stub_harmony_context.h"
 #include "test_support/test_helpers.h"
 
 namespace midisketch {
@@ -156,25 +158,53 @@ TEST_F(GuitarCollisionGenTest, GuitarNotesWithinPracticalRange) {
 
 // Count sustained (>= eighth-note overlap) major/minor 2nd clashes between two
 // tracks. Brief melodic passing tones (short overlaps) are excluded so we only
-// measure the sustained harmonic clashes the fix targets.
-static int countSustainedSecondClashes(const MidiTrack& a, const MidiTrack& b) {
+// measure the sustained harmonic clashes the fix targets. A second the chord
+// sounding at the overlap accounts for is that chord, not a clash; the minor
+// second is excused by nothing.
+static int countSustainedSecondClashes(const MidiTrack& a, const MidiTrack& b,
+                                       const IHarmonyContext& harmony) {
   constexpr Tick kSustainedOverlap = TICK_EIGHTH;  // 240 ticks
   int count = 0;
   for (const auto& na : a.notes()) {
     Tick end_a = na.start_tick + na.duration;
     for (const auto& nb : b.notes()) {
       Tick end_b = nb.start_tick + nb.duration;
-      Tick overlap = std::min(end_a, end_b) -
-                     std::max(static_cast<Tick>(na.start_tick), static_cast<Tick>(nb.start_tick));
+      const Tick overlap_start =
+          std::max(static_cast<Tick>(na.start_tick), static_cast<Tick>(nb.start_tick));
+      Tick overlap = std::min(end_a, end_b) - overlap_start;
       if (na.start_tick >= end_b || nb.start_tick >= end_a) continue;
       if (overlap < kSustainedOverlap) continue;  // brief => possible passing tone
       int interval = std::abs(static_cast<int>(na.note) - static_cast<int>(nb.note));
-      if (interval == 1 || interval == 2 || interval == 13 || interval == 14) {
-        count++;
+      if (interval != 1 && interval != 2 && interval != 13 && interval != 14) continue;
+      if (chordExcusesFlaggedPair(interval, na.note, nb.note,
+                                  harmony.getChordTonesAt(overlap_start))) {
+        continue;
       }
+      count++;
     }
   }
   return count;
+}
+
+// The count still bites: a sustained second with a pitch the chord does not
+// own is counted, and so is a minor second between two of its tones.
+TEST(GuitarSustainedSecondCountTest, CountsWhatTheChordDoesNotOwn) {
+  test::StubHarmonyContext harmony;
+  harmony.setChordTones({0, 4, 7, 11});  // Cmaj7
+
+  auto single = [](uint8_t pitch) {
+    MidiTrack track;
+    track.addNote(NoteEventTestHelper::create(0, TICK_QUARTER, pitch, 80));
+    return track;
+  };
+
+  // D against C: a major second, and D is not a tone of Cmaj7.
+  EXPECT_EQ(countSustainedSecondClashes(single(62), single(60), harmony), 1);
+  // B against C: a minor second between the seventh and the root of Cmaj7.
+  EXPECT_EQ(countSustainedSecondClashes(single(59), single(60), harmony), 1);
+  // E against D under a chord holding both is that chord.
+  harmony.setChordTones({2, 6, 9, 0});  // D7
+  EXPECT_EQ(countSustainedSecondClashes(single(60), single(62), harmony), 0);
 }
 
 // Integration: guitar-enabled MelodyDriven blueprints (4=IdolStandard) should
@@ -193,9 +223,10 @@ TEST_F(GuitarCollisionGenTest, IdolStandardGuitarSustainedClashesLow) {
     ASSERT_TRUE(test::hasNotes(song.guitar(), "guitar")) << "seed=" << seed;
 
     int total = 0;
-    total += countSustainedSecondClashes(song.guitar(), song.motif());
-    total += countSustainedSecondClashes(song.guitar(), song.aux());
-    total += countSustainedSecondClashes(song.guitar(), song.chord());
+    const auto& harmony = gen.getHarmonyContext();
+    total += countSustainedSecondClashes(song.guitar(), song.motif(), harmony);
+    total += countSustainedSecondClashes(song.guitar(), song.aux(), harmony);
+    total += countSustainedSecondClashes(song.guitar(), song.chord(), harmony);
 
     EXPECT_LE(total, kMaxSustainedClashes)
         << "bp=4 seed=" << seed << " sustained guitar M2/m2 clashes: " << total;
