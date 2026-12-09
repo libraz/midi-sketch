@@ -336,11 +336,15 @@ int getVelocityFloor(TrackRole role);
  * follows. Sections that step down in energy, and sections the arrangement does
  * not build toward, keep whatever entry the earlier passes gave them.
  *
+ * The average is taken over exactly the tracks given, and only they are scaled.
+ * The pipeline hands it the backing without the vocal, whose level is its own
+ * writer's.
+ *
  * Runs after any declared velocity ceiling so the lift observes it rather than
  * being cut back by it. Passes that run later still and change which notes a bar
  * contains can move the average slightly afterwards.
  *
- * @param tracks Tracks to modify (in-place)
+ * @param tracks Tracks measured and scaled together (in-place)
  * @param sections Arrangement sections
  * @param max_velocity Velocity ceiling the lift must stay under
  */

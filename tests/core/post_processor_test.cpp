@@ -180,6 +180,111 @@ TEST(PostProcessingPipelineTest, GradualBuildEntryDoesNotFadeLeadVocal) {
       << "Backing chord should still receive the GradualBuild entry fade";
 }
 
+namespace {
+
+/// @brief Which of the arrival fixture's parts a run writes.
+struct ArrivalParts {
+  bool vocal = true;
+  bool backing = true;
+};
+
+/// @brief Run the post-processing pipeline over a verse that steps up into a pre-chorus.
+///
+/// Each bar holds four quarter notes per written part at the given velocity, on the
+/// chord and bass for the backing and on the vocal; the arrival is bar 2.
+Song runArrivalPipeline(uint8_t backing_tail, uint8_t backing_entry, uint8_t vocal_tail,
+                        uint8_t vocal_entry, ArrivalParts parts = {}) {
+  Section verse(SectionType::A);
+  verse.start_tick = 0;
+  verse.bars = 2;
+  verse.energy = SectionEnergy::Medium;
+  Section pre_chorus(SectionType::B);
+  pre_chorus.start_tick = 2 * TICKS_PER_BAR;
+  pre_chorus.bars = 2;
+  pre_chorus.energy = SectionEnergy::High;
+
+  Song song;
+  song.setArrangement(Arrangement({verse, pre_chorus}));
+  auto fill = [](MidiTrack& track, Tick bar_start, uint8_t velocity, uint8_t pitch) {
+    for (int beat = 0; beat < 4; ++beat) {
+      track.addNote(NoteEventBuilder::create(bar_start + beat * TICKS_PER_BEAT, TICKS_PER_BEAT / 2,
+                                             pitch, velocity));
+    }
+  };
+  const Tick tail = TICKS_PER_BAR;
+  const Tick entry = 2 * TICKS_PER_BAR;
+  if (parts.backing) {
+    fill(song.chord(), tail, backing_tail, 64);
+    fill(song.chord(), entry, backing_entry, 64);
+    fill(song.bass(), tail, backing_tail, 36);
+    fill(song.bass(), entry, backing_entry, 36);
+  }
+  if (parts.vocal) {
+    fill(song.vocal(), tail, vocal_tail, 72);
+    fill(song.vocal(), entry, vocal_entry, 72);
+  }
+
+  GeneratorParams params;
+  params.humanize = false;
+  params.mood = Mood::StraightPop;
+
+  test::StubHarmonyContext harmony;
+  EmotionCurve emotion_curve;
+  emotion_curve.plan(song.arrangement().sections(), params.mood);
+
+  PostProcessingPipeline pipeline;
+  PostProcessingPipeline::Context ctx{song, params, harmony, nullptr, emotion_curve};
+  pipeline.run(ctx);
+  return song;
+}
+
+/// @brief Mean velocity of the chord and bass notes starting inside one bar.
+float backingBarMean(const Song& song, Tick bar_start) {
+  int total = 0;
+  int count = 0;
+  for (const MidiTrack* track : {&song.chord(), &song.bass()}) {
+    for (const auto& note : track->notes()) {
+      if (note.start_tick < bar_start || note.start_tick >= bar_start + TICKS_PER_BAR) continue;
+      total += note.velocity;
+      ++count;
+    }
+  }
+  return (count > 0) ? static_cast<float>(total) / static_cast<float>(count) : 0.0f;
+}
+
+std::vector<uint8_t> velocitiesOf(const MidiTrack& track) {
+  std::vector<uint8_t> velocities;
+  for (const auto& note : track.notes()) velocities.push_back(note.velocity);
+  return velocities;
+}
+
+}  // namespace
+
+TEST(PostProcessingPipelineTest, EntryLiftRaisesTheBackingAndLeavesALoudVocalEntryAsWritten) {
+  // The backing enters an arrival well below its own tail while the singer's entry
+  // is loud. The backing must still reach its tail, and the vocal must keep the
+  // level its own writer and passes gave it.
+  Song song = runArrivalPipeline(100, 60, 80, 110);
+  Song vocal_alone = runArrivalPipeline(100, 60, 80, 110, {true, false});
+
+  EXPECT_GE(backingBarMean(song, 2 * TICKS_PER_BAR), backingBarMean(song, TICKS_PER_BAR));
+  EXPECT_EQ(velocitiesOf(song.vocal()), velocitiesOf(vocal_alone.vocal()));
+}
+
+TEST(PostProcessingPipelineTest, EntryLiftLeavesAQuietVocalEntryOverAFullBackingAlone) {
+  // Only the vocal enters below its tail; the backing already arrives above its
+  // own. Neither part is lifted.
+  Song song = runArrivalPipeline(80, 90, 100, 50);
+  Song vocal_alone = runArrivalPipeline(80, 90, 100, 50, {true, false});
+  Song backing_alone = runArrivalPipeline(80, 90, 100, 50, {false, true});
+
+  ASSERT_GE(backingBarMean(backing_alone, 2 * TICKS_PER_BAR),
+            backingBarMean(backing_alone, TICKS_PER_BAR));
+  EXPECT_EQ(velocitiesOf(song.vocal()), velocitiesOf(vocal_alone.vocal()));
+  EXPECT_EQ(velocitiesOf(song.chord()), velocitiesOf(backing_alone.chord()));
+  EXPECT_EQ(velocitiesOf(song.bass()), velocitiesOf(backing_alone.bass()));
+}
+
 TEST_F(ChorusDropTest, PreservesVocalTrack) {
   // Vocal track should NOT be truncated (preserved for pre-chorus lift effect)
   // Note: The applyChorusDrop function does not know which track is vocal,

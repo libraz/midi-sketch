@@ -260,10 +260,17 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
 
   // Close the velocity pipeline by restoring the entry protection that the
   // passes above can undo. It runs last, and under the declared ceiling, so no
-  // later pass can turn a chorus entry back into a dip.
+  // later pass can turn a chorus entry back into a dip. The vocal is neither
+  // measured nor scaled: its level belongs to its own writer, and counting it
+  // would let a loud sung entry stop the backing short of its tail.
   const uint8_t velocity_ceiling =
       (ctx.blueprint != nullptr) ? ctx.blueprint->constraints.max_velocity : 127;
-  midisketch::enforceSectionEntryLift(tracks, sections, velocity_ceiling);
+  std::vector<MidiTrack*> lift_tracks;
+  lift_tracks.reserve(tracks.size());
+  for (MidiTrack* track : tracks) {
+    if (track != &ctx.song.vocal()) lift_tracks.push_back(track);
+  }
+  midisketch::enforceSectionEntryLift(lift_tracks, sections, velocity_ceiling);
 }
 
 void PostProcessingPipeline::applyFinalAdjustments(const Context& ctx) {
