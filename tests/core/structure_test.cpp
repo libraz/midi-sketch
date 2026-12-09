@@ -2271,5 +2271,61 @@ TEST(SectionEnergyDeclarationTest, FrontLoadedRaisesAPatternBuiltVerse) {
   EXPECT_GT(verses, 0);
 }
 
+// A form's climax is its last chorus, with the peak and the modifier a flow writes there,
+// and no other chorus carries either.
+TEST(ClimaxTest, AConstructedFormsLastChorusCarriesTheClimax) {
+  int forms = 0;
+  for (uint8_t form = 0; form < STRUCTURE_COUNT; ++form) {
+    StructureRequest request;
+    request.pattern = static_cast<StructurePattern>(form);
+    request.bpm = 150;
+    std::vector<std::string> warnings;
+    const auto sections = planSongStructure(request, warnings);
+    size_t last = sections.size();
+    for (size_t i = 0; i < sections.size(); ++i) {
+      if (sections[i].type == SectionType::Chorus) last = i;
+    }
+    if (last == sections.size()) continue;
+    ++forms;
+    for (size_t i = 0; i < sections.size(); ++i) {
+      if (sections[i].type != SectionType::Chorus) continue;
+      const bool climax = i == last;
+      EXPECT_EQ(sections[i].peak_level == PeakLevel::Max, climax)
+          << "form " << int(form) << " " << i;
+      EXPECT_EQ(sections[i].modifier == SectionModifier::Climactic, climax)
+          << "form " << int(form) << " " << i;
+    }
+  }
+  EXPECT_GT(forms, 0);
+}
+
+// A flow's final chorus is the one its slot writes; the climax marking does not touch it.
+TEST(ClimaxTest, AFlowsFinalChorusIsItsSlot) {
+  int flows = 0;
+  for (uint8_t bp = 0; bp < getProductionBlueprintCount(); ++bp) {
+    const ProductionBlueprint& blueprint = getProductionBlueprint(bp);
+    if (blueprint.section_flow == nullptr) continue;
+    const SectionSlot* final_slot = nullptr;
+    for (size_t slot = 0; slot < blueprint.section_count; ++slot) {
+      if (blueprint.section_flow[slot].type == SectionType::Chorus) {
+        final_slot = &blueprint.section_flow[slot];
+      }
+    }
+    if (final_slot == nullptr) continue;
+    StructureRequest request;
+    request.blueprint = &blueprint;
+    request.bpm = 150;
+    std::vector<std::string> warnings;
+    const auto sections = planSongStructure(request, warnings);
+    const auto last = std::find_if(sections.rbegin(), sections.rend(),
+                                   [](const Section& s) { return s.type == SectionType::Chorus; });
+    ASSERT_NE(last, sections.rend()) << "blueprint " << int(bp);
+    ++flows;
+    EXPECT_EQ(last->peak_level, final_slot->peak_level) << "blueprint " << int(bp);
+    EXPECT_EQ(last->modifier, final_slot->modifier) << "blueprint " << int(bp);
+  }
+  EXPECT_GT(flows, 0);
+}
+
 }  // namespace
 }  // namespace midisketch

@@ -81,7 +81,7 @@ bool isLastChorus(const std::vector<Section>& sections, size_t idx) {
 // - Skip sections that already have an explicit exit_pattern set (from blueprint)
 // - Outro sections: Fadeout (velocity decrease)
 // - B sections followed by Chorus: Sustain (holds for lift effect)
-// - Last Chorus in the song: FinalHit (strong ending) + the climax peak
+// - Last Chorus in the song: FinalHit + the climax (peak and modifier), as flows write it
 // - Other sections: None
 void assignExitPatterns(std::vector<Section>& sections) {
   if (sections.empty()) return;
@@ -101,8 +101,10 @@ void assignExitPatterns(std::vector<Section>& sections) {
       section.exit_pattern = ExitPattern::Sustain;
     } else if (isLastChorus(sections, idx)) {
       section.exit_pattern = ExitPattern::FinalHit;
-      // Last chorus gets maximum peak level for emotional climax
+      // The climax is one decision: its peak and its modifier together.
       section.peak_level = kClimaxPeak;
+      section.modifier = SectionModifier::Climactic;
+      section.modifier_intensity = 100;
     }
     // Otherwise leave as None (already default)
   }
