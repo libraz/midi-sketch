@@ -427,6 +427,49 @@ TEST(PhraseLandingTest, EveryCloseLandsOnTheDegreesItsChordOffers) {
   }
 }
 
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+// Over one chord with no other track sounding, every candidate is safe and the
+// chord always owns some of them, so a held note the pitch loop writes never
+// has to be foreign. Not verified in the shipping build: the pitch loop's notes
+// are told apart from later writers only by their provenance.
+TEST(MelodyDesignerTest, HeldNotesThePitchLoopWritesAreOwnedByTheChord) {
+  const MelodyTemplateId templates[] = {
+      MelodyTemplateId::PlateauTalk, MelodyTemplateId::RunUpTarget,  MelodyTemplateId::DownResolve,
+      MelodyTemplateId::HookRepeat,  MelodyTemplateId::SparseAnchor, MelodyTemplateId::CallResponse,
+      MelodyTemplateId::JumpAccent};
+  for (int8_t degree : {0, 3, 4, 5}) {
+    HarmonyContext harmony;
+    initSingleChord(harmony, degree);
+    auto ctx = createTestContext();
+    ctx.chord_degree = degree;
+    int held = 0;
+    int foreign = 0;
+    for (MelodyTemplateId id : templates) {
+      for (uint32_t seed = 1; seed <= 40; ++seed) {
+        MelodyDesigner designer;
+        std::mt19937 rng(seed);
+        const auto result =
+            designer.generateMelodyPhrase(getTemplate(id), 0, 8, ctx, -1, 0, harmony, rng);
+        for (const auto& note : result.notes) {
+          if (note.prov_source != static_cast<uint8_t>(NoteSource::MelodyPhrase) ||
+              note.duration < TICKS_PER_BEAT) {
+            continue;
+          }
+          ++held;
+          if (!chordOrTensionContains(note.note % 12, note.start_tick, harmony)) {
+            ++foreign;
+            ADD_FAILURE() << "degree " << int(degree) << " template " << int(id) << " seed " << seed
+                          << ": held " << int(note.note) << " at " << note.start_tick;
+          }
+        }
+      }
+    }
+    EXPECT_GT(held, 0) << "degree " << int(degree) << " wrote no held note";
+    EXPECT_EQ(foreign, 0) << "degree " << int(degree) << " of " << held << " held notes";
+  }
+}
+#endif  // MIDISKETCH_NOTE_PROVENANCE
+
 TEST(PhraseLandingTest, ALeapIntoTheLandingBecomesTheStepNextToIt) {
   HarmonyContext harmony;
   initSingleChord(harmony, 5);  // vi: a final phrase can only land on C

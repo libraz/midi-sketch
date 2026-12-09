@@ -255,6 +255,23 @@ MelodicNeighborhood neighborhoodAt(const std::vector<NoteEvent>& line, size_t in
 ToneLegality classifyVocalTone(const IChordLookup& harmony, int pitch, const MelodicNeighborhood& n,
                                int key = 0);
 
+/// @brief Narrow a held note's candidates to the pitches the sounding chord owns.
+///
+/// A note of a beat or longer is heard against the chord, so a chord tone, the
+/// registered seventh or an available tension stands there and anything else
+/// is foreign. There is no order among the owned pitches: the caller's scoring
+/// still chooses the line. A shorter note, or a held note with no owned
+/// candidate, keeps every candidate.
+///
+/// @param candidates Safe candidates from getSafePitchCandidates
+/// @param start Note start tick (where the chord is read)
+/// @param duration Note duration in ticks
+/// @param harmony Tick-accurate chord lookup
+/// @return The owned candidates, or `candidates` unchanged
+std::vector<PitchCandidate> keepChordOwnedForHeldNote(const std::vector<PitchCandidate>& candidates,
+                                                      Tick start, Tick duration,
+                                                      const IChordLookup& harmony);
+
 /// @brief Pull a note back inside a leap bound using the shared legality rule.
 ///
 /// The bound is a singability limit that has to hold on the notes actually

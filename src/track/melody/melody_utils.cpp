@@ -331,6 +331,17 @@ bool isStableColourTone(const IChordLookup& harmony, int pitch_class,
 
 }  // namespace
 
+std::vector<PitchCandidate> keepChordOwnedForHeldNote(const std::vector<PitchCandidate>& candidates,
+                                                      Tick start, Tick duration,
+                                                      const IChordLookup& harmony) {
+  if (duration < TICKS_PER_BEAT) return candidates;
+  std::vector<PitchCandidate> owned;
+  for (const auto& c : candidates) {
+    if (chordOrTensionContains(c.pitch % 12, start, harmony)) owned.push_back(c);
+  }
+  return owned.empty() ? candidates : owned;
+}
+
 ToneLegality classifyVocalTone(const IChordLookup& harmony, int pitch, const MelodicNeighborhood& n,
                                int key) {
   const int pitch_pc = getPitchClass(static_cast<uint8_t>(pitch));

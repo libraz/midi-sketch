@@ -1370,7 +1370,17 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
       hints.contour_direction = 1;
     else if (result.direction_inertia < 0)
       hints.contour_direction = -1;
-    new_pitch = selectBestCandidate(candidates, static_cast<uint8_t>(new_pitch), hints);
+    // A held pitch the chord owns and nothing collides with is what the line
+    // asked for; re-ranking it only trades it for a step that may be foreign.
+    const bool held = note_duration >= TICKS_PER_BEAT;
+    const bool asked_is_safe =
+        std::any_of(candidates.begin(), candidates.end(),
+                    [&](const PitchCandidate& c) { return c.pitch == new_pitch; });
+    if (!(held && asked_is_safe && chordOrTensionContains(new_pitch % 12, note_start, harmony))) {
+      new_pitch = selectBestCandidate(
+          melody::keepChordOwnedForHeldNote(candidates, note_start, note_duration, harmony),
+          static_cast<uint8_t>(new_pitch), hints);
+    }
 
     // Apply repetition policy after collision-safe candidate selection. Earlier
     // pitch constraints and selectBestCandidate can both re-select the previous
@@ -1387,8 +1397,10 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
         }
       }
       if (!movement_candidates.empty()) {
-        new_pitch = selectBestCandidate(movement_candidates,
-                                        static_cast<uint8_t>(repetition_constrained_pitch), hints);
+        new_pitch =
+            selectBestCandidate(melody::keepChordOwnedForHeldNote(movement_candidates, note_start,
+                                                                  note_duration, harmony),
+                                static_cast<uint8_t>(repetition_constrained_pitch), hints);
       }
     }
 
