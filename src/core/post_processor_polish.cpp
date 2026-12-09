@@ -4,12 +4,11 @@
  *
  * Contains: fixMotifVocalClashes, fixTrackVocalClashes, fixInterTrackClashes,
  * synchronizeBassKick, applyTrackPanning,
- * smoothLargeLeaps, alignChordNoteDurations.
+ * smoothLargeLeaps.
  */
 
 #include <algorithm>
 #include <cstdlib>
-#include <unordered_map>
 #include <vector>
 
 #include "core/chord_utils.h"
@@ -818,39 +817,6 @@ void PostProcessor::smoothLargeLeaps(MidiTrack& track, int max_semitones) {
       notes.erase(notes.begin() + static_cast<std::ptrdiff_t>(idx));
       changed = true;
       break;
-    }
-  }
-}
-
-void PostProcessor::alignChordNoteDurations(MidiTrack& track) {
-  auto& notes = track.notes();
-  if (notes.size() < 2) return;
-
-  // First pass: find minimum duration per start_tick
-  std::unordered_map<Tick, Tick> min_dur;
-  std::unordered_map<Tick, int> count;
-  for (const auto& n : notes) {
-    auto iter = min_dur.find(n.start_tick);
-    if (iter == min_dur.end()) {
-      min_dur[n.start_tick] = n.duration;
-      count[n.start_tick] = 1;
-    } else {
-      if (n.duration < iter->second) {
-        iter->second = n.duration;
-      }
-      count[n.start_tick]++;
-    }
-  }
-
-  // Second pass: apply minimum duration to all notes at ticks with 2+ notes
-  for (auto& n : notes) {
-    if (count[n.start_tick] > 1) {
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-      if (n.duration != min_dur[n.start_tick]) {
-        n.addTransformStep(TransformStepType::PostProcessDuration, 0, 0, -1, 0);
-      }
-#endif
-      n.duration = min_dur[n.start_tick];
     }
   }
 }

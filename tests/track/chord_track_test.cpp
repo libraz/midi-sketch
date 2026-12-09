@@ -2951,5 +2951,79 @@ TEST_F(ChordTrackTest, ChordSubdividesTheBarOnlyWhenNoOtherPartDoes) {
   }
 }
 
+/// Lengths of the chord voices struck at each onset, one map per bar of the song.
+std::vector<std::map<Tick, std::vector<Tick>>> chordLengthsPerBar(const Song& song) {
+  std::vector<std::map<Tick, std::vector<Tick>>> bars;
+  for (const auto& section : song.arrangement().sections()) {
+    for (uint8_t bar = 0; bar < section.bars; ++bar) {
+      const Tick start = section.start_tick + bar * TICKS_PER_BAR;
+      std::map<Tick, std::vector<Tick>> lengths;
+      for (const auto& note : song.chord().notes()) {
+        if (note.start_tick >= start && note.start_tick < start + TICKS_PER_BAR) {
+          lengths[note.start_tick].push_back(note.duration);
+        }
+      }
+      bars.push_back(std::move(lengths));
+    }
+  }
+  return bars;
+}
+
+// The broken figure states the chord and lets it ring while single voices are
+// struck again; an entry cut to its first eighth leaves a bare one-note line.
+TEST_F(ChordTrackTest, TheBrokenFigureEntryRingsUnderTheVoicesThatFollow) {
+  params_.mood = Mood::StraightPop;
+  params_.drums_enabled = true;
+  params_.guitar_enabled = false;
+
+  for (uint32_t seed : {11u, 42u, 20260704u}) {
+    params_.seed = seed;
+    generate();
+
+    int ringing = 0;
+    int cut = 0;
+    for (const auto& lengths : chordLengthsPerBar(song())) {
+      if (lengths.size() < 7) continue;
+      const auto& entry = lengths.begin()->second;
+      if (entry.size() < 2) continue;
+      const bool rings = *std::max_element(entry.begin(), entry.end()) > TICK_EIGHTH;
+      ++(rings ? ringing : cut);
+    }
+    ASSERT_GT(ringing + cut, 0) << "seed " << seed << " plays no broken figure";
+    EXPECT_GT(ringing, cut) << "seed " << seed;
+  }
+}
+
+// One voice of a held chord ends early where another part needs the room; the
+// rest of the chord keeps sounding instead of stopping with it. The writer does
+// not record which voice it cut, so this asks only that such a chord is heard.
+TEST_F(ChordTrackTest, OneVoiceEndingEarlyDoesNotEndTheChord) {
+  params_.mood = Mood::StraightPop;
+  params_.drums_enabled = true;
+  params_.guitar_enabled = true;
+
+  for (uint32_t seed : {11u, 42u, 20260704u}) {
+    params_.seed = seed;
+    generate();
+
+    int chords = 0;
+    int outlasting = 0;
+    auto bars = chordLengthsPerBar(song());
+    ASSERT_FALSE(bars.empty());
+    // The final hit sets the lengths of the song's last bar itself.
+    bars.pop_back();
+    for (const auto& lengths : bars) {
+      for (const auto& [onset, voices] : lengths) {
+        if (voices.size() < 2) continue;
+        ++chords;
+        const auto [shortest, longest] = std::minmax_element(voices.begin(), voices.end());
+        if (*longest > *shortest) ++outlasting;
+      }
+    }
+    ASSERT_GT(chords, 0) << "seed " << seed;
+    EXPECT_GT(outlasting, 0) << "seed " << seed;
+  }
+}
+
 }  // namespace
 }  // namespace midisketch

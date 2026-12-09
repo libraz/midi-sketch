@@ -882,11 +882,6 @@ void Generator::applyPostProcessingEffects() {
     deduplicatePitchOnsets(song_.guitar());
   }
 
-  // Align chord note durations: ensure all notes at the same onset have
-  // identical duration. Post-processing (final hit extension, clash fixes)
-  // can shorten individual notes differently within a chord voicing.
-  PostProcessor::alignChordNoteDurations(song_.chord());
-
   // Final harmony re-sync: the reference/inter-track clash passes and arpeggio/
   // guitar cleanup above further mutated accompaniment tracks after the earlier
   // re-registration. Re-register all harmonic accompaniment tracks so any later
