@@ -1228,6 +1228,114 @@ TEST(StructureTest, DurationOverlayBuildsTheSameLayerScheduleAsTheDirectPath) {
   EXPECT_FALSE(direct[1].layer_events.empty()) << "custom_layer_schedule should produce entries";
 }
 
+std::vector<Section> formOf(const std::vector<std::pair<SectionType, uint8_t>>& shape) {
+  std::vector<Section> sections;
+  uint16_t bar = 0;
+  for (const auto& [type, bars] : shape) {
+    Section section(type);
+    section.name = getSectionTypeName(type);
+    section.bars = bars;
+    section.start_bar = bar;
+    section.start_tick = static_cast<Tick>(bar) * TICKS_PER_BAR;
+    sections.push_back(section);
+    bar += bars;
+  }
+  return sections;
+}
+
+SectionSlot fullBandSlot(SectionType type, uint8_t bars) {
+  SectionSlot slot{};
+  slot.type = type;
+  slot.bars = bars;
+  slot.enabled_tracks = TrackMask::All;
+  slot.energy = SectionEnergy::Medium;
+  slot.base_velocity = 80;
+  slot.density_percent = 80;
+  slot.drum_role = DrumRole::Full;
+  return slot;
+}
+
+ProductionBlueprint fixtureBlueprint(SectionSlot* flow, uint8_t count) {
+  ProductionBlueprint blueprint{};
+  blueprint.name = "overlay fixture";
+  blueprint.paradigm = GenerationParadigm::Traditional;
+  blueprint.section_flow = flow;
+  blueprint.section_count = count;
+  blueprint.riff_policy = RiffPolicy::Free;
+  return blueprint;
+}
+
+TEST(StructureTest, OverlayGivesAChorusPlayedIntoTheLastOneTheFinalArrangementNotTheClimax) {
+  // A flow with only a first and a last chorus slot has nothing written for a
+  // middle chorus. Played straight into the last chorus it is the first half
+  // of the final block: it takes the last slot's band, not the first chorus's,
+  // but the climax's level, peak, final hit and modifier stay with the last chorus.
+  SectionSlot flow[4] = {fullBandSlot(SectionType::A, 8), fullBandSlot(SectionType::Chorus, 8),
+                         fullBandSlot(SectionType::A, 8), fullBandSlot(SectionType::Chorus, 8)};
+  flow[1].enabled_tracks = TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass | TrackMask::Drums;
+  flow[3].modifier = SectionModifier::Climactic;
+  flow[3].peak_level = PeakLevel::Max;
+  flow[3].exit_pattern = ExitPattern::FinalHit;
+  flow[3].energy = SectionEnergy::Peak;
+  flow[3].base_velocity = 95;
+  const auto blueprint = fixtureBlueprint(flow, 4);
+  ASSERT_LT(findBreakdownSlot(blueprint), 0) << "the fixture must have no breakdown";
+
+  using T = SectionType;
+  auto doubled = formOf({{T::A, 8}, {T::Chorus, 8}, {T::A, 8}, {T::Chorus, 8}, {T::Chorus, 8}});
+  applyBlueprintOverlay(doubled, blueprint);
+  EXPECT_EQ(doubled[1].track_mask, flow[1].enabled_tracks);
+  EXPECT_EQ(doubled[3].track_mask, flow[3].enabled_tracks)
+      << "a chorus played into the last one fell back to the first chorus's band";
+  EXPECT_EQ(doubled[3].modifier, flow[1].modifier) << "the climax moved off the last chorus";
+  EXPECT_EQ(doubled[3].peak_level, flow[1].peak_level);
+  EXPECT_EQ(doubled[3].exit_pattern, flow[1].exit_pattern);
+  EXPECT_EQ(doubled[3].energy, flow[1].energy);
+  EXPECT_EQ(doubled[3].base_velocity, flow[1].base_velocity);
+  EXPECT_EQ(doubled[4].track_mask, flow[3].enabled_tracks);
+  EXPECT_EQ(doubled[4].modifier, SectionModifier::Climactic);
+  EXPECT_EQ(doubled[4].peak_level, PeakLevel::Max);
+  EXPECT_EQ(doubled[4].exit_pattern, ExitPattern::FinalHit);
+
+  // A middle chorus with a verse after it is not part of the ending.
+  auto separated =
+      formOf({{T::A, 8}, {T::Chorus, 8}, {T::A, 8}, {T::Chorus, 8}, {T::A, 8}, {T::Chorus, 8}});
+  applyBlueprintOverlay(separated, blueprint);
+  EXPECT_EQ(separated[3].track_mask, flow[1].enabled_tracks);
+  EXPECT_EQ(separated[3].modifier, SectionModifier::None);
+}
+
+TEST(StructureTest, OverlayBreaksDownOnlyAChorusTheSongHasAlreadyStated) {
+  // A breakdown strips a chorus the listener already knows. Placed on the
+  // first full chorus, it would present the hook fallen before it was ever
+  // heard whole; an opening teaser does not count as that statement.
+  SectionSlot flow[5] = {fullBandSlot(SectionType::Chorus, 4), fullBandSlot(SectionType::A, 8),
+                         fullBandSlot(SectionType::Chorus, 8), fullBandSlot(SectionType::Chorus, 8),
+                         fullBandSlot(SectionType::Chorus, 8)};
+  flow[3].modifier = SectionModifier::Ochisabi;
+  flow[3].enabled_tracks = TrackMask::Vocal | TrackMask::Chord;
+  const auto blueprint = fixtureBlueprint(flow, 5);
+  ASSERT_EQ(findBreakdownSlot(blueprint), 3);
+
+  using T = SectionType;
+  auto stated = formOf({{T::A, 8}, {T::Chorus, 8}, {T::A, 8}, {T::Chorus, 8}, {T::Chorus, 8}});
+  applyBlueprintOverlay(stated, blueprint);
+  EXPECT_EQ(stated[3].modifier, SectionModifier::Ochisabi)
+      << "a chorus already stated must still break down before the last";
+
+  auto first = formOf({{T::A, 8}, {T::Chorus, 8}, {T::Chorus, 8}});
+  applyBlueprintOverlay(first, blueprint);
+  EXPECT_NE(first[1].modifier, SectionModifier::Ochisabi)
+      << "the first chorus was written as the breakdown";
+  EXPECT_TRUE(hasTrack(first[1].track_mask, TrackMask::Bass));
+
+  auto after_teaser = formOf({{T::Chorus, 4}, {T::A, 8}, {T::Chorus, 8}, {T::Chorus, 8}});
+  applyBlueprintOverlay(after_teaser, blueprint);
+  EXPECT_EQ(after_teaser[0].track_mask, flow[0].enabled_tracks);
+  EXPECT_NE(after_teaser[2].modifier, SectionModifier::Ochisabi)
+      << "the teaser was counted as the chorus's statement";
+}
+
 TEST(StructureTest, BuildForDurationAnimeHighEnergyReferenceLengthAt130BPM) {
   // 259 seconds @ 130 BPM is about 140 bars.
   auto sections = buildStructureForDuration(259, 130);

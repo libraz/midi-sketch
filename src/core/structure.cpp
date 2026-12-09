@@ -962,32 +962,47 @@ bool isPositionDependentSlot(const SectionSlot& slot) {
          (slot.type == SectionType::Chorus && slot.drop_style != ChorusDropStyle::None);
 }
 
-/// @brief Slot for occurrence @p idx of the @p type_count sections of one type.
+/// @brief The slots one occurrence takes: its arrangement, and the ending it marks.
+///
+/// The two differ only for a surplus occurrence played straight into the last
+/// one: it opens the final block with the last slot's arrangement, while the
+/// climax that slot writes (level, peak, exit, modifier) stays with the last occurrence.
+struct OverlayPick {
+  size_t arrangement;
+  size_t ending;
+};
+
+/// @brief Slots for occurrence @p idx of the @p type_count sections of one type.
 ///
 /// First occurrence -> first slot, last -> last slot. The middle occurrences
 /// take the slots between, aligned to the end so a slot written to sit before
 /// the terminal one (an ochisabi before the last chorus) still does. Surplus
 /// middle occurrences, the earliest ones, repeat the regular interior slots.
-size_t overlaySlotIndex(const std::vector<const SectionSlot*>& slots, size_t idx,
-                        size_t type_count) {
+OverlayPick overlaySlots(const std::vector<const SectionSlot*>& slots, size_t idx,
+                         size_t type_count, bool runs_into_last) {
   const size_t slot_count = slots.size();
   const size_t last_slot = slot_count - 1;
-  if (slot_count == 1) return 0;
-  if (type_count == 1) return isPositionDependentSlot(*slots[last_slot]) ? 0 : last_slot;
-  if (idx == 0) return 0;
-  if (idx + 1 == type_count) return last_slot;
+  const auto same = [](size_t slot) { return OverlayPick{slot, slot}; };
+  if (slot_count == 1) return same(0);
+  if (type_count == 1) return same(isPositionDependentSlot(*slots[last_slot]) ? 0 : last_slot);
+  if (idx == 0) return same(0);
+  if (idx + 1 == type_count) return same(last_slot);
 
   const size_t middle_count = type_count - 2;
   const size_t interior_count = slot_count - 2;
-  if (middle_count <= interior_count) return slot_count - type_count + idx;
+  if (middle_count <= interior_count) return same(slot_count - type_count + idx);
   const size_t surplus = middle_count - interior_count;
-  if (idx > surplus) return idx - surplus;
+  if (idx > surplus) return same(idx - surplus);
 
   std::vector<size_t> regular;
   for (size_t i = 1; i < last_slot; ++i) {
     if (!isPositionDependentSlot(*slots[i])) regular.push_back(i);
   }
-  return regular.empty() ? 0 : regular[(idx - 1) % regular.size()];
+  const size_t repeated = regular.empty() ? 0 : regular[(idx - 1) % regular.size()];
+  if (runs_into_last && !isPositionDependentSlot(*slots[last_slot])) {
+    return {last_slot, repeated};
+  }
+  return same(repeated);
 }
 
 /// @brief Withdraw one slot from the per-type lists the overlay chooses from.
@@ -1035,8 +1050,8 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
       break;
     }
   }
+  bool opens_with_teaser = false;
   if (teaser != nullptr) {
-    bool opens_with_teaser = false;
     for (const auto& section : sections) {
       if (section.type == SectionType::A || section.type == SectionType::B) break;
       if (section.type == SectionType::Chorus) {
@@ -1049,6 +1064,7 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
 
   // The breakdown is written for the section directly before the final chorus
   // and goes nowhere else; every other section of its type takes a regular slot.
+  // It strips a chorus the song has already stated, so it waits for a full one.
   const int breakdown_index = findBreakdownSlot(blueprint);
   const SectionSlot* breakdown =
       breakdown_index < 0 ? nullptr : &blueprint.section_flow[breakdown_index];
@@ -1064,6 +1080,14 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
       breakdown_section = final_chorus - 1;
     }
   }
+  bool full_chorus_before = false;
+  bool first_chorus = true;
+  for (size_t i = 0; i < breakdown_section; ++i) {
+    if (sections[i].type != SectionType::Chorus) continue;
+    if (!(first_chorus && opens_with_teaser)) full_chorus_before = true;
+    first_chorus = false;
+  }
+  if (!full_chorus_before) breakdown_section = sections.size();
 
   // Count occurrences first: duration-built forms add and remove whole blocks,
   // so a slot is chosen by position within its type, not by index alone.
@@ -1078,8 +1102,10 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
   for (size_t i = 0; i < sections.size(); ++i) {
     Section& section = sections[i];
     const SectionSlot* chosen = nullptr;
+    const SectionSlot* ending = nullptr;
     if (i == breakdown_section) {
       chosen = breakdown;
+      ending = breakdown;
     } else {
       auto it = slot_map.find(section.type);
       if (it == slot_map.end() || it->second.empty()) {
@@ -1088,15 +1114,21 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
       }
       const auto& slots = it->second;
       const size_t idx = occurrence_index[section.type]++;
-      chosen = slots[overlaySlotIndex(slots, idx, generated_count[section.type])];
+      const size_t count = generated_count[section.type];
+      const bool runs_into_last = idx + 2 == count && i + 1 < sections.size() &&
+                                  i + 1 != breakdown_section &&
+                                  sections[i + 1].type == section.type;
+      const OverlayPick pick = overlaySlots(slots, idx, count, runs_into_last);
+      chosen = slots[pick.arrangement];
+      ending = slots[pick.ending];
     }
     const SectionSlot& slot = *chosen;
 
     // --- Overlay fields (limited list) ---
     section.track_mask = slot.enabled_tracks;
     section.drum_role = slot.drum_role;
-    section.energy = slot.energy;
-    section.base_velocity = slot.base_velocity;
+    section.energy = ending->energy;
+    section.base_velocity = ending->base_velocity;
     section.density_percent = slot.density_percent;
     section.guitar_style_hint = slot.guitar_style_hint;
     section.bass_style_hint = slot.bass_style_hint;
@@ -1106,19 +1138,19 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
     section.guide_tone_rate = slot.guide_tone_rate;
     section.time_feel = slot.time_feel;
     section.drop_style = slot.drop_style;
-    section.peak_level = slot.peak_level;
+    section.peak_level = ending->peak_level;
     section.entry_pattern = slot.entry_pattern;
 
     // The slot's exit replaces whatever the section carried; derived exits are
     // marked afterwards, so a chorus that stopped being last keeps no false ending.
-    section.exit_pattern = slot.exit_pattern;
+    section.exit_pattern = ending->exit_pattern;
 
     // Apply swing amount from blueprint
     section.swing_amount = slot.swing_amount;
 
     // Apply modifier from blueprint
-    section.modifier = slot.modifier;
-    section.modifier_intensity = slot.modifier_intensity;
+    section.modifier = ending->modifier;
+    section.modifier_intensity = ending->modifier_intensity;
 
     // Apply harmonic rhythm from blueprint
     section.harmonic_rhythm = slot.harmonic_rhythm;
@@ -1131,7 +1163,7 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
     section.backing_density = trackMaskToBackingDensity(slot.enabled_tracks);
 
     // Derive fill_before from PeakLevel
-    section.fill_before = (slot.peak_level != PeakLevel::None);
+    section.fill_before = (ending->peak_level != PeakLevel::None);
 
     // The overlaid slot replaces the schedule the duration builder left behind,
     // exactly as it replaces every other slot-derived field above.
