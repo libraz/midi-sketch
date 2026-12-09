@@ -636,16 +636,11 @@ void detectSimultaneousClashes(const std::vector<TimedNote>& all_notes, const De
       // Bass + Major 7th in low register: below C3 (48) the overtones beat at any
       // separation, so the chord excuses the pair only when it owns it and the
       // two are 23 semitones or more apart -- the rule generation refuses by.
-      if (!is_dissonant) {
-        uint8_t pitch_class_interval = actual_interval % 12;
-        bool involves_bass = (note_a.track == TrackRole::Bass || note_b.track == TrackRole::Bass);
-        uint8_t bass_pitch = (note_a.track == TrackRole::Bass) ? note_a.pitch : note_b.pitch;
-        bool owned_wide = registered_root_major_seventh && actual_interval >= 23;
-
-        if (pitch_class_interval == 11 && involves_bass && bass_pitch < 48 && !owned_wide) {
-          is_dissonant = true;
-          base_severity = DissonanceSeverity::Medium;  // Not as harsh as close voicing, but notable
-        }
+      if (!is_dissonant &&
+          bassRegisterRefusesMajorSeventh(note_a.pitch, note_a.track, note_b.pitch, note_b.track,
+                                          &ctx.chord_lookup, overlap_start)) {
+        is_dissonant = true;
+        base_severity = DissonanceSeverity::Medium;  // Not as harsh as close voicing, but notable
       }
 
       if (is_dissonant) {

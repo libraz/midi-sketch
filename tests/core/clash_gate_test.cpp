@@ -324,6 +324,60 @@ TEST(ClashGateTest, AConsonantStabInsideASustainIsLeftAlone) {
   EXPECT_EQ(song.motif().notes()[0].duration, motif_duration);
 }
 
+namespace {
+
+/// @brief Length the gate leaves a bass root whose tail runs into the seventh of
+///        the Imaj7 above it, the two overlapping only by the bass arriving late.
+Tick bassLengthUnderTheChordsOwnSeventh(uint8_t bass_pitch, uint8_t seventh_pitch) {
+  Arrangement arrangement = singleSection();
+  HarmonyContext harmony;
+  harmony.initialize(arrangement, getChordProgression(0), Mood::StraightPop);
+
+  Tick chord_tick = 4 * TICKS_PER_BAR;
+  for (Tick tick = 0; tick < 4 * TICKS_PER_BAR; tick += TICKS_PER_BAR) {
+    if (degreeAt(harmony, tick) == 0) {
+      chord_tick = tick;
+      break;
+    }
+  }
+  EXPECT_LT(chord_tick, 4 * TICKS_PER_BAR) << "the fixture progression must state a I chord";
+  harmony.registerChordExtension(chord_tick, chord_tick + TICKS_PER_BAR, ChordExtension::Maj7);
+  EXPECT_TRUE(
+      bothVoicesAreChordTones(bass_pitch, seventh_pitch, harmony.getChordTonesAt(chord_tick)));
+
+  // The bass was written to end where the chord strikes and sits a few ticks late.
+  const Tick late = 9;
+  Song song;
+  song.bass().addNote(NoteEventBuilder::create(chord_tick + late, TICK_QUARTER, bass_pitch, 90));
+  song.chord().addNote(
+      NoteEventBuilder::create(chord_tick + TICK_QUARTER, TICK_QUARTER, seventh_pitch, 90));
+  harmony.registerTrack(song.bass(), TrackRole::Bass);
+  harmony.registerTrack(song.chord(), TrackRole::Chord);
+
+  trimClashingNoteTails(song, harmony);
+
+  EXPECT_EQ(song.chord().notes().size(), 1u) << "the chord voice is not the note to shorten";
+  return song.bass().notes().size() == 1u ? song.bass().notes()[0].duration : 0;
+}
+
+}  // namespace
+
+TEST(ClashGateTest, ABassBelowC3IsCutUnderTheSeventhItsOwnChordNames) {
+  // C2 under B2: the chord owns both, and the register beats all the same.
+  EXPECT_EQ(bassLengthUnderTheChordsOwnSeventh(36, 47), TICK_QUARTER - 9)
+      << "belonging to the chord does not excuse a major seventh over a bass below C3";
+}
+
+TEST(ClashGateTest, ABassAtC3KeepsItsLengthUnderTheSeventhItsOwnChordNames) {
+  EXPECT_EQ(bassLengthUnderTheChordsOwnSeventh(48, 59), TICK_QUARTER)
+      << "from C3 up the chord decides, and this chord is a major seventh";
+}
+
+TEST(ClashGateTest, ALowBassKeepsItsLengthUnderAnOwnedSeventhNearlyTwoOctavesUp) {
+  EXPECT_EQ(bassLengthUnderTheChordsOwnSeventh(36, 59), TICK_QUARTER)
+      << "a chord that owns the seventh excuses it over a low bass once the two are wide apart";
+}
+
 TEST(ClashGateTest, TheDeletePassHandsATailToTheGateAndTheGateShortensIt) {
   // Deleting is the only answer removeClashingNotesAgainstReference has, and a
   // note whose last ticks are clipped by one arriving late does not deserve it.

@@ -211,6 +211,43 @@ TEST(DissonanceTest, LowBassMajorSeventhIsJudgedAsGenerationJudgesIt) {
   }
 }
 
+// Two bass notes a major seventh apart: the lower one is the bass the register
+// rule reads, whichever of the two sounds first.
+TEST(DissonanceTest, TheLowerOfTwoBassNotesIsTheOneTheRegisterRuleReads) {
+  Section chorus;
+  chorus.type = SectionType::Chorus;
+  chorus.start_tick = 0;
+  chorus.bars = 1;
+  chorus.name = "Chorus";
+  Arrangement arrangement({chorus});
+
+  ChordProgression progression{};
+  progression.degrees = {3, -1, -1, -1, -1, -1, -1, -1};
+  progression.length = 1;
+  ChordProgressionTracker timeline;
+  timeline.initialize(arrangement, progression, Mood::StraightPop);
+  timeline.registerChordExtension(0, TICKS_PER_BAR, ChordExtension::Maj7);
+
+  GeneratorParams params{};
+  params.chord_id = 0;
+  params.mood = Mood::StraightPop;
+
+  const uint8_t root = 41;     // F2, below C3
+  const uint8_t seventh = 52;  // E3, above it
+  for (bool seventh_first : {false, true}) {
+    Song song;
+    song.setArrangement(arrangement);
+    song.bass().addNote(
+        NoteEventTestHelper::create(0, TICKS_PER_BEAT, seventh_first ? seventh : root, 100));
+    song.bass().addNote(NoteEventTestHelper::create(TICKS_PER_BEAT / 2, TICKS_PER_BEAT,
+                                                    seventh_first ? root : seventh, 100));
+    const auto report = analyzeDissonance(song, params, timeline);
+
+    EXPECT_EQ(report.summary.simultaneous_clashes, 1u)
+        << (seventh_first ? "seventh first" : "root first");
+  }
+}
+
 TEST(DissonanceTest, RegisteredSecondaryDominantTritoneIsNotReportedAsClash) {
   Section chorus;
   chorus.type = SectionType::Chorus;

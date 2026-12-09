@@ -385,6 +385,24 @@ inline bool isToleratedMelodicTension(int actual_semitones, Tick overlap_duratio
 /// @return true when the pair is the seventh the sounding chord is named for
 bool registeredMajorSeventhOwnsPair(uint8_t a, uint8_t b, const IChordLookup& chords, Tick tick);
 
+/// @brief Whether a bass note's register refuses a major seventh above or below it.
+///
+/// Below C3 the beating belongs to the register rather than the harmony, so the
+/// chord excuses the pair only when it owns it and the two are 23 semitones or
+/// more apart. Asked at every separation by generation, the tail gate and the
+/// report.
+///
+/// @param pitch One voice
+/// @param role Its track
+/// @param other_pitch The other voice
+/// @param other_role Its track
+/// @param chords Chord timeline, or nullptr when no chord can own the pair
+/// @param tick Tick whose degree and extension apply
+/// @return true when the pair is a major-seventh pitch class against a bass note below C3
+///         that the sounding chord does not excuse
+bool bassRegisterRefusesMajorSeventh(uint8_t pitch, TrackRole role, uint8_t other_pitch,
+                                     TrackRole other_role, const IChordLookup* chords, Tick tick);
+
 /// @brief Whether two overlapping pitches clash under the generation rule.
 ///
 /// The one cross-track pair verdict: isConsonantWithOtherTracks, getCollisionInfo

@@ -20,9 +20,9 @@ namespace midisketch {
 
 namespace {
 
-/// Within two octaves the gate's rule reads the chord and nothing else. Past
-/// it the analyzer keeps a single rule that also reads which voices sound the
-/// interval, so a caller holding only the two notes cannot be answered there.
+/// The chord's rule reaches two octaves. The bass register's rule on the major
+/// seventh has no such span and reads which voice is the bass, so a caller
+/// holding only the two notes cannot be answered by it.
 constexpr int kChordOnlyDissonanceSpan = 24;
 
 /// @brief The shape the tail gate acts on, and the length it would leave.
@@ -230,21 +230,12 @@ void trimClashingNoteTails(Song& song, IHarmonyContext& harmony) {
   // bass G3 spilling 42 ticks into a motif A3 = M2 the analyzer counts.)
   auto isAlwaysDissonant = [&harmony](int semitones, uint8_t pitch_a, TrackRole role_a,
                                       uint8_t pitch_b, TrackRole role_b, Tick at) {
-    if (semitones <= kChordOnlyDissonanceSpan) {
-      return clashesUnderSoundingChord(semitones, pitch_a, pitch_b, harmony, at);
+    // The bass register's own rule holds at every separation; the chord cannot excuse it.
+    if (bassRegisterRefusesMajorSeventh(pitch_a, role_a, pitch_b, role_b, &harmony, at)) {
+      return true;
     }
-    // Past two octaves the analyzer keeps exactly one rule: a major seventh
-    // over a bass note below C3 stays audible through the low register's
-    // overtones. Stopping at 24 here left that clash reported by the gate with
-    // nothing able to remove it.
-    if (semitones % 12 != 11) return false;
-    const bool involves_bass = role_a == TrackRole::Bass || role_b == TrackRole::Bass;
-    if (!involves_bass) return false;
-    const uint8_t bass_pitch = (role_a == TrackRole::Bass) ? pitch_a : pitch_b;
-    if (bass_pitch >= 48) return false;
-    // A major-seventh chord the timeline actually asked for is the chord
-    // itself, not a clash, and the analyzer exempts it.
-    return !(semitones >= 23 && registeredMajorSeventhOwnsPair(pitch_a, pitch_b, harmony, at));
+    return semitones <= kChordOnlyDissonanceSpan &&
+           clashesUnderSoundingChord(semitones, pitch_a, pitch_b, harmony, at);
   };
 
   // A track is compared against itself as well. One instrument sustaining a

@@ -69,6 +69,11 @@ bool isDebugDissonantInterval(int actual_semitones) {
   return isDissonantActualInterval(actual_semitones, 0);
 }
 
+// Below this pitch (C3) a bass note's overtones beat against a major seventh.
+constexpr uint8_t kBassRegisterSeventhCeiling = 48;
+// Separation from which a chord that owns the seventh excuses it over such a bass.
+constexpr int kOwnedSeventhMinSeparation = 23;
+
 const char* debugIntervalName(int actual_semitones) {
   switch (actual_semitones % 12) {
     case 1:
@@ -107,34 +112,36 @@ bool registeredMajorSeventhOwnsPair(uint8_t a, uint8_t b, const IChordLookup& ch
   return (a_pc == root_pc && b_pc == maj7_pc) || (b_pc == root_pc && a_pc == maj7_pc);
 }
 
+bool bassRegisterRefusesMajorSeventh(uint8_t pitch, TrackRole role, uint8_t other_pitch,
+                                     TrackRole other_role, const IChordLookup* chords, Tick tick) {
+  const int actual_semitones = std::abs(static_cast<int>(pitch) - static_cast<int>(other_pitch));
+  if (actual_semitones % 12 != 11) return false;
+  uint8_t bass_side_pitch = 128;
+  if (other_role == TrackRole::Bass) bass_side_pitch = other_pitch;
+  if (role == TrackRole::Bass) bass_side_pitch = std::min(bass_side_pitch, pitch);
+  if (bass_side_pitch >= kBassRegisterSeventhCeiling) return false;
+  const bool wide_registered =
+      actual_semitones >= kOwnedSeventhMinSeparation &&
+      isRegisteredRootMajorSeventhContext(pitch, other_pitch, actual_semitones, chords, tick);
+  return !wide_registered;
+}
+
 bool isClashingPair(uint8_t pitch, TrackRole role, uint8_t other_pitch, TrackRole other_role,
                     const IChordLookup* chords, Tick chord_tick, Tick overlap_start) {
   int actual_semitones = std::abs(static_cast<int>(pitch) - static_cast<int>(other_pitch));
   int8_t chord_degree = chords != nullptr ? chords->getChordDegreeAt(chord_tick) : 0;
   int pc_interval = actual_semitones % 12;
 
+  if (bassRegisterRefusesMajorSeventh(pitch, role, other_pitch, other_role, chords, chord_tick)) {
+    return true;
+  }
+
   // Mirror the analyzer's compound-interval rules (analysis/dissonance.cpp
-  // checkIntervalDissonance + bass M7 special case) so generation never
-  // accepts an interval the dissonance gate counts as a clash.
+  // checkIntervalDissonance) so generation never accepts an interval the
+  // dissonance gate counts as a clash.
   bool registered_root_major_seventh =
       pc_interval == 11 &&
       isRegisteredRootMajorSeventhContext(pitch, other_pitch, actual_semitones, chords, chord_tick);
-
-  // Major-7th pitch class against a low bass note (< C3): the low register
-  // overtone content makes this clash audible even with 2+ octaves of
-  // separation. Being the chord's own seventh does not answer this one. Down
-  // there the beating is a property of the register rather than of the
-  // harmony, so the chord only excuses it at the wide separation that has
-  // always been the exception here; in the chord register the chord decides.
-  if (pc_interval == 11) {
-    uint8_t bass_side_pitch = 128;
-    if (other_role == TrackRole::Bass) bass_side_pitch = other_pitch;
-    if (role == TrackRole::Bass) bass_side_pitch = std::min(bass_side_pitch, pitch);
-    const bool wide_registered = registered_root_major_seventh && actual_semitones >= 23;
-    if (bass_side_pitch < 48 && !wide_registered) {
-      return true;
-    }
-  }
 
   if (registered_root_major_seventh) {
     return false;
