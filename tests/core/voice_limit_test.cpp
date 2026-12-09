@@ -32,9 +32,9 @@ namespace test {
 
 namespace {
 
-/// @brief Tracks subject to voice limiting (same order as coordinator.cpp).
+/// @brief Tracks subject to voice limiting. The bass follows the chord and is not limited.
 constexpr TrackRole kLimitedTracks[] = {
-    TrackRole::Vocal, TrackRole::Bass,     TrackRole::Chord,  TrackRole::Aux,
+    TrackRole::Vocal, TrackRole::Chord,    TrackRole::Aux,
     TrackRole::Motif, TrackRole::Arpeggio, TrackRole::Guitar,
 };
 constexpr size_t kLimitedTrackCount = sizeof(kLimitedTracks) / sizeof(kLimitedTracks[0]);
@@ -187,10 +187,10 @@ TEST(VoiceLimitTest, MaxMovingVoicesFreezesFromTheBottomOfThePriorityOrder) {
   // of that order, so a part is reached only once every part below it that was
   // moving has already been frozen.
   //
-  // The bass sits at the bottom because a bass line that plays its bar again is
-  // how the music is written; the guitar sits directly under the vocal because a
+  // The arpeggio sits at the bottom because a figure that plays its bar again is
+  // how it is written; the guitar sits directly under the vocal because a
   // strummed part repeating its bar is what makes an arrangement sound like a
-  // loop. So the guitar cannot be frozen in a song where the bass was left
+  // loop. So the guitar cannot be frozen in a song where the arpeggio was left
   // alone.
   //
   // The guitar has to be sounding for that last part to be asked at all. The
@@ -228,14 +228,71 @@ TEST(VoiceLimitTest, MaxMovingVoicesFreezesFromTheBottomOfThePriorityOrder) {
   }
 
   // A limit that never bound would make the order below unfalsifiable.
-  EXPECT_TRUE(differs(unlimited_song.bass(), limited_song.bass()))
+  ASSERT_FALSE(unlimited_song.arpeggio().empty());
+  EXPECT_TRUE(differs(unlimited_song.arpeggio(), limited_song.arpeggio()))
       << "the limit did not bind, so nothing here says which part is frozen first";
 
   ASSERT_FALSE(unlimited_song.guitar().empty())
       << "no guitar was written, so its place in the order was never asked";
   if (differs(unlimited_song.guitar(), limited_song.guitar())) {
-    EXPECT_TRUE(differs(unlimited_song.bass(), limited_song.bass()))
-        << "the guitar was frozen while the bass, which is below it in the order, was not";
+    EXPECT_TRUE(differs(unlimited_song.arpeggio(), limited_song.arpeggio()))
+        << "the guitar was frozen while the arpeggio, which is below it in the order, was not";
+  }
+}
+
+TEST(VoiceLimitTest, TheBassPlaysItsWritersLineUnderALimitThatBinds) {
+  // The bass follows the chord, so its pitch class changes at every chord change
+  // and it is never the moving voice a limit thins. A frozen bass bar would only
+  // replace the writer's inversions and approach notes with a copy of the bar
+  // before it, re-pitched to the new root.
+  auto params = makeVoiceLimitParams();
+
+  Song unlimited_song;
+  Coordinator unlimited_coord;
+  generateWithVoiceLimit(params, 0, unlimited_song, unlimited_coord);
+
+  Song limited_song;
+  Coordinator limited_coord;
+  generateWithVoiceLimit(params, 1, limited_song, limited_coord);
+
+  // The limit has to bind on another part, or the bass was never in reach of it.
+  bool another_part_frozen = false;
+  for (TrackRole role : kLimitedTracks) {
+    const auto& a = unlimited_song.track(role).notes();
+    const auto& b = limited_song.track(role).notes();
+    if (a.size() != b.size()) {
+      another_part_frozen = true;
+      continue;
+    }
+    for (size_t idx = 0; idx < a.size(); ++idx) {
+      if (a[idx].start_tick != b[idx].start_tick || a[idx].note != b[idx].note) {
+        another_part_frozen = true;
+      }
+    }
+  }
+  ASSERT_TRUE(another_part_frozen) << "the limit froze nothing, so the bass was never asked";
+
+  // The chord root has to change from bar to bar, or a copied bar would be the writer's anyway.
+  int root_changes = 0;
+  const IHarmonyCoordinator& harmony = unlimited_coord.harmony();
+  for (const auto& sec : unlimited_coord.getArrangement().sections()) {
+    for (uint8_t bar_idx = 1; bar_idx < sec.bars; ++bar_idx) {
+      const Tick prev_bar = sec.start_tick + (bar_idx - 1) * TICKS_PER_BAR;
+      if (harmony.getChordDegreeAt(prev_bar) !=
+          harmony.getChordDegreeAt(prev_bar + TICKS_PER_BAR)) {
+        ++root_changes;
+      }
+    }
+  }
+  ASSERT_GT(root_changes, 0);
+
+  const auto& writer = unlimited_song.bass().notes();
+  const auto& heard = limited_song.bass().notes();
+  ASSERT_EQ(writer.size(), heard.size()) << "a bass bar was frozen";
+  for (size_t idx = 0; idx < writer.size(); ++idx) {
+    EXPECT_EQ(writer[idx].start_tick, heard[idx].start_tick) << "note " << idx;
+    EXPECT_EQ(writer[idx].note, heard[idx].note)
+        << "note " << idx << " at tick " << writer[idx].start_tick;
   }
 }
 

@@ -782,20 +782,24 @@ namespace {
 ///
 /// Freezing a bar means playing the previous one again, so the order asks which
 /// part can repeat a bar without the repetition being heard as a fault. That is
-/// not the same as which part matters least. A bass line and a comping figure
-/// repeat bar after bar by design and are barely marked by another copy; a
-/// strummed guitar and a riff are the parts a listener follows for variation,
-/// and freezing them is what makes an arrangement sound like a loop.
+/// not the same as which part matters least. A comping figure repeats bar after
+/// bar by design and is barely marked by another copy; a strummed guitar and a
+/// riff are the parts a listener follows for variation, and freezing them is
+/// what makes an arrangement sound like a loop.
 ///
 /// The reference corpus states the same order in numbers: across its songs the
-/// bass and the backing parts repeat their bar most, and the rhythm guitar and
-/// the riff repeat theirs least of everything that is not the vocal.
+/// backing parts repeat their bar most, and the rhythm guitar and the riff
+/// repeat theirs least of everything that is not the vocal.
+///
+/// The bass is not in the list: it follows the chord, so its pitch class changes
+/// at every chord change and it is never the moving voice the limit thins. A
+/// frozen bass bar only replaced the writer's inversions and approach notes.
 ///
 /// The vocal stays highest and is never frozen while anything else is moving.
-/// Tracks not in this list (Drums, SE) are excluded from voice limiting.
+/// Tracks not in this list (Bass, Drums, SE) are excluded from voice limiting.
 constexpr TrackRole kVoiceLimitPriority[] = {
-    TrackRole::Vocal, TrackRole::Guitar,   TrackRole::Motif, TrackRole::Aux,
-    TrackRole::Chord, TrackRole::Arpeggio, TrackRole::Bass,
+    TrackRole::Vocal, TrackRole::Guitar, TrackRole::Motif,
+    TrackRole::Aux,   TrackRole::Chord,  TrackRole::Arpeggio,
 };
 constexpr size_t kVoiceLimitTrackCount =
     sizeof(kVoiceLimitPriority) / sizeof(kVoiceLimitPriority[0]);
