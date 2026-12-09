@@ -138,9 +138,11 @@ class PostProcessor {
 
   /// @brief Enhanced FinalHit for stronger ending impact.
   ///
-  /// Extends the basic FinalHit to include:
-  /// - Bass and drums (kick + crash) on final beat
-  /// - Velocity boost to 110+
+  /// The hit is one tick per track: the written final beat, and for the bass and
+  /// the kit the tick the grid plays it on. A strike later in the beat is a pickup.
+  /// - Bass root and kick are struck on the hit where the track has none there;
+  ///   a crash only where none sounds anywhere in the beat, since a crash rings
+  /// - Strikes on the hit are raised to the hit's level; pickups keep their own
   /// - Chord track sustains final chord as whole note (with clash detection)
   ///
   /// @param bass_track Bass track pointer
@@ -290,7 +292,6 @@ class PostProcessor {
   // Exit pattern helper functions
   static void applyExitFadeout(std::vector<NoteEvent>& notes, Tick section_end,
                                uint8_t section_bars);
-  static void applyExitFinalHit(std::vector<NoteEvent>& notes, Tick section_end);
   static void applyExitCutOff(std::vector<NoteEvent>& notes, Tick section_start, Tick section_end);
   static void applyExitSustain(std::vector<NoteEvent>& notes, Tick section_start, Tick section_end,
                                const IChordLookup* chord_lookup = nullptr,

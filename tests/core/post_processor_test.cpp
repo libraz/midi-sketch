@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <set>
 #include <vector>
 
 #include "core/arrangement.h"
@@ -608,6 +609,119 @@ TEST_F(EnhancedFinalHitTest, AddedNotesAreStruckOnThePlayedFinalBeat) {
     EXPECT_EQ(note.start_tick, played) << "note " << int(note.note);
   }
   EXPECT_EQ(struck, 2u);
+}
+
+// The hit is a tick, not a beat. A kick speaks and stops, so one on the last
+// sixteenth is a pickup and the kit is still owed its kick on the beat. A crash
+// rings: one later in the beat stands for the beat, and a second would double
+// it. The pickup keeps the level it was written at.
+TEST_F(EnhancedFinalHitTest, AKickLaterInTheBeatIsNotTheHitAndACrashThereIsNotDoubled) {
+  const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
+  const Tick pickup = final_beat_start + 3 * TICK_SIXTEENTH;
+  MidiTrack drum_track;
+  drum_track.addNote(NoteEventBuilder::create(pickup, TICK_SIXTEENTH, KICK, 80));
+  drum_track.addNote(NoteEventBuilder::create(pickup, TICK_SIXTEENTH, CRASH, 80));
+
+  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_,
+                                       kWrittenGrid);
+
+  size_t kicks_on_hit = 0;
+  size_t crashes = 0;
+  for (const auto& note : drum_track.notes()) {
+    if (note.note == KICK && note.start_tick == final_beat_start) ++kicks_on_hit;
+    if (note.note == CRASH) ++crashes;
+    if (note.start_tick == pickup) {
+      EXPECT_EQ(note.velocity, 80u) << "pickup " << int(note.note);
+    }
+  }
+  EXPECT_EQ(kicks_on_hit, 1u);
+  EXPECT_EQ(crashes, 1u);
+}
+
+// With no crash anywhere in the beat the hit gets its own, on the tick, beside
+// the kick a later kick did not stand in for.
+TEST_F(EnhancedFinalHitTest, ACrashIsStruckOnTheHitWhenNoneSoundsInTheBeat) {
+  const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
+  MidiTrack drum_track;
+  drum_track.addNote(
+      NoteEventBuilder::create(final_beat_start + 3 * TICK_SIXTEENTH, TICK_SIXTEENTH, KICK, 80));
+
+  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_,
+                                       kWrittenGrid);
+
+  size_t kicks_on_hit = 0;
+  size_t crashes_on_hit = 0;
+  size_t crashes = 0;
+  for (const auto& note : drum_track.notes()) {
+    if (note.note == CRASH) ++crashes;
+    if (note.start_tick != final_beat_start) continue;
+    if (note.note == KICK) ++kicks_on_hit;
+    if (note.note == CRASH) ++crashes_on_hit;
+  }
+  EXPECT_EQ(kicks_on_hit, 1u);
+  EXPECT_EQ(crashes_on_hit, 1u);
+  EXPECT_EQ(crashes, 1u);
+}
+
+// The same for the bass: the root is struck on the beat, rings until the bass's
+// own pickup and no further, and the pickup is not lifted to the hit's level.
+TEST_F(EnhancedFinalHitTest, ABassPickupIsNotTheHitAndEndsTheRootStruckBeforeIt) {
+  const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
+  const Tick pickup = final_beat_start + TICK_EIGHTH;
+  MidiTrack bass_track;
+  bass_track.addNote(NoteEventBuilder::create(pickup, TICK_EIGHTH, 43, 80));
+
+  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony_,
+                                       kWrittenGrid);
+
+  ASSERT_EQ(bass_track.notes().size(), 2u);
+  for (const auto& note : bass_track.notes()) {
+    if (note.start_tick == pickup) {
+      EXPECT_EQ(note.velocity, 80u);
+    } else {
+      EXPECT_EQ(note.start_tick, final_beat_start);
+      EXPECT_EQ(note.start_tick + note.duration, pickup);
+      EXPECT_GT(note.velocity, 80u);
+    }
+  }
+}
+
+// One level for the hit, whichever track strikes it, and only for the strike on
+// the hit: a later strike in the beat stays as written in the bass, the kit and
+// the chord alike.
+TEST_F(EnhancedFinalHitTest, TheHitHasOneLevelAndOnlyTheHitTakesIt) {
+  const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
+  const Tick later = final_beat_start + TICK_EIGHTH;
+  MidiTrack bass_track;
+  MidiTrack drum_track;
+  MidiTrack chord_track;
+  for (Tick tick : {final_beat_start, later}) {
+    bass_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, 36, 70));
+    drum_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, KICK, 75));
+    drum_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, SNARE, 76));
+    drum_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, CRASH, 77));
+  }
+  chord_track.addNote(NoteEventBuilder::create(final_beat_start, TICK_EIGHTH, 60, 60));
+  chord_track.addNote(NoteEventBuilder::create(later, TICK_EIGHTH, 64, 61));
+
+  PostProcessor::applyEnhancedFinalHit(&bass_track, &drum_track, &chord_track, section_, harmony_,
+                                       kWrittenGrid);
+
+  std::set<uint8_t> hit_levels;
+  size_t later_strikes = 0;
+  for (const MidiTrack* track : {&bass_track, &drum_track, &chord_track}) {
+    for (const auto& note : track->notes()) {
+      if (note.start_tick == final_beat_start) {
+        hit_levels.insert(note.velocity);
+      } else {
+        ++later_strikes;
+        EXPECT_LT(note.velocity, 80u) << "pitch " << int(note.note) << " after the hit";
+      }
+    }
+  }
+  EXPECT_EQ(later_strikes, 5u);
+  ASSERT_EQ(hit_levels.size(), 1u) << "the bass, the kit and the chord share the hit's level";
+  EXPECT_GT(*hit_levels.begin(), 80u);
 }
 
 TEST(EnhancedFinalHitCorpusTest, NoSectionEndsOnAChordVoiceFromTheChordBefore) {

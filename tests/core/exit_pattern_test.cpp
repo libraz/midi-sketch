@@ -112,57 +112,27 @@ TEST(ExitPatternTest, FadeoutVelocityDecreasesProgressively) {
 }
 
 // ============================================================================
-// ExitPattern::FinalHit - Strong accent on last beat
+// ExitPattern::FinalHit - the hit belongs to applyEnhancedFinalHit
 // ============================================================================
 
-TEST(ExitPatternTest, FinalHitBoostsLastBeatVelocity) {
+// The per-track exit pattern cannot tell the hit from a pickup or the band from
+// the singer, so it writes nothing: every note leaves it as written, the final
+// beat's included.
+TEST(ExitPatternTest, FinalHitLeavesEveryNoteAsWritten) {
   MidiTrack track;
   constexpr uint8_t kBars = 4;
   Section section = makeSection(SectionType::Chorus, kBars, 0, ExitPattern::FinalHit);
-  fillTrackWithNotes(track, 0, kBars, 80);
+  fillTrackWithNotes(track, 0, kBars, 80, TICK_EIGHTH);
+  const auto written = track.notes();
 
   PostProcessor::applyExitPattern(track, section);
 
-  Tick last_beat_start = kBars * TICKS_PER_BAR - TICKS_PER_BEAT;
-
-  for (const auto& note : track.notes()) {
-    if (note.start_tick >= last_beat_start) {
-      // Notes on last beat should be boosted to at least 120
-      EXPECT_GE(note.velocity, 120) << "Note at tick " << note.start_tick << " should be boosted";
-    }
-  }
-}
-
-TEST(ExitPatternTest, FinalHitDoesNotExceed127) {
-  MidiTrack track;
-  constexpr uint8_t kBars = 4;
-  Section section = makeSection(SectionType::Chorus, kBars, 0, ExitPattern::FinalHit);
-
-  // Add notes with already high velocity
-  Tick last_beat = kBars * TICKS_PER_BAR - TICKS_PER_BEAT;
-  track.addNote(NoteEventBuilder::create(last_beat, TICKS_PER_BEAT / 2, 60, 125));
-
-  PostProcessor::applyExitPattern(track, section);
-
-  // Should be clamped to 127
-  EXPECT_LE(track.notes()[0].velocity, 127);
-  EXPECT_GE(track.notes()[0].velocity, 125);
-}
-
-TEST(ExitPatternTest, FinalHitDoesNotAffectEarlierNotes) {
-  MidiTrack track;
-  constexpr uint8_t kBars = 4;
-  Section section = makeSection(SectionType::Chorus, kBars, 0, ExitPattern::FinalHit);
-  fillTrackWithNotes(track, 0, kBars, 80);
-
-  PostProcessor::applyExitPattern(track, section);
-
-  Tick last_beat_start = kBars * TICKS_PER_BAR - TICKS_PER_BEAT;
-
-  for (const auto& note : track.notes()) {
-    if (note.start_tick < last_beat_start) {
-      EXPECT_EQ(note.velocity, 80) << "Note at tick " << note.start_tick << " should be unchanged";
-    }
+  ASSERT_EQ(track.notes().size(), written.size());
+  for (size_t idx = 0; idx < written.size(); ++idx) {
+    EXPECT_EQ(track.notes()[idx].start_tick, written[idx].start_tick);
+    EXPECT_EQ(track.notes()[idx].duration, written[idx].duration);
+    EXPECT_EQ(track.notes()[idx].velocity, written[idx].velocity)
+        << "note at tick " << written[idx].start_tick;
   }
 }
 
