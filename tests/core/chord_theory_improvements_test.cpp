@@ -132,14 +132,26 @@ TEST(AvoidNoteMaj7Test, MajorSeventhAvoidedByDefault) {
 // Same note over CMaj7: the major 7th IS a chord tone -> not avoid.
 TEST(AvoidNoteMaj7Test, MajorSeventhExemptOnMaj7) {
   EXPECT_FALSE(isAvoidNoteWithContext(/*pitch=*/71, /*chord_root=*/60, /*is_minor=*/false,
-                                      /*chord_degree=*/0, /*chord_has_major7=*/true));
+                                      /*chord_degree=*/0, ChordExtension::Maj7));
 }
 
-// The Maj7 flag only affects interval 11. A genuine avoid note (minor 2nd on a
-// tonic chord) is still flagged even when chord_has_major7 is true.
-TEST(AvoidNoteMaj7Test, OtherAvoidNotesUnaffectedByMaj7Flag) {
+// Maj7 only affects interval 11. A genuine avoid note (minor 2nd on a tonic
+// chord) is still flagged over a Maj7.
+TEST(AvoidNoteMaj7Test, OtherAvoidNotesUnaffectedByMaj7) {
   // C#(61) over C(60) tonic = minor 2nd (interval 1) -> avoid regardless.
-  EXPECT_TRUE(isAvoidNoteWithContext(61, 60, false, 0, /*chord_has_major7=*/true));
+  EXPECT_TRUE(isAvoidNoteWithContext(61, 60, false, 0, ChordExtension::Maj7));
+}
+
+// A sus chord has no third: E over Csus4 is the displaced third against F,
+// while the F a plain tonic avoids is the sus4's own tone.
+TEST(AvoidNoteMaj7Test, SusDisplacesTheThird) {
+  EXPECT_FALSE(isAvoidNoteWithContext(64, 60, false, 0));
+  EXPECT_TRUE(isAvoidNoteWithContext(64, 60, false, 0, ChordExtension::Sus4));
+  EXPECT_TRUE(isAvoidNoteWithContext(64, 60, false, 0, ChordExtension::Sus2));
+  EXPECT_TRUE(isAvoidNoteWithContext(65, 60, false, 0));
+  EXPECT_FALSE(isAvoidNoteWithContext(65, 60, false, 0, ChordExtension::Sus4));
+  // Am sus4: the minor third C is displaced as well.
+  EXPECT_TRUE(isAvoidNoteWithContext(72, 69, true, 5, ChordExtension::Sus4));
 }
 
 // ============================================================================

@@ -695,15 +695,14 @@ constexpr int AVOID_MAJOR_7TH = 11;   ///< M7 - context-dependent
  * @param chord_root Chord root pitch (any octave, uses pitch class)
  * @param is_minor true if the chord quality is minor
  * @param chord_degree Scale degree of the chord (0=I, 4=V, etc.)
- * @param chord_has_major7 true if the active chord is a Maj7 (or otherwise
- *        contains the major 7th as a chord tone, e.g. CMaj7). When true the
- *        major 7th (interval 11 from root) is treated as a chord tone rather
- *        than an avoid note. Defaults to false to preserve legacy behavior for
- *        callers that do not know the chord extension.
+ * @param extension The extension the chord is registered with. A Maj7/Maj9
+ *        owns its major 7th, so it is not avoided; a Sus2/Sus4 displaces the
+ *        third, so the third is avoided and a sus4's fourth is a chord tone.
+ *        None judges the plain triad.
  * @return true if the pitch should be avoided in this harmonic context
  */
 bool isAvoidNoteWithContext(int pitch, uint8_t chord_root, bool is_minor, int8_t chord_degree,
-                            bool chord_has_major7 = false);
+                            ChordExtension extension = ChordExtension::None);
 
 /**
  * @brief Simple avoid note check without harmonic context.

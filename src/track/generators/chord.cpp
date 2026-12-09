@@ -727,6 +727,9 @@ void tryAnticipation(ChordBarContext& ctx) {
   const uint8_t incoming_root = degreeToRoot(next_degree, Key::C);
   const Chord incoming = getChordNotes(next_degree);
   const bool incoming_minor = (incoming.intervals[1] == 3);
+  const ChordExtension incoming_extension = ctx.harmony.hasChordExtensionAt(bar_end)
+                                                ? ctx.harmony.getChordExtensionAt(bar_end)
+                                                : ChordExtension::None;
   const auto incoming_alterations =
       getChromaticAlterations(next_degree, ctx.harmony.getChordExtensionAt(bar_end));
   auto eighthAccepts = [&](Tick eighth_start, Tick eighth_end) {
@@ -742,8 +745,10 @@ void tryAnticipation(ChordBarContext& ctx) {
                       [&](const ChromaticAlteration& a) { return a.diatonic_pc == pitch_class; })) {
         return false;
       }
-      if (isDiatonic(pitch) &&
-          !isAvoidNoteWithContext(pitch, incoming_root, incoming_minor, next_degree)) {
+      // Judged against the chord the replacement registers: a sus has no
+      // third to absorb a line still sounding the one it displaced.
+      if (isDiatonic(pitch) && !isAvoidNoteWithContext(pitch, incoming_root, incoming_minor,
+                                                       next_degree, incoming_extension)) {
         continue;
       }
       return false;
@@ -791,10 +796,7 @@ void tryAnticipation(ChordBarContext& ctx) {
   // timeline has to say so before the first note is created: otherwise every
   // later chord-tone query still reports the chord being left, and the
   // collision resolver snaps the anticipation back onto it.
-  ChordExtension next_extension = ctx.harmony.hasChordExtensionAt(bar_end)
-                                      ? ctx.harmony.getChordExtensionAt(bar_end)
-                                      : ChordExtension::None;
-  ctx.harmony.registerChordReplacement(ant_tick, bar_end, next_degree, next_extension,
+  ctx.harmony.registerChordReplacement(ant_tick, bar_end, next_degree, incoming_extension,
                                        ctx.harmony.isSecondaryDominantAt(bar_end));
 
   // Vacate the span the replacement just claimed.
@@ -829,7 +831,7 @@ void tryAnticipation(ChordBarContext& ctx) {
   }
 
   uint8_t next_root = degreeToRoot(next_degree, Key::C);
-  Chord next_chord = getExtendedChord(next_degree, next_extension);
+  Chord next_chord = getExtendedChord(next_degree, incoming_extension);
 
   VoicedChord ant_voicing;
   ant_voicing.count = std::min(next_chord.note_count, (uint8_t)4);

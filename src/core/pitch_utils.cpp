@@ -350,17 +350,20 @@ int snapToNearestScaleTone(int pitch, int key_offset) {
 }
 
 bool isAvoidNoteWithContext(int pitch, uint8_t chord_root, bool is_minor, int8_t chord_degree,
-                            bool chord_has_major7) {
+                            ChordExtension extension) {
   int interval = ((pitch - chord_root) % 12 + 12) % 12;
   ChordFunction function = getChordFunction(chord_degree);
 
-  // Major 7th (11): generally dissonant as it clashes with root.
-  // Exception: when the active chord is a Maj7 (chord_has_major7), the major
-  // 7th IS a chord tone (e.g. B over CMaj7), so it must not be treated as an
-  // avoid note. Callers that do not know the extension default to false,
-  // preserving the conservative legacy behavior.
+  // A sus chord has no third: the third it displaced sounds against the
+  // suspended tone a semitone or a tone away, and a sus4's fourth is its own.
+  if (isSusExtension(extension)) {
+    if (interval == (is_minor ? 3 : 4)) return true;
+    if (extension == ChordExtension::Sus4 && interval == AVOID_PERFECT_4TH) return false;
+  }
+
+  // Major 7th (11): clashes with the root unless the chord owns it (B over CMaj7).
   if (interval == AVOID_MAJOR_7TH) {
-    return !chord_has_major7;
+    return extension != ChordExtension::Maj7 && extension != ChordExtension::Maj9;
   }
 
   // Minor 2nd (1): harsh dissonance on non-dominant chords

@@ -228,20 +228,28 @@ TEST(ChordTimelineTest, AnAnticipationDoesNotArriveOverALineWrittenForTheChordIt
   // track, and the tracks voiced before this one are finished. The chord track
   // vacates the span it claims; a bass or a motif cannot, so a tone of theirs
   // struck there that the incoming chord rejects would sound under it. These
-  // configurations put such a tone inside an anticipation's reach.
+  // configurations put such a tone inside an anticipation's reach. The last two
+  // reach a sus chord: one over an aux still on the third the sus displaces,
+  // where it must wait, one over lines on its own tones, where it still arrives.
   constexpr Tick kAnticipationOffset = TICKS_PER_BAR - TICK_EIGHTH;
   struct Config {
     uint8_t style;
     uint8_t blueprint;
     uint32_t seed;
+    bool guitar;
+    int chord;  // -1 keeps the style's progression
   };
-  constexpr Config kConfigs[] = {{14, 5, 9}, {2, 5, 20}, {6, 4, 1}, {5, 5, 8}};
+  constexpr Config kConfigs[] = {{14, 5, 9, true, -1}, {2, 5, 20, true, -1}, {6, 4, 1, true, -1},
+                                 {5, 5, 8, true, -1},  {10, 1, 8, false, 0}, {10, 1, 1, false, 0}};
 
   size_t arrivals = 0;
+  size_t sus_arrivals = 0;
   for (const Config& c : kConfigs) {
     SongConfig config = createDefaultSongConfig(c.style);
     config.seed = c.seed;
     config.blueprint_id = c.blueprint;
+    config.guitar_enabled = c.guitar;
+    if (c.chord >= 0) config.chord_progression_id = static_cast<uint8_t>(c.chord);
 
     MidiSketch sketch;
     sketch.generateFromConfig(config);
@@ -258,6 +266,8 @@ TEST(ChordTimelineTest, AnAnticipationDoesNotArriveOverALineWrittenForTheChordIt
       const uint8_t root = degreeToRoot(entries[i].degree, Key::C);
       const Chord chord = getChordNotes(entries[i].degree);
       const bool is_minor = (chord.intervals[1] == 3);
+      const ChordExtension extension = harmony.getChordExtensionAt(entries[i].start);
+      if (isSusExtension(extension)) ++sus_arrivals;
 
       for (const auto* track : song.getPitchedTracks()) {
         for (const auto& note : track->notes()) {
@@ -265,7 +275,7 @@ TEST(ChordTimelineTest, AnAnticipationDoesNotArriveOverALineWrittenForTheChordIt
           const int pitch_class = note.note % 12;
           if (std::find(tones.begin(), tones.end(), pitch_class) != tones.end()) continue;
           if (isDiatonic(note.note) &&
-              !isAvoidNoteWithContext(note.note, root, is_minor, entries[i].degree)) {
+              !isAvoidNoteWithContext(note.note, root, is_minor, entries[i].degree, extension)) {
             continue;
           }
           ADD_FAILURE() << "style " << static_cast<int>(c.style) << " blueprint "
@@ -279,6 +289,7 @@ TEST(ChordTimelineTest, AnAnticipationDoesNotArriveOverALineWrittenForTheChordIt
   }
   // Without an early arrival there is nothing for the rule to decline.
   ASSERT_GT(arrivals, 0u);
+  ASSERT_GT(sus_arrivals, 0u) << "no anticipation into a sus chord left to judge";
 }
 
 TEST_F(ChordTrackTest, ChordTrackGenerated) {
