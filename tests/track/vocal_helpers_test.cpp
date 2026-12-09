@@ -2634,6 +2634,50 @@ TEST(RhythmSyncLeadTest, APhraseBelowItsWindowKeepsItsContour) {
   }
 }
 
+TEST(RhythmSyncLeadTest, APhraseEndMovedIntoTheWindowStillLandsOnItsClose) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 4, 7});
+
+  Section chorus;
+  chorus.type = SectionType::Chorus;
+  chorus.start_tick = 0;
+  chorus.bars = 4;
+
+  // The stamped figure, a breath, then a phrase that closes on the tonic.
+  constexpr int kStampedNotes = 12;
+  const std::vector<int> composed = {64, 62, 64, 65, 64, 62, 60};
+  const Tick phrase_start = kStampedNotes * TICK_EIGHTH + TICK_QUARTER;
+  MidiTrack vocal;
+  MidiTrack motif;
+  for (int idx = 0; idx < kStampedNotes; ++idx) {
+    vocal.addNote(
+        NoteEventTestHelper::create(static_cast<Tick>(idx) * TICK_EIGHTH, TICK_EIGHTH, 72, 90));
+  }
+  for (size_t idx = 0; idx < composed.size(); ++idx) {
+    NoteEvent note =
+        NoteEventTestHelper::create(phrase_start + static_cast<Tick>(idx) * TICK_EIGHTH,
+                                    TICK_EIGHTH, static_cast<uint8_t>(composed[idx]), 90);
+    if (idx + 1 == composed.size()) note.phrase_close = PhraseClose::Final;
+    vocal.addNote(note);
+  }
+  GeneratorParams params;
+  params.vocal_low = 57;
+  params.vocal_high = 79;
+  applyRhythmSyncLeadDna(vocal, motif, {chorus}, params, harmony);
+
+  std::vector<int> sung;
+  for (const NoteEvent& note : vocal.notes()) {
+    if (note.start_tick >= phrase_start) sung.push_back(note.note);
+  }
+  ASSERT_EQ(sung.size(), composed.size());
+  std::string line;
+  for (int pitch : sung) line += std::to_string(pitch) + " ";
+  ASSERT_GT(sung.front(), composed.front()) << "the phrase was not moved: " << line;
+  EXPECT_EQ(sung.back() % 12, 0) << "a final close moved off the tonic: " << line;
+}
+
 TEST(RhythmSyncLeadTest, AHeldPitchMovedIntoTheWindowStaysOnePitchAcrossChords) {
   // I and V by the beat: the pitch the held note is moved to is an avoid note
   // over one and not over the other.

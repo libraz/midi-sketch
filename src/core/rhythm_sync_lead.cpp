@@ -14,6 +14,7 @@
 #include "core/section_utils.h"
 #include "core/velocity_helper.h"
 #include "track/vocal/phrase_cache.h"
+#include "track/vocal/phrase_landing.h"
 #include "track/vocal/vocal_helpers.h"
 
 namespace midisketch {
@@ -168,11 +169,16 @@ void shapeSectionRegister(std::vector<NoteEvent*>& notes, int low, int high, uin
       const bool holds =
           harmony != nullptr && handed == previous_handed &&
           mayHoldPitch(previous_sung, note, *harmony, absolute_low, absolute_high, role);
-      const uint8_t shaped =
+      uint8_t shaped =
           holds ? previous_sung
                 : (harmony != nullptr
                        ? pickShapedPitch(target, note, *harmony, absolute_low, absolute_high, role)
                        : clampScalePitch(target, absolute_low, absolute_high));
+      // A phrase's last note is where the landing outranks the contour.
+      if (harmony != nullptr && note.phrase_close != PhraseClose::None) {
+        const int landing = relandMovedPitch(note, shaped, *harmony, absolute_low, absolute_high);
+        if (landing >= 0) shaped = static_cast<uint8_t>(landing);
+      }
       previous_handed = handed;
       previous_sung = shaped;
       if (shaped != note.note) {
