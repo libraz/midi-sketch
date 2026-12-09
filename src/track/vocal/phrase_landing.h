@@ -101,6 +101,20 @@ inline int pickLanding(const std::vector<int>& classes, int anchor, int current,
 
 }  // namespace landing_detail
 
+/// @brief Where a pass that moves a phrase's closing note puts it.
+///
+/// The question landPhrase asks, asked again by the mover: the pitch nearest
+/// @p moved that @p note's close may land on over the chord at its onset, in
+/// [@p low, @p high] and consonant for the note's length.
+/// @return @p moved when it already lands there, -1 when no such pitch exists
+inline int relandMovedPitch(const NoteEvent& note, int moved, const IHarmonyContext& harmony,
+                            int low, int high) {
+  using namespace landing_detail;
+  const std::vector<int> classes =
+      landingClasses(harmony.getChordTonesAt(note.start_tick), note.phrase_close);
+  return pickLanding(classes, moved, moved, note.start_tick, note.duration, harmony, low, high);
+}
+
 /// @brief Land the phrase held in notes[first, last).
 ///
 /// A Closed or Final phrase lands on its last note that leaves a beat before

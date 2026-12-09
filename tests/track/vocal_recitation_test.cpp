@@ -131,6 +131,26 @@ TEST(VocalRecitationTest, RunHoldsOnePitchOnTheStepAndLeavesByStep) {
   }
 }
 
+TEST(VocalRecitationTest, ARunFromAClosingNoteClosesOnlyOnItsLastNote) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+
+  for (uint32_t seed = 1; seed <= 20; ++seed) {
+    std::vector<NoteEvent> notes = eighthLine(64, 67, 4);
+    for (auto& note : notes) note.phrase_close = PhraseClose::Closed;
+    std::mt19937 rng(seed);
+    const int count =
+        placeRecitation(notes, 0, 4 * TICKS_PER_BAR, preChorusSpec(TICK_SIXTEENTH), harmony, rng);
+    ASSERT_GE(count, kMinRecitationNotes) << "seed " << seed;
+
+    const std::vector<NoteEvent> run = runOf(notes);
+    for (size_t idx = 0; idx + 1 < run.size(); ++idx) {
+      EXPECT_EQ(run[idx].phrase_close, PhraseClose::None) << "seed " << seed << " run note " << idx;
+    }
+  }
+}
+
 TEST(VocalRecitationTest, RunStopsWhereTheChordChangeMakesTheHeldPitchDissonant) {
   // C4 is a chord tone of I and not of V. The bar-3 downbeat holds an F (no
   // chord tone of I), so the run has to start on beat 3, and V arrives one beat

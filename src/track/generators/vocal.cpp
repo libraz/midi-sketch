@@ -41,6 +41,7 @@
 #include "track/vocal/locked_rhythm_generator.h"
 #include "track/vocal/melody_designer.h"
 #include "track/vocal/phrase_cache.h"
+#include "track/vocal/phrase_landing.h"
 #include "track/vocal/phrase_pickup.h"
 #include "track/vocal/phrase_planner.h"
 #include "track/vocal/phrase_variation.h"
@@ -471,6 +472,10 @@ void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, Mi
         size_t best_idx = all_notes.size();
         uint8_t best_pitch = 127;
         uint8_t best_candidate = 0;
+        // A phrase's closing note is lifted only when no other head note can be.
+        size_t closing_idx = all_notes.size();
+        uint8_t closing_pitch = 127;
+        uint8_t closing_candidate = 0;
         for (size_t head_pos = kSabiHeadNotes; head_pos < head.size(); ++head_pos) {
           const size_t note_idx = head[head_pos];
           const auto& note = all_notes[note_idx];
@@ -501,11 +506,26 @@ void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, Mi
               melody::ToneLegality::Illegal) {
             continue;
           }
+          if (note.phrase_close != PhraseClose::None) {
+            // Lifted, it still has to land, and still above where it was.
+            const int landing =
+                relandMovedPitch(note, candidate, harmony, note.note + 1, lift_ceiling);
+            if (landing >= 0 && note.note < closing_pitch) {
+              closing_idx = note_idx;
+              closing_pitch = note.note;
+              closing_candidate = static_cast<uint8_t>(landing);
+            }
+            continue;
+          }
           if (note.note < best_pitch) {
             best_idx = note_idx;
             best_pitch = note.note;
             best_candidate = static_cast<uint8_t>(candidate);
           }
+        }
+        if (best_idx == all_notes.size()) {
+          best_idx = closing_idx;
+          best_candidate = closing_candidate;
         }
         if (best_idx == all_notes.size()) break;
 #ifdef MIDISKETCH_NOTE_PROVENANCE

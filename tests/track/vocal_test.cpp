@@ -33,6 +33,7 @@
 #include "test_support/test_constants.h"
 #include "test_support/test_helpers.h"
 #include "track/melody/melody_utils.h"
+#include "track/vocal/phrase_landing.h"
 #include "track/vocal/phrase_planner.h"
 #include "track/vocal/phrase_variation.h"
 #include "track/vocal/vocal_helpers.h"
@@ -4364,6 +4365,35 @@ TEST(VocalRegisterCorpusTest, AnAccentedDissonanceSurvivesARearticulatedResoluti
 }
 
 #ifdef MIDISKETCH_NOTE_PROVENANCE
+// Not verified in the shipping build: only the recorded step says what the lift chose.
+TEST_F(VocalTest, ALaterChorusLiftLandsAPhraseEndItLifts) {
+  int lifted_ends = 0;
+  for (uint8_t blueprint : {0, 2, 3, 4, 8}) {
+    for (uint32_t seed = 1; seed <= 12; ++seed) {
+      params_.blueprint_id = blueprint;
+      params_.seed = seed;
+      Generator gen;
+      gen.generate(params_);
+      const auto& harmony = gen.getHarmonyContext();
+      for (const auto& note : gen.getSong().vocal().notes()) {
+        if (note.phrase_close == PhraseClose::None) continue;
+        for (uint8_t step = 0; step < note.transform_count; ++step) {
+          const TransformStep& lift = note.transform_steps[step];
+          if (lift.type != TransformStepType::RegisterLift) continue;
+          ++lifted_ends;
+          const auto classes = landing_detail::landingClasses(
+              harmony.getChordTonesAt(note.start_tick), note.phrase_close);
+          EXPECT_NE(std::find(classes.begin(), classes.end(), lift.output_pitch % 12),
+                    classes.end())
+              << "blueprint " << static_cast<int>(blueprint) << " seed " << seed << " tick "
+              << note.start_tick << ": lifted to " << static_cast<int>(lift.output_pitch);
+        }
+      }
+    }
+  }
+  EXPECT_GT(lifted_ends, 0) << "no phrase end was lifted";
+}
+
 // Not verified in the shipping build: that a section leading into a hook is
 // written under the hook's peak. Written and repaired lines end at the same
 // pitches; only the recorded clamp tells them apart.

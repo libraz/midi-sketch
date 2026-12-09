@@ -449,6 +449,46 @@ TEST(PhraseLandingTest, TheLandingNoteCarriesItsClose) {
   }
 }
 
+TEST(PhraseLandingTest, ASyllabicSplitLeavesTheCloseOnItsLastPiece) {
+  MelodyDesigner designer;
+  HarmonyContext harmony;
+  Section section;
+  section.type = SectionType::A;
+  section.bars = 8;
+  section.start_tick = 0;
+  harmony.initialize(Arrangement({section}), getChordProgression(0), Mood::StraightPop);
+  auto ctx = createTestContext();
+  ctx.section_end = TICKS_PER_BAR * 8;
+  ctx.section_bars = 8;
+  ctx.syllabic_sub_ratio = 0.5f;
+  ctx.bpm = 140;
+  // Only a note with no rest after it is split, so a landing is split only without breaths.
+  ctx.disable_breathing_gaps = true;
+  const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::PlateauTalk);
+
+  int split_closes = 0;
+  for (uint32_t seed = 1; seed <= 20; ++seed) {
+    std::mt19937 rng(seed);
+    const auto notes = designer.generateSection(tmpl, ctx, harmony, rng);
+    // A split note's pieces: flagged, one pitch, each starting where the last ends.
+    for (size_t first = 0; first < notes.size();) {
+      size_t last = first;
+      while (notes[first].is_syllabic_subdivision && last + 1 < notes.size() &&
+             notes[last + 1].is_syllabic_subdivision && notes[last + 1].note == notes[first].note &&
+             notes[last + 1].start_tick == notes[last].start_tick + notes[last].duration) {
+        ++last;
+      }
+      for (size_t idx = first; idx < last; ++idx) {
+        EXPECT_EQ(notes[idx].phrase_close, PhraseClose::None)
+            << "seed " << seed << " tick " << notes[idx].start_tick;
+      }
+      if (last > first && notes[last].phrase_close != PhraseClose::None) ++split_closes;
+      first = last + 1;
+    }
+  }
+  EXPECT_GT(split_closes, 0) << "no landed note was split";
+}
+
 TEST(PhraseLandingTest, TheApproachNeverReachesIntoTheFirstBar) {
   HarmonyContext harmony;
   initSingleChord(harmony, 5);
