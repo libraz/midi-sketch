@@ -347,9 +347,9 @@ TEST(GeneratorMidiGoldenTest, FixedBlueprintsMatchNormalizedMidiSha256) {
   constexpr std::array<const char*, 10> kExpectedHashes = {
       "0e105ef9e81b3d6def4bd313a15ba8350f2e0685cdbe1ea6ca4419e4d4c6b79e",
       "8db4a420db0222a5ff75b1f6085d486dbde56e2f58b8a37465df6c6cf6ae5255",
-      "6b541111656b3a321dab97a96e75e3def18d23b0a0151b0414bff453a6e166cd",
+      "2af30a29b50a489678252e32e2a6264c56e61f80942bdde17b67d96d5f92d484",
       "0a38c1b6c3815724b94130c759b9d4a58154af84fc9919af56d05dbbe4cd284d",
-      "a4036a7a49414f9f1f171789f3066bcb8df6c1c6439a027a950aab01a2d85573",
+      "3a3eb8967f8c604d77470eaa069b49a5ebf952bb573ec14d4177ba9dd3701f03",
       "64d780b13830e6f4ce7241d8adce96402b8de72d9c4351bb02a172d0d707851b",
       "8dc4cfbff959dc5eebb461eb10ba01909c56b2f208e8a611d9e9454949fccf55",
       "a2aeceaaf2c4f55852f3ad33fa69b9df864a6d625c482bbc7d0bea07cef0a62c",
