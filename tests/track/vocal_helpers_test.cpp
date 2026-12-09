@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <map>
+#include <string>
 
 #include "core/arrangement.h"
 #include "core/chord.h"
@@ -2079,6 +2080,81 @@ TEST(RhythmSyncLeadTest, AStampedSectionStaysUnderTheHookItLeadsInto) {
   const std::vector<NoteEvent> wide = stamped(kWideHigh);
   EXPECT_GE(peakIn(wide, sections[1]), climb_base + 11);
   EXPECT_LT(peakIn(wide, sections[1]), peakIn(wide, sections[2]));
+}
+
+TEST(RhythmSyncLeadTest, AStampedFigureKeepsTheOrderOfItsDegrees) {
+  // Nothing here refuses a scale tone: every pitch is consonant with the other
+  // tracks, and over the dominant no scale tone is an avoid note. What decides
+  // the line is the figure alone.
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(4);
+
+  std::vector<Section> sections;
+  const SectionType types[] = {SectionType::A, SectionType::B, SectionType::Chorus, SectionType::B,
+                               SectionType::Chorus};
+  for (uint8_t idx = 0; idx < 5; ++idx) {
+    Section section;
+    section.type = types[idx];
+    section.start_bar = static_cast<uint8_t>(4 * idx);
+    section.start_tick = 4 * idx * TICKS_PER_BAR;
+    section.bars = 4;
+    sections.push_back(section);
+  }
+
+  // The figures as designed, in scale steps above each section's base.
+  struct Figure {
+    size_t section;
+    std::vector<int> degrees;
+  };
+  const Figure figures[] = {
+      {0, {0, 0, 1, 0, 2, 1, 0, 1}},              // verse
+      {1, {0, 1, 2, 3, 4, 5, 4, 5, 6, 7}},        // pre-chorus climb
+      {2, {0, 0, 1, 3, 5, 5, 4, 3, 2, 4, 5, 7}},  // hook
+      {4, {0, 0, 1, 3, 5, 5, 7, 5, 4, 5, 7, 7}},  // the last hook
+  };
+  constexpr size_t kStampedNotes = 12;
+  auto sign = [](int value) { return (value > 0) - (value < 0); };
+
+  for (uint8_t vocal_high : {uint8_t{79}, uint8_t{91}}) {
+    MidiTrack vocal;
+    MidiTrack motif;
+    for (const Section& section : sections) {
+      for (int idx = 0; idx < 16; ++idx) {
+        vocal.addNote(NoteEventTestHelper::create(
+            section.start_tick + static_cast<Tick>(idx) * TICK_QUARTER, TICK_QUARTER, 67, 90));
+      }
+    }
+    GeneratorParams params;
+    params.vocal_low = 57;
+    params.vocal_high = vocal_high;
+    applyRhythmSyncLeadDna(vocal, motif, sections, params, harmony);
+
+    for (const Figure& figure : figures) {
+      const Section& section = sections[figure.section];
+      std::vector<int> line;
+      for (const NoteEvent& note : vocal.notes()) {
+        if (note.start_tick >= section.start_tick && line.size() < kStampedNotes) {
+          line.push_back(note.note);
+        }
+      }
+      ASSERT_EQ(line.size(), kStampedNotes);
+      std::string sung;
+      for (int pitch : line) sung += std::to_string(pitch) + " ";
+      // A higher degree is a higher pitch and a repeated degree the same one, so
+      // the top degree alone holds the peak.
+      int out_of_order = 0;
+      for (size_t later = 1; later < line.size(); ++later) {
+        for (size_t earlier = 0; earlier < later; ++earlier) {
+          const int degree_step = figure.degrees[later % figure.degrees.size()] -
+                                  figure.degrees[earlier % figure.degrees.size()];
+          if (sign(line[later] - line[earlier]) != sign(degree_step)) ++out_of_order;
+        }
+      }
+      EXPECT_EQ(out_of_order, 0) << "top " << static_cast<int>(vocal_high) << ", section at bar "
+                                 << static_cast<int>(section.start_bar) << ": " << sung;
+    }
+  }
 }
 
 }  // namespace

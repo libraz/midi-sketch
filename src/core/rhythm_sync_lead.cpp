@@ -176,34 +176,59 @@ void shiftMotifRegisterBarUniform(std::vector<NoteEvent*>& notes, const Section&
   }
 }
 
+/// The pitch @p steps scale steps above the scale tone @p from.
+int scaleStepsAbove(int from, int steps) {
+  int pitch = from;
+  while (steps > 0) {
+    ++pitch;
+    if (isScaleTone(pitch % 12)) --steps;
+  }
+  return pitch;
+}
+
+/// The scale tone a figure is written from: the one nearest @p wanted, lowered
+/// until the figure's top degree is at or under @p high.
+int figureBase(int wanted, const std::vector<int>& degrees, uint8_t low, uint8_t high) {
+  const int top_degree = *std::max_element(degrees.begin(), degrees.end());
+  int base = snapToNearestScaleTone(wanted, 0);
+  while (scaleStepsAbove(base, top_degree) > high && base > low) {
+    --base;
+    while (!isScaleTone(base % 12)) --base;
+  }
+  return base;
+}
+
+/// Write @p degrees, scale steps above the figure's base, onto @p notes in order.
 void applyDnaPattern(std::vector<NoteEvent*>& notes, int base_pitch,
-                     const std::vector<int>& intervals, uint8_t low, uint8_t high,
+                     const std::vector<int>& degrees, uint8_t low, uint8_t high,
                      uint8_t velocity_boost, const IHarmonyContext* harmony = nullptr,
                      TrackRole role = TrackRole::Vocal) {
-  if (notes.empty() || intervals.empty()) {
+  if (notes.empty() || degrees.empty()) {
     return;
   }
 
-  int previous_interval = std::numeric_limits<int>::min();
+  // In semitones from an arbitrary base two degrees of a figure share a scale tone.
+  const int base = figureBase(base_pitch, degrees, low, high);
+  int previous_degree = std::numeric_limits<int>::min();
   uint8_t previous_pitch = 0;
   for (size_t idx = 0; idx < notes.size(); ++idx) {
     NoteEvent& note = *notes[idx];
-    const int interval = intervals[idx % intervals.size()];
+    const int degree = degrees[idx % degrees.size()];
     // A flagged same-pitch run (the hook chant, a recitation) is already the
     // gesture the stamp would write; it keeps its pitch.
     if (note.is_syllabic_subdivision) {
-      previous_interval = interval;
+      previous_degree = degree;
       previous_pitch = note.note;
       note.velocity = vel::withDelta(note.velocity, static_cast<int>(velocity_boost));
       continue;
     }
-    int pitch = base_pitch + interval;
+    const int pitch = scaleStepsAbove(base, degree);
     // A repeated DNA degree is an intentional hook gesture.  Re-use the
     // preceding realization when it is still valid over this note's chord
     // span; resolving the two notes independently can turn a written unison
     // into adjacent scale tones solely because the harmony changed mid-hook.
     const bool may_repeat_previous =
-        harmony != nullptr && interval == previous_interval && previous_pitch >= low &&
+        harmony != nullptr && degree == previous_degree && previous_pitch >= low &&
         previous_pitch <= high &&
         !isAvoidNoteOverSpan(previous_pitch, note.start_tick, note.duration, *harmony) &&
         harmony->isConsonantWithOtherTracks(previous_pitch, note.start_tick, note.duration, role);
@@ -215,11 +240,11 @@ void applyDnaPattern(std::vector<NoteEvent*>& notes, int base_pitch,
     if (stamped != note.note) {
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       note.recordPitchMove(TransformStepType::PatternOffset, note.note, stamped,
-                           static_cast<int8_t>(interval));
+                           static_cast<int8_t>(degree));
 #endif
       note.note = stamped;
     }
-    previous_interval = interval;
+    previous_degree = degree;
     previous_pitch = note.note;
     // Section energy differentiation: boost velocity for DNA-rewritten notes.
     note.velocity = vel::withDelta(note.velocity, static_cast<int>(velocity_boost));
@@ -237,11 +262,12 @@ void applyRhythmSyncLeadDna(MidiTrack& vocal, MidiTrack& motif,
 
   const int vocal_center =
       (static_cast<int>(params.vocal_low) + static_cast<int>(params.vocal_high)) / 2;
-  static const std::vector<int> kVerseVocal = {0, 0, 2, 0, 4, 2, 0, 2};
-  static const std::vector<int> kPrechorusVocal = {0, 2, 4, 5, 7, 9, 7, 9, 11, 12};
-  static const std::vector<int> kChorusVocal = {0, 0, 2, 5, 9, 9, 7, 5, 4, 7, 9, 12};
-  static const std::vector<int> kFinalChorusVocal = {0, 0, 2, 5, 9, 9, 12, 9, 7, 9, 12, 12};
-  static const std::vector<int> kDefaultVocal = {0, 2, 4, 2, 0, 2};
+  // Each figure in scale steps above its base.
+  static const std::vector<int> kVerseVocal = {0, 0, 1, 0, 2, 1, 0, 1};
+  static const std::vector<int> kPrechorusVocal = {0, 1, 2, 3, 4, 5, 4, 5, 6, 7};
+  static const std::vector<int> kChorusVocal = {0, 0, 1, 3, 5, 5, 4, 3, 2, 4, 5, 7};
+  static const std::vector<int> kFinalChorusVocal = {0, 0, 1, 3, 5, 5, 7, 5, 4, 5, 7, 7};
+  static const std::vector<int> kDefaultVocal = {0, 1, 2, 1, 0, 1};
 
   // Only the last chorus or a declared peak escalates; every other chorus
   // restates the first one's pattern and register, so the hook returns as heard.
