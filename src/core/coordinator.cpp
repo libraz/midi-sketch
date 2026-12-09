@@ -15,7 +15,6 @@
 #include "core/harmony_timeline_planner.h"
 #include "core/i_chord_lookup.h"
 #include "core/midi_track.h"
-#include "core/note_creator.h"
 #include "core/note_source.h"
 #include "core/pitch_utils.h"
 #include "core/preset_data.h"
@@ -947,72 +946,6 @@ void copyNotesFromBar(std::vector<NoteEvent>& notes, const std::vector<NoteEvent
   }
 }
 
-/// @brief Carry a copied pitch to the same function in the destination chord.
-///
-/// Moves the pitch by the root motion between the chord it was written over
-/// and the one it now sounds over, by the smaller of the two directions, and
-/// folds it back into range by octaves. A root stays a root and a fifth a
-/// fifth; the nearest chord tone to the old pitch keeps neither.
-/// @param harmony Chord lookup for both positions
-/// @param pitch The copied pitch
-/// @param source_tick Where the pitch was written
-/// @param dest_tick Where the copy sounds
-/// @param range_low Lowest pitch the track plays
-/// @param range_high Highest pitch the track plays
-/// @return The transposed pitch
-int transposeByRootMotion(const IChordLookup& harmony, uint8_t pitch, Tick source_tick,
-                          Tick dest_tick, uint8_t range_low, uint8_t range_high) {
-  const int source_root = degreeToRoot(harmony.getChordDegreeAt(source_tick), Key::C);
-  const int dest_root = degreeToRoot(harmony.getChordDegreeAt(dest_tick), Key::C);
-  int motion = ((dest_root - source_root) % 12 + 12) % 12;
-  if (motion > 6) motion -= 12;
-  int moved = static_cast<int>(pitch) + motion;
-  while (moved > range_high && moved - 12 >= range_low) moved -= 12;
-  while (moved < range_low && moved + 12 <= range_high) moved += 12;
-  return moved;
-}
-
-/// @brief A slash bass in a copied bar that the destination does not ask for.
-struct SlashReseat {
-  int pitch_class = -1;  ///< The copied slash note's pitch class, -1 for none
-  int above_root = 0;    ///< Semitones it stands above its chord's root
-};
-
-/// @brief Decide whether a copied bass bar's slash note has to give way to the root.
-///
-/// A slash bass is chosen to step into the chord after it (checkSlashChord), so
-/// it is only still motivated where the destination moves between the same two
-/// chords. Any other destination re-seats it on the root: a relation that merely
-/// also allows an inversion chains them, and a chorus of I/3 and IV/3 never
-/// states a root. The source counts as a slash bar when its downbeat sounds the
-/// inversion its own chord pair names.
-/// @param harmony Chord lookup for the source and destination bars
-/// @param notes The track's notes
-/// @param bar_note_indices The destination bar's copied notes, in time order
-/// @param bar_start Destination bar start
-/// @param source_offset Distance back to the bar the notes were written in
-/// @param section_type Section both bars belong to
-/// @return The slash to re-seat on the root, or an empty result
-SlashReseat findSlashBassToReseat(const IChordLookup& harmony, const std::vector<NoteEvent>& notes,
-                                  const std::vector<size_t>& bar_note_indices, Tick bar_start,
-                                  Tick source_offset, SectionType section_type) {
-  if (bar_note_indices.empty()) return {};
-  const NoteEvent& downbeat = notes[bar_note_indices.front()];
-  if (downbeat.start_tick >= bar_start + TICK_SIXTEENTH) return {};
-
-  const Tick source_start = bar_start - source_offset;
-  const int8_t degree = harmony.getChordDegreeAt(source_start);
-  const int8_t next_degree = harmony.getChordDegreeAt(source_start + TICKS_PER_BAR);
-  const SlashChordInfo source = checkSlashChord(degree, next_degree, section_type, 0.0f);
-  if (!source.has_override || downbeat.note % 12 != source.bass_note_semitone) return {};
-  if (harmony.getChordDegreeAt(bar_start) == degree &&
-      harmony.getChordDegreeAt(bar_start + TICKS_PER_BAR) == next_degree) {
-    return {};
-  }
-  return {source.bass_note_semitone,
-          (source.bass_note_semitone - degreeToSemitone(degree) + 12) % 12};
-}
-
 /// @brief Find a consonant chord tone for a voice-limited note.
 ///
 /// Tries all chord tones in nearby octaves, sorted by distance from the
@@ -1055,13 +988,7 @@ bool pitchClassTaken(const std::vector<uint8_t>* taken_pcs, uint8_t pitch) {
 int findConsonantChordTone(IHarmonyCoordinator& harmony, uint8_t snapped, uint8_t original,
                            Tick start, Tick duration, TrackRole role, uint8_t range_low = 0,
                            uint8_t range_high = 127,
-                           const std::vector<uint8_t>* taken_pcs = nullptr,
-                           std::optional<Tick> vocal_double_next_onset = std::nullopt) {
-  // Bass only: asked when the caller names the bass onset that follows the note.
-  auto shadowsVocal = [&](uint8_t pitch) {
-    return vocal_double_next_onset &&
-           doublesVocalPitchClass(harmony, pitch, start, duration, *vocal_double_next_onset);
-  };
+                           const std::vector<uint8_t>* taken_pcs = nullptr) {
   auto chord_tones = harmony.getChordTonesAt(start);
   int orig_octave = original / 12;
   int vocal_ceiling = getVocalCeiling(harmony, start, duration, role);
@@ -1076,9 +1003,6 @@ int findConsonantChordTone(IHarmonyCoordinator& harmony, uint8_t snapped, uint8_
   struct Candidate {
     bool duplicates_stack;
     bool crosses_above_vocal;
-    /// Bass only: this pitch states the vocal's pitch class close enough below
-    /// it to shadow the melody instead of supporting it.
-    bool shadows_vocal;
     int distance;
     uint8_t pitch;
     /// Only the scale-tone fallback below can set this; a chord tone never does.
@@ -1092,8 +1016,7 @@ int findConsonantChordTone(IHarmonyCoordinator& harmony, uint8_t snapped, uint8_
       int dist = std::abs(p - static_cast<int>(original));
       bool crosses = orig_below_vocal && p >= vocal_ceiling;
       bool dup = pitchClassTaken(taken_pcs, static_cast<uint8_t>(p));
-      candidates.push_back(
-          {dup, crosses, shadowsVocal(static_cast<uint8_t>(p)), dist, static_cast<uint8_t>(p)});
+      candidates.push_back({dup, crosses, dist, static_cast<uint8_t>(p)});
     }
   }
 
@@ -1108,9 +1031,6 @@ int findConsonantChordTone(IHarmonyCoordinator& harmony, uint8_t snapped, uint8_
                      }
                      if (a.crosses_above_vocal != b.crosses_above_vocal) {
                        return !a.crosses_above_vocal;
-                     }
-                     if (a.shadows_vocal != b.shadows_vocal) {
-                       return !a.shadows_vocal;
                      }
                      return a.distance < b.distance;
                    });
@@ -1155,8 +1075,7 @@ int findConsonantChordTone(IHarmonyCoordinator& harmony, uint8_t snapped, uint8_
       int dist = std::abs(p - static_cast<int>(original));
       bool crosses = orig_below_vocal && p >= vocal_ceiling;
       bool dup = pitchClassTaken(taken_pcs, static_cast<uint8_t>(p));
-      scale_candidates.push_back({dup, crosses, shadowsVocal(static_cast<uint8_t>(p)), dist,
-                                  static_cast<uint8_t>(p), chordRejects(p)});
+      scale_candidates.push_back({dup, crosses, dist, static_cast<uint8_t>(p), chordRejects(p)});
     }
   }
   std::stable_sort(scale_candidates.begin(), scale_candidates.end(),
@@ -1169,9 +1088,6 @@ int findConsonantChordTone(IHarmonyCoordinator& harmony, uint8_t snapped, uint8_
                      }
                      if (a.duplicates_stack != b.duplicates_stack) {
                        return !a.duplicates_stack;
-                     }
-                     if (a.shadows_vocal != b.shadows_vocal) {
-                       return !a.shadows_vocal;
                      }
                      return a.distance < b.distance;
                    });
@@ -1484,15 +1400,6 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
       // `note` reference held inside the loop).
       std::vector<NoteEvent> split_tails;
 
-      // A slash bass is chosen for the chord that follows it, and the copy now
-      // precedes a different one. Unless the destination asks for the same
-      // inversion, the copied slash note goes back to the chord root first.
-      const SlashReseat slash_reseat =
-          (fb.role == TrackRole::Bass)
-              ? findSlashBassToReseat(harmony, notes, bar_note_indices, fb.bar_start,
-                                      fb.source_offset, fb.section_type)
-              : SlashReseat{};
-
       // Carry in the same-pitch run from notes preceding the bar. Earlier
       // frozen bars are processed first (frozen_bars is in ascending bar
       // order per track), so their re-quantized pitches are already final.
@@ -1577,22 +1484,7 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
           }
         }
 
-        // A bass note answers for the chord's function, which the nearest chord
-        // tone does not keep: a root copied under a new chord becomes its third
-        // or fifth, and the downbeat stops naming the chord. Carry it by the
-        // root motion first; every check below then runs from that pitch.
-        uint8_t wanted = note.note;
-        if (fb.role == TrackRole::Bass) {
-          int carried = note.note;
-          if (slash_reseat.pitch_class >= 0 && note.note % 12 == slash_reseat.pitch_class) {
-            carried -= slash_reseat.above_root;
-          }
-          wanted = static_cast<uint8_t>(
-              std::clamp(transposeByRootMotion(harmony, static_cast<uint8_t>(carried),
-                                               note.start_tick - fb.source_offset, note.start_tick,
-                                               range_low, range_high),
-                         0, 127));
-        }
+        const uint8_t wanted = note.note;
         int snapped = harmony.snapToNearestChordToneInRange(
             static_cast<int>(wanted), note.start_tick, range_low, note_range_high);
         uint8_t candidate = static_cast<uint8_t>(std::clamp(snapped, 0, 127));
@@ -1718,79 +1610,16 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
 
         // Break long same-pitch runs: re-quantization collapses copied
         // contours onto the nearest chord tone, producing monotone lines.
-        // A bass repeating its chord's root is the pulse the bass writers play,
-        // not a collapsed contour, and breaking it moves the downbeat off the root.
         bool is_stack = (onset_note_count > 1);
-        const bool bass_states_root =
-            fb.role == TrackRole::Bass &&
-            candidate % 12 == degreeToRoot(harmony.getChordDegreeAt(note.start_tick), Key::C) % 12;
-        if (!is_stack && !bass_states_root && has_prev && candidate == prev_pitch &&
-            same_run >= kMaxFrozenSameRun) {
+        if (!is_stack && has_prev && candidate == prev_pitch && same_run >= kMaxFrozenSameRun) {
           candidate = diversifyRepeatedChordTone(harmony, candidate, prev_pitch, wanted,
                                                  note.start_tick, note.duration, fb.role, range_low,
                                                  note_range_high, sounding);
         }
 
-        // A bass note that states the vocal's pitch class just below it stops
-        // supporting the melody and starts shadowing it. The bass writer clears
-        // this when it chooses a pitch, and the interval rules cannot re-ask it
-        // here: an octave is consonant, so every step above is free to land on
-        // the doubling and none of them objects.
-        //
-        // It is asked last because the steps above refine a pitch rather than
-        // decide one -- separating the onset's voices, breaking a repeated run.
-        // Asked before them, its answer is refined away: the clearing moves the
-        // re-seated note back onto the pitch class the vocal is already
-        // singing. The replacement is put through the same separation, so
-        // nothing this pass established is given up to get it, and the snapped
-        // pitch is kept when no chord tone answers both -- a doubled bass is a
-        // weaker line, a wrong one is a wrong chord.
-        //
-        // The bass writer clears it an octave down (separateFromVocalDoubling),
-        // which keeps the note's function; another chord tone is the fallback.
-        Tick next_onset = fb.bar_start + TICKS_PER_BAR;
-        for (size_t later : bar_note_indices) {
-          if (notes[later].start_tick > note.start_tick) {
-            next_onset = notes[later].start_tick;
-            break;
-          }
-        }
-        if (fb.role == TrackRole::Bass &&
-            doublesVocalPitchClass(harmony, candidate, note.start_tick, note.duration,
-                                   next_onset)) {
-          const int lowered = static_cast<int>(candidate) - 12;
-          int cleared = -1;
-          if (lowered >= range_low &&
-              !doublesVocalPitchClass(harmony, static_cast<uint8_t>(lowered), note.start_tick,
-                                      note.duration, next_onset) &&
-              harmony.isConsonantWithOtherTracks(static_cast<uint8_t>(lowered), note.start_tick,
-                                                 note.duration, fb.role)) {
-            cleared = lowered;
-          } else {
-            cleared = findConsonantChordTone(harmony, candidate, wanted, note.start_tick,
-                                             note.duration, fb.role, range_low, note_range_high,
-                                             &onset_taken_pcs, next_onset);
-          }
-          if (cleared >= 0) {
-            uint8_t settled =
-                clearOfOnsetVoices(harmony, static_cast<uint8_t>(cleared), note.start_tick,
-                                   sounding, range_low, note_range_high);
-            if (!doublesVocalPitchClass(harmony, settled, note.start_tick, note.duration,
-                                        next_onset)) {
-              candidate = settled;
-              // The onset's record was written before this step, so correct it
-              // rather than leave the following voices avoiding a pitch that is
-              // no longer here.
-              onset_taken_pcs.back() = static_cast<uint8_t>(candidate % 12);
-              onset_pitches.back() = candidate;
-            }
-          }
-        }
-
-        // Asked last, for the reason the doubling check above is asked last: the
-        // steps in between refine a pitch rather than decide one, and each reads
-        // a single question -- this onset's other voices, a repeated run, the
-        // vocal's pitch class. None of them asks the other tracks again, so a
+        // Asked last: the steps in between refine a pitch rather than decide one,
+        // and each reads a single question -- this onset's other voices, a
+        // repeated run. None of them asks the other tracks again, so a
         // refinement can seat a voice on an interval no screen has looked at,
         // and the one pitch known to be clear of the other tracks is given up to
         // get it. A frozen bar keeps the previous bar's rhythm either way, so
@@ -2049,8 +1878,8 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
       // Ask it the way the note's own track asks: the generator states one
       // boundary policy and every note it writes is created under that policy,
       // so reading it back is the same question rather than a stricter one.
-      // Chord and Guitar never leave a voice over the next chord; Bass and Motif
-      // may when the pitch belongs there; Vocal is the axis and is left alone.
+      // Chord and Guitar never leave a voice over the next chord; Motif may
+      // when the pitch belongs there; Vocal is the axis and is left alone.
       const ChordBoundaryPolicy policy = track_generator_for_fit
                                              ? track_generator_for_fit->getChordBoundaryPolicy()
                                              : ChordBoundaryPolicy::None;
