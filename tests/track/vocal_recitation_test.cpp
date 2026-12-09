@@ -78,7 +78,7 @@ RecitationSpec preChorusSpec(Tick step) {
 }
 
 TEST(VocalRecitationTest, StepIsTheFinestGridValueAboveTheStyleFloor) {
-  const Tick grid[] = {TICK_SIXTEENTH, TICK_QUARTER_TRIPLET, TICK_EIGHTH};
+  const Tick grid[] = {TICK_SIXTEENTH, TICK_EIGHTH_TRIPLET, TICK_EIGHTH};
   for (VocalStylePreset style : {VocalStylePreset::Idol, VocalStylePreset::Vocaloid}) {
     const uint32_t floor_ms = static_cast<uint32_t>(recitationFloorMs(style));
     for (uint16_t bpm = 60; bpm <= 240; ++bpm) {
@@ -185,7 +185,7 @@ TEST(VocalRecitationTest, LockedOnsetsStayOnTheRunLattice) {
   int free_drops = 0;
   int locked_runs = 0;
   for (uint32_t seed = 1; seed <= 20; ++seed) {
-    for (Tick step : {TICK_SIXTEENTH, TICK_QUARTER_TRIPLET}) {
+    for (Tick step : {TICK_SIXTEENTH, TICK_EIGHTH_TRIPLET}) {
       RecitationSpec spec = preChorusSpec(step);
 
       std::vector<NoteEvent> free_line = axis_line;

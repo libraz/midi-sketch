@@ -1956,6 +1956,52 @@ TEST(MelodyDesignerTest, TernaryTemplateGeneratesNotes) {
   EXPECT_GT(notes.size(), 0u) << "Ternary template should generate notes";
 }
 
+// A Ternary grid shortens what is written and moves nothing: a note the binary
+// grid writes a beat long is two thirds of a beat on the same onset.
+TEST(MelodyDesignerTest, TernaryGridWritesTwoThirdsOfTheBinaryLength) {
+  EXPECT_EQ(melody::getRhythmUnit(RhythmGrid::Ternary, true) * 3,
+            melody::getRhythmUnit(RhythmGrid::Binary, true) * 2);
+
+  MelodyTemplate ternary = getTemplate(MelodyTemplateId::DownResolve);
+  ASSERT_EQ(ternary.rhythm_grid, RhythmGrid::Ternary);
+  MelodyTemplate binary = ternary;
+  binary.rhythm_grid = RhythmGrid::Binary;
+
+  auto ctx = createTestContext();
+  ctx.section_type = SectionType::B;
+  HarmonyContext harmony;
+
+  // The gate keeps between 95 % and all of a written length.
+  constexpr Tick kBeatLow = TICK_QUARTER * 95 / 100;
+  constexpr Tick kTwoThirds = TICK_QUARTER * 2 / 3;
+  constexpr Tick kTwoThirdsLow = kTwoThirds * 95 / 100;
+
+  int beat_long = 0;
+  for (uint32_t seed = 1; seed <= 10; ++seed) {
+    MelodyDesigner binary_designer;
+    MelodyDesigner ternary_designer;
+    std::mt19937 binary_rng(seed);
+    std::mt19937 ternary_rng(seed);
+    const auto on_binary =
+        binary_designer.generateMelodyPhrase(binary, 0, 8, ctx, -1, 0, harmony, binary_rng);
+    const auto on_ternary =
+        ternary_designer.generateMelodyPhrase(ternary, 0, 8, ctx, -1, 0, harmony, ternary_rng);
+    ASSERT_EQ(on_binary.notes.size(), on_ternary.notes.size()) << "seed " << seed;
+
+    // The last note is held for the cadence on either grid.
+    for (size_t idx = 0; idx + 1 < on_binary.notes.size(); ++idx) {
+      const NoteEvent& written = on_binary.notes[idx];
+      const NoteEvent& crisp = on_ternary.notes[idx];
+      EXPECT_EQ(written.start_tick, crisp.start_tick) << "seed " << seed << " note " << idx;
+      if (written.duration < kBeatLow || written.duration > TICK_QUARTER) continue;
+      ++beat_long;
+      EXPECT_GE(crisp.duration, kTwoThirdsLow) << "seed " << seed << " note " << idx;
+      EXPECT_LE(crisp.duration, kTwoThirds) << "seed " << seed << " note " << idx;
+    }
+  }
+  EXPECT_GT(beat_long, 0) << "no beat-long note was written on the binary grid";
+}
+
 TEST(MelodyDesignerTest, BinaryTemplateGeneratesNotes) {
   // PlateauTalk template uses Binary rhythm grid
   MelodyDesigner designer;

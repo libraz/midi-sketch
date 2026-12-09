@@ -70,8 +70,8 @@ Tick applyGateRatio(Tick duration, const GateContext& ctx, Tick min_duration) {
   // it was given whenever a writer hands in one shorter than a sixteenth -- and
   // that is the largest change this function makes to any duration, several
   // times the widest gap the ratio above can open. The vocal's shortest note is
-  // a sixteenth, so a sixteenth-triplet duration arrives here and leaves as a
-  // sixteenth; the stretch is the floor speaking, not the gate.
+  // a sixteenth, so anything shorter arrives here and leaves as a sixteenth; the
+  // stretch is the floor speaking, not the gate.
   return std::max(gated, min_duration);
 }
 

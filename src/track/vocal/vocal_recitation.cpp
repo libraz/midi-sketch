@@ -134,7 +134,7 @@ int recitationFloorMs(VocalStylePreset style) {
 
 Tick recitationStepTicks(VocalStylePreset style, uint16_t bpm) {
   const uint32_t floor = static_cast<uint32_t>(recitationFloorMs(style)) * bpm;
-  for (Tick step : {TICK_SIXTEENTH, TICK_QUARTER_TRIPLET, TICK_EIGHTH}) {
+  for (Tick step : {TICK_SIXTEENTH, TICK_EIGHTH_TRIPLET, TICK_EIGHTH}) {
     if (step * kMsPerTickTimesBpm >= floor) return step;
   }
   return TICK_EIGHTH;
@@ -194,7 +194,7 @@ int placeRecitation(std::vector<NoteEvent>& notes, Tick part_start, Tick part_en
   // The finest admissible step comes first; a coarser one is tried where the
   // line's onsets do not sit on the finer lattice.
   std::vector<Tick> steps;
-  for (Tick candidate : {TICK_SIXTEENTH, TICK_QUARTER_TRIPLET, TICK_EIGHTH}) {
+  for (Tick candidate : {TICK_SIXTEENTH, TICK_EIGHTH_TRIPLET, TICK_EIGHTH}) {
     if (candidate >= spec.step) steps.push_back(candidate);
   }
 

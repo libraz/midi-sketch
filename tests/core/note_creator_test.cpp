@@ -667,7 +667,7 @@ TEST_F(VocalDoublingSpanTest, AnEntryTheFeelPushedLateOnThisBeatIsStillThisNotes
 }
 
 TEST_F(VocalDoublingSpanTest, AWrittenPickupBeforeTheNextBeatIsStillThisNotes) {
-  // The shortest value the vocal writes ahead of a beat, a triplet sixteenth.
+  // A sixteenth triplet ahead of the beat, shorter than any value the vocal writes.
   EXPECT_TRUE(doubles(kBassStart + TICK_QUARTER - TICK_SIXTEENTH * 2 / 3));
 }
 

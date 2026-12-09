@@ -33,6 +33,7 @@
 #include "test_support/test_constants.h"
 #include "test_support/test_helpers.h"
 #include "track/melody/melody_utils.h"
+#include "track/vocal/phrase_planner.h"
 #include "track/vocal/phrase_variation.h"
 #include "track/vocal/vocal_helpers.h"
 
@@ -2847,50 +2848,58 @@ TEST_F(VocalTest, VocalFirstModeDeterminism) {
 // Breath Duration Integration Tests (C8)
 // ============================================================================
 
-TEST_F(VocalTest, BalladHasLongerBreathGapsThanEnergeticDance) {
-  // Ballad vocal phrases should have longer breath gaps between phrases
-  // than EnergeticDance, because the breath duration scales with mood.
-  auto collectMaxGap = [](const MidiTrack& track) -> Tick {
-    Tick max_gap = 0;
-    const auto& notes = track.notes();
-    for (size_t i = 1; i < notes.size(); ++i) {
-      Tick end_prev = notes[i - 1].start_tick + notes[i - 1].duration;
-      if (notes[i].start_tick > end_prev) {
-        Tick gap = notes[i].start_tick - end_prev;
-        if (gap > max_gap) max_gap = gap;
+TEST_F(VocalTest, BalladBreathesLongerThanEnergeticDanceAtPhraseBoundaries) {
+  // The breath between phrases scales with mood. Asked where the plan puts it:
+  // the sung silence at each phrase boundary inside A, B and Chorus, pooled over
+  // seeds, since a single song can go either way.
+  // The plan is rebuilt with buildPlan defaults, so a boundary can differ from the generator's.
+  auto boundaryGaps = [this](Mood mood) {
+    std::vector<Tick> gaps;
+    params_.mood = mood;
+    params_.bpm = 120;
+    for (uint32_t seed = 1; seed <= 40; ++seed) {
+      params_.seed = seed;
+      Generator gen;
+      gen.generate(params_);
+      const Song& song = gen.getSong();
+      std::vector<NoteEvent> notes = song.vocal().notes();
+      std::sort(notes.begin(), notes.end(), [](const NoteEvent& lhs, const NoteEvent& rhs) {
+        return lhs.start_tick < rhs.start_tick;
+      });
+      for (const auto& section : song.arrangement().sections()) {
+        if (section.type != SectionType::A && section.type != SectionType::B &&
+            section.type != SectionType::Chorus) {
+          continue;
+        }
+        const PhrasePlan plan = PhrasePlanner::buildPlan(section.type, section.start_tick,
+                                                         section.endTick(), section.bars, mood);
+        for (size_t idx = 0; idx + 1 < plan.phrases.size(); ++idx) {
+          // A pickup into the next phrase may start up to an eighth before its boundary.
+          const Tick boundary = plan.phrases[idx].end_tick;
+          size_t next = 0;
+          while (next < notes.size() && notes[next].start_tick + TICK_EIGHTH < boundary) ++next;
+          if (next == 0 || next >= notes.size() || notes[next].start_tick >= section.endTick()) {
+            continue;
+          }
+          const Tick end_prev = notes[next - 1].start_tick + notes[next - 1].duration;
+          gaps.push_back(notes[next].start_tick > end_prev ? notes[next].start_tick - end_prev : 0);
+        }
       }
     }
-    return max_gap;
+    return gaps;
+  };
+  auto median = [](std::vector<Tick> values) {
+    std::sort(values.begin(), values.end());
+    return values[values.size() / 2];
   };
 
-  // Generate Ballad vocal (same BPM to isolate mood effect)
-  // Note: Seed 102 chosen to produce expected behavior after melody connection improvements
-  params_.mood = Mood::Ballad;
-  params_.bpm = 120;
-  params_.seed = 102;
-  Generator gen_ballad;
-  gen_ballad.generate(params_);
-  const auto& vocal_ballad = gen_ballad.getSong().vocal();
-
-  // Generate EnergeticDance vocal (same BPM to isolate mood effect)
-  params_.mood = Mood::EnergeticDance;
-  params_.bpm = 120;
-  params_.seed = 102;
-  Generator gen_dance;
-  gen_dance.generate(params_);
-  const auto& vocal_dance = gen_dance.getSong().vocal();
-
-  ASSERT_GT(vocal_ballad.notes().size(), 2u);
-  ASSERT_GT(vocal_dance.notes().size(), 2u);
-
-  Tick max_gap_ballad = collectMaxGap(vocal_ballad);
-  Tick max_gap_dance = collectMaxGap(vocal_dance);
-
-  // Ballad breaths are quarter-note based; dance breaths are 16th-note based
-  // Phrase rhythm changes can shift max gap locations; allow generous tolerance.
-  EXPECT_GE(max_gap_ballad, max_gap_dance - TICKS_PER_BEAT)
-      << "Ballad vocal should have longer or similar breath gaps (" << max_gap_ballad
-      << " ticks) than EnergeticDance (" << max_gap_dance << " ticks)";
+  const std::vector<Tick> ballad = boundaryGaps(Mood::Ballad);
+  const std::vector<Tick> dance = boundaryGaps(Mood::EnergeticDance);
+  ASSERT_FALSE(ballad.empty());
+  ASSERT_FALSE(dance.empty());
+  EXPECT_GT(median(ballad), median(dance))
+      << "Ballad boundary breath median " << median(ballad) << " ticks (n=" << ballad.size()
+      << "), EnergeticDance " << median(dance) << " ticks (n=" << dance.size() << ")";
 }
 
 // ============================================================================
