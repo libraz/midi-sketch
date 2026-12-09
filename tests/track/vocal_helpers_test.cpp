@@ -16,6 +16,7 @@
 
 #include "core/arrangement.h"
 #include "core/chord.h"
+#include "core/chord_utils.h"
 #include "core/harmony_context.h"
 #include "core/melody_templates.h"
 #include "core/midi_track.h"
@@ -2734,6 +2735,50 @@ TEST(RhythmSyncLeadTest, AHeldPitchMovedIntoTheWindowStaysOnePitchAcrossChords) 
   for (int pitch : held) line += std::to_string(pitch) + " ";
   EXPECT_GT(held.front(), 69) << "the phrase was not moved: " << line;
   for (int pitch : held) EXPECT_EQ(pitch, held.front()) << line;
+}
+
+TEST(RhythmSyncLeadTest, APushedNoteHeldIntoTheNextChordStaysInIt) {
+  // Am until bar 3, then G.
+  constexpr Tick kChange = 3 * TICKS_PER_BAR;
+  struct AmThenG : test::StubHarmonyContext {
+    int8_t getChordDegreeAt(Tick tick) const override { return tick < kChange ? 5 : 4; }
+    Tick getNextChordChangeTick(Tick after) const override { return after < kChange ? kChange : 0; }
+  };
+  AmThenG harmony;
+  harmony.setAllPitchesSafe(true);
+
+  Section chorus(SectionType::Chorus);
+  chorus.start_tick = 0;
+  chorus.bars = 4;
+
+  constexpr int kStampedNotes = 12;
+  const Tick phrase_start = 2 * TICKS_PER_BAR;
+  const Tick pushed = kChange - 30;
+  MidiTrack vocal;
+  MidiTrack motif;
+  for (int idx = 0; idx < kStampedNotes; ++idx) {
+    vocal.addNote(
+        NoteEventTestHelper::create(static_cast<Tick>(idx) * TICK_EIGHTH, TICK_EIGHTH, 64, 90));
+  }
+  // D5 C5, then B4 pushed ahead of the bar line and held a beat into G.
+  vocal.addNote(NoteEventTestHelper::create(phrase_start, TICK_QUARTER, 74, 90));
+  vocal.addNote(NoteEventTestHelper::create(phrase_start + TICK_QUARTER, TICK_QUARTER, 72, 90));
+  vocal.addNote(NoteEventTestHelper::create(pushed, TICK_QUARTER + 30, 71, 90));
+  GeneratorParams params;
+  params.vocal_low = 57;
+  params.vocal_high = 79;
+  applyRhythmSyncLeadDna(vocal, motif, {chorus}, params, harmony);
+
+  std::vector<int> sung;
+  for (const NoteEvent& note : vocal.notes()) {
+    if (note.start_tick >= phrase_start) sung.push_back(note.note);
+  }
+  ASSERT_EQ(sung.size(), 3u);
+  std::string line;
+  for (int pitch : sung) line += std::to_string(pitch) + " ";
+  ASSERT_GT(sung.front(), 74) << "the phrase was not moved: " << line;
+  EXPECT_TRUE(chordOrTensionContains(sung.back() % 12, kChange, harmony))
+      << "the pushed note is held into G on a pitch G has no place for: " << line;
 }
 
 }  // namespace

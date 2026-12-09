@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "core/basic_types.h"
+#include "core/chord_utils.h"
 #include "core/i_harmony_context.h"
 #include "core/midi_track.h"
 #include "core/note_source.h"
@@ -32,11 +33,36 @@ bool shouldRestoreLockedMotifRiff(const GeneratorParams& params) {
 
 namespace {
 
-// Pick a shaped/DNA pitch near `target` that is (a) a scale tone in range,
-// (b) not an avoid note for any chord the note spans, and (c) consonant with
-// the other registered tracks. Falls back to the chord-aware start-tick clamp
-// when nothing satisfies all three (the later fixTrack* passes then resolve
-// the accompaniment side).
+/// Whether @p pitch, sung over @p note's span, is held into a chord that has it
+/// neither as a tone nor as a tension, for as long as the report counts a
+/// sustain (kPassingToneOverlap). A note pushed ahead of the bar line is the
+/// case the avoid-note test misses: C over G is no avoid note, and it is foreign.
+bool heldIntoForeignChord(uint8_t pitch, const NoteEvent& note, const IHarmonyContext& harmony) {
+  const Tick end = note.start_tick + note.duration;
+  for (Tick change = harmony.getNextChordChangeTick(note.start_tick);
+       change > note.start_tick && change < end; change = harmony.getNextChordChangeTick(change)) {
+    if (end - change < kPassingToneOverlap) break;
+    if (!chordOrTensionContains(pitch % 12, change, harmony)) return true;
+  }
+  return false;
+}
+
+/// Whether @p pitch may be sung on @p note: in range, not an avoid note over
+/// the note's span, not held into a chord that has no place for it, consonant
+/// with the other tracks.
+bool mayHoldPitch(uint8_t pitch, const NoteEvent& note, const IHarmonyContext& harmony, uint8_t low,
+                  uint8_t high, TrackRole role) {
+  return pitch >= low && pitch <= high &&
+         !isAvoidNoteOverSpan(pitch, note.start_tick, note.duration, harmony) &&
+         !heldIntoForeignChord(pitch, note, harmony) &&
+         harmony.isConsonantWithOtherTracks(pitch, note.start_tick, note.duration, role);
+}
+
+// Pick a shaped/DNA pitch near `target`: a scale tone mayHoldPitch accepts.
+// When none does, the note is not moved: it keeps the pitch it was handed,
+// unless that pitch is held into a chord with no place for it, and only then
+// falls back to the chord-aware start-tick clamp (the later fixTrack* passes
+// then resolve the accompaniment side).
 uint8_t pickShapedPitch(int target, const NoteEvent& note, const IHarmonyContext& harmony,
                         uint8_t low, uint8_t high, TrackRole role) {
   static constexpr int kOffsets[] = {0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -7, 7, -12, 12};
@@ -50,21 +76,12 @@ uint8_t pickShapedPitch(int target, const NoteEvent& note, const IHarmonyContext
       continue;
     }
     uint8_t cand = clampScalePitch(cand_target, low, high);
-    if (isAvoidNoteOverSpan(cand, note.start_tick, note.duration, harmony)) continue;
-    if (!harmony.isConsonantWithOtherTracks(cand, note.start_tick, note.duration, role)) continue;
-    return cand;
+    if (mayHoldPitch(cand, note, harmony, low, high, role)) return cand;
+  }
+  if (note.note >= low && note.note <= high && !heldIntoForeignChord(note.note, note, harmony)) {
+    return note.note;
   }
   return clampScalePitchAvoidingChord(target, note.start_tick, harmony, low, high);
-}
-
-/// Whether @p pitch, sung on the note before, can be held on @p note: in
-/// range, not an avoid note over the note's span, consonant with the other
-/// tracks.
-bool mayHoldPitch(uint8_t pitch, const NoteEvent& note, const IHarmonyContext& harmony, uint8_t low,
-                  uint8_t high, TrackRole role) {
-  return pitch >= low && pitch <= high &&
-         !isAvoidNoteOverSpan(pitch, note.start_tick, note.duration, harmony) &&
-         harmony.isConsonantWithOtherTracks(pitch, note.start_tick, note.duration, role);
 }
 
 std::vector<NoteEvent*> collectSectionNotes(MidiTrack& track, const Section& section,
@@ -177,7 +194,9 @@ void shapeSectionRegister(std::vector<NoteEvent*>& notes, int low, int high, uin
       // A phrase's last note is where the landing outranks the contour.
       if (harmony != nullptr && note.phrase_close != PhraseClose::None) {
         const int landing = relandMovedPitch(note, shaped, *harmony, absolute_low, absolute_high);
-        if (landing >= 0) shaped = static_cast<uint8_t>(landing);
+        if (landing >= 0 && !heldIntoForeignChord(static_cast<uint8_t>(landing), note, *harmony)) {
+          shaped = static_cast<uint8_t>(landing);
+        }
       }
       previous_handed = handed;
       previous_sung = shaped;
