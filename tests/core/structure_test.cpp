@@ -1982,5 +1982,125 @@ TEST(EnergyCurveTest, EnergyCurveEnumValues) {
   EXPECT_EQ(static_cast<uint8_t>(EnergyCurve::SteadyState), 3);
 }
 
+std::vector<Section> planSized(StructurePattern pattern, uint16_t seconds, uint16_t bpm) {
+  StructureRequest request;
+  request.pattern = pattern;
+  request.form_explicit = true;
+  request.target_duration_seconds = seconds;
+  request.bpm = bpm;
+  std::vector<std::string> warnings;
+  return planSongStructure(request, warnings);
+}
+
+int adjacentChoruses(const std::vector<Section>& sections) {
+  int pairs = 0;
+  for (size_t i = 1; i < sections.size(); ++i) {
+    if (sections[i - 1].type == SectionType::Chorus && sections[i].type == SectionType::Chorus) {
+      ++pairs;
+    }
+  }
+  return pairs;
+}
+
+int countType(const std::vector<Section>& sections, SectionType type) {
+  int count = 0;
+  for (const auto& section : sections) count += section.type == type ? 1 : 0;
+  return count;
+}
+
+/// Calls @p visit with every buildable request of the grid: pattern, requested bars, built form.
+template <typename Visit>
+void forEachSizedRequest(Visit visit) {
+  for (int id = 0; id <= static_cast<int>(StructurePattern::DoubleVerse); ++id) {
+    const auto pattern = static_cast<StructurePattern>(id);
+    for (uint16_t bpm = 60; bpm <= 200; bpm += 10) {
+      for (uint16_t seconds = 60; seconds <= 300; seconds += 10) {
+        const int requested = barsForDuration(seconds, bpm);
+        if (requested < kMinStructureBars || requested > kMaxStructureBars) continue;
+        visit(pattern, requested, planSized(pattern, seconds, bpm));
+      }
+    }
+  }
+}
+
+// The fit asks for the nearest length in both directions and at every distance:
+// no form stops more than half a phrase short while a phrase could still be added.
+TEST(StructureFitTest, NoFormStopsMoreThanHalfAPhraseShort) {
+  constexpr int kPhrase = 8;
+  int short_forms = 0;
+  forEachSizedRequest([&](StructurePattern pattern, int requested, const std::vector<Section>& s) {
+    const int built = calculateTotalBars(s);
+    if (built < requested) ++short_forms;
+    EXPECT_GE(built - requested, -kPhrase / 2) << "pattern " << static_cast<int>(pattern)
+                                               << ": asked " << requested << ", built " << built;
+  });
+  EXPECT_GT(short_forms, 0) << "the grid never built a form shorter than asked";
+}
+
+// Shortening may not trade a form's contrast for bars: a cut never leaves two
+// choruses side by side where the pattern's own form had something between them.
+TEST(StructureFitTest, ACutNeverPutsChorusesSideBySide) {
+  int shortened = 0;
+  forEachSizedRequest([&](StructurePattern pattern, int requested, const std::vector<Section>& s) {
+    const auto own = buildStructure(pattern);
+    // A form with fewer sections than its pattern was cut; an extension only adds.
+    if (s.size() >= own.size()) return;
+    ++shortened;
+    EXPECT_LE(adjacentChoruses(s), adjacentChoruses(own))
+        << "pattern " << static_cast<int>(pattern) << " asked " << requested;
+  });
+  EXPECT_GT(shortened, 0) << "the grid never shortened a form";
+}
+
+// Where the bridge alone may not go, it goes with the chorus after it, and the
+// form still ends on a chorus with its lead-in rather than keeping the excess.
+TEST(StructureFitTest, ABridgeBeforeTheLastChorusLeavesWithThatChorus) {
+  // In4 A8 B8 Ch8 Br8 Ch8 Ou4 is 48 bars; 30 bars is 18 fewer.
+  const auto own = buildStructure(StructurePattern::FullWithBridge);
+  ASSERT_EQ(countType(own, SectionType::Bridge), 1);
+  ASSERT_EQ(countType(own, SectionType::Chorus), 2);
+  ASSERT_EQ(adjacentChoruses(own), 0);
+
+  const auto sections = planSized(StructurePattern::FullWithBridge, 60, 120);
+  ASSERT_EQ(barsForDuration(60, 120), 30);
+
+  EXPECT_EQ(countType(sections, SectionType::Bridge), 0);
+  EXPECT_EQ(countType(sections, SectionType::Chorus), 1);
+  ASSERT_GE(sections.size(), 3u);
+  EXPECT_EQ(sections[sections.size() - 2].type, SectionType::Chorus);
+  EXPECT_EQ(sections[sections.size() - 3].type, SectionType::B);
+}
+
+// A refused cut must not be paid for with the first verse's pre-chorus: no form
+// runs a verse straight into a bridge, and inside the tolerance the first verse
+// and its pre-chorus are both still there.
+TEST(StructureFitTest, TheFirstVerseKeepsItsPreChorusInsideTheTolerance) {
+  constexpr int kTolerance = 8;
+  int checked = 0;
+  forEachSizedRequest([&](StructurePattern pattern, int requested, const std::vector<Section>& s) {
+    for (size_t i = 1; i < s.size(); ++i) {
+      EXPECT_FALSE(s[i - 1].type == SectionType::A && s[i].type == SectionType::Bridge)
+          << "pattern " << static_cast<int>(pattern) << " asked " << requested;
+    }
+    const auto own = buildStructure(pattern);
+    const int own_bars = calculateTotalBars(own) +
+                         (own.back().type == SectionType::Outro ? 0 : 4);  // the sized form's outro
+    if (std::abs(own_bars - requested) > kTolerance) return;
+    ++checked;
+    EXPECT_EQ(countType(s, SectionType::A) > 0, countType(own, SectionType::A) > 0);
+    auto firstVerseHasPreChorus = [](const std::vector<Section>& form) {
+      for (size_t i = 0; i + 1 < form.size(); ++i) {
+        if (form[i].type == SectionType::A) return form[i + 1].type == SectionType::B;
+      }
+      return false;
+    };
+    if (firstVerseHasPreChorus(own)) {
+      EXPECT_TRUE(firstVerseHasPreChorus(s))
+          << "pattern " << static_cast<int>(pattern) << " asked " << requested;
+    }
+  });
+  EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace midisketch

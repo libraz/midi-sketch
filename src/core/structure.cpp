@@ -506,9 +506,15 @@ int cutBars(const std::vector<Section>& sections, const SectionCut& cut) {
   return bars;
 }
 
-/// @brief Whether taking @p cut leaves more than two choruses in a row.
+/// @brief Whether taking @p cut puts two choruses side by side that were apart, or three in a row.
 bool cutStacksChoruses(const std::vector<Section>& sections, const SectionCut& cut) {
   if (cut.trim_to > 0) return false;
+  const size_t after = cut.first + cut.count;
+  if (cut.first > 0 && after < sections.size() &&
+      sections[cut.first - 1].type == SectionType::Chorus &&
+      sections[after].type == SectionType::Chorus) {
+    return true;
+  }
   int run = 0;
   for (size_t i = 0; i < sections.size(); ++i) {
     if (i >= cut.first && i < cut.first + cut.count) continue;
@@ -523,8 +529,8 @@ bool cutStacksChoruses(const std::vector<Section>& sections, const SectionCut& c
 /// Verses and pre-choruses after the first chorus go first, then breaks (with
 /// the chorus after them when cutting the break alone would stack choruses),
 /// then a whole chorus other than the last (with its lead-in B, unless another
-/// chorus follows it), then long bookends. The last chorus and the B leading
-/// into it are never cut. Last come the last-resort cuts, in the order that
+/// chorus follows it), then long bookends. Every cut leaves the form ending on
+/// a chorus with its lead-in. Last come the last-resort cuts, in the order that
 /// keeps a verse longest: the first verse's B, the opening chorus of a
 /// chorus-first form, then the first verse itself.
 std::vector<SectionCut> shorteningCuts(const std::vector<Section>& sections) {
@@ -558,7 +564,10 @@ std::vector<SectionCut> shorteningCuts(const std::vector<Section>& sections) {
   for (size_t i = n; i-- > 0;) {
     if (sections[i].type == SectionType::Interlude || sections[i].type == SectionType::Bridge) {
       cuts.push_back({i, 1, 0, false});
-      if (isChorus(i + 1) && i + 1 != last_chorus) cuts.push_back({i, 2, 0, false});
+      // Before the last chorus the pair goes only when a chorus is left to end on.
+      if (isChorus(i + 1) && (i + 1 != last_chorus || (i > 0 && isChorus(i - 1)))) {
+        cuts.push_back({i, 2, 0, false});
+      }
     }
   }
   for (size_t i = n; i-- > 0;) {
@@ -583,9 +592,9 @@ std::vector<SectionCut> shorteningCuts(const std::vector<Section>& sections) {
 
 /// @brief Shorten a form toward @p target_bars, taking a cut only when it brings the length closer.
 ///
-/// The one place a form is shortened. A cut never leaves three choruses in a
-/// row, and a last-resort cut is taken only while the form is still outside
-/// the tolerance and no other cut helps.
+/// The one place a form is shortened. A cut never puts choruses side by side
+/// that were apart, and a last-resort cut is taken only while the form is still
+/// outside the tolerance and no other cut helps.
 void shortenSections(std::vector<Section>& sections, uint16_t target_bars) {
   int excess = static_cast<int>(calculateTotalBars(sections)) - static_cast<int>(target_bars);
   while (excess > 0) {
@@ -618,17 +627,17 @@ void shortenSections(std::vector<Section>& sections, uint16_t target_bars) {
   recalculateSectionTicks(sections);
 }
 
-/// @brief Bring a form-built list to @p target_bars; leaves it alone inside the tolerance.
+/// @brief Bring a form-built list toward @p target_bars.
+///
+/// A step is taken only when it lands strictly closer to the request; on a tie
+/// the form stays as built. A coarse cut can land short, so the extension is
+/// asked after it.
 void fitSectionsToBars(std::vector<Section>& sections, uint16_t target_bars) {
-  const int base_bars = calculateTotalBars(sections);
-  if (std::abs(static_cast<int>(target_bars) - base_bars) <= kBarTolerance) return;
-  if (target_bars > base_bars) {
-    extendSections(sections, target_bars);
-  } else {
-    shortenSections(sections, target_bars);
-  }
+  const uint16_t base_bars = calculateTotalBars(sections);
+  shortenSections(sections, target_bars);
+  extendSections(sections, target_bars);
   // Sections added by the extension take their type's density.
-  assignDensityGradient(sections);
+  if (calculateTotalBars(sections) != base_bars) assignDensityGradient(sections);
 }
 
 }  // namespace
