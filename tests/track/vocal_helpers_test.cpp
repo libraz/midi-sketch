@@ -1769,6 +1769,27 @@ TEST(ReturnChorusHeadTest, TheMidpointBarsBecomeTheHead) {
   }
 }
 
+TEST(ReturnChorusHeadTest, AReturnedNoteClosesWhereTheHeadClosed) {
+  // The midpoint's answer closed open on B4; the returned head closes on G5,
+  // so the close moves with the pitch and the old one does not stay behind.
+  ReturnHarmony harmony;
+  std::vector<NoteEvent> notes = chorusWithoutAReturn(false, 67);
+  notes[2].phrase_close = PhraseClose::Closed;
+  notes[10].phrase_close = PhraseClose::Open;
+
+  returnHead(notes, harmony);
+
+  auto closeAt = [&notes](Tick tick) {
+    for (const auto& note : notes) {
+      if (note.start_tick == tick) return note.phrase_close;
+    }
+    ADD_FAILURE() << "no note at tick " << tick;
+    return PhraseClose::None;
+  };
+  EXPECT_EQ(closeAt(kReturnMid + TICK_QUARTER), PhraseClose::None);
+  EXPECT_EQ(closeAt(kReturnMid + TICK_HALF), PhraseClose::Closed);
+}
+
 TEST(ReturnChorusHeadTest, ABarOverAnotherChordKeepsWhatWasComposed) {
   // The head's second bar was written over I and the midpoint's is over IV, so
   // its pitches answer a chord that is not sounding there: the listener keeps
