@@ -723,6 +723,11 @@ inline bool isEndingBar(const Section& section, uint8_t bar) {
   return hasEndingBar(section) && bar + 1 == section.bars;
 }
 
+/// @brief Bars at the end of @p section the closing decrescendo spans; 0 without an ending bar.
+inline uint8_t endingRitBars(const Section& section) {
+  return hasEndingBar(section) ? std::min<uint8_t>(section.bars, 4) : 0;
+}
+
 /// @brief Tick the pattern players stop at: the ending bar's downbeat, or the section's end.
 inline Tick patternEndTick(const Section& section) {
   return hasEndingBar(section) ? section.endTick() - TICKS_PER_BAR : section.endTick();

@@ -598,6 +598,41 @@ TEST(VelocityTest, ApplyBarVelocityCurveEmptyTrack) {
   EXPECT_TRUE(track.notes().empty());
 }
 
+// An outro longer than its closing decrescendo keeps the phrase curve before it.
+TEST(VelocityTest, ALongOutroKeepsThePhraseCurveBeforeItsDecrescendo) {
+  Section outro(SectionType::Outro);
+  outro.start_tick = 0;
+  outro.bars = 8;
+  MidiTrack track;
+  for (int bar = 0; bar < 8; ++bar) {
+    track.addNote(NoteEventBuilder::create(bar * TICKS_PER_BAR, 480, 60, 100));
+  }
+  applyBarVelocityCurve(track, outro);
+  for (int bar = 0; bar < 8; ++bar) {
+    const int expected =
+        bar < 4 ? static_cast<int>(100 * getBarVelocityMultiplier(bar, 8, SectionType::Outro))
+                : 100;
+    EXPECT_EQ(track.notes()[bar].velocity, expected) << "bar " << bar;
+  }
+}
+
+// A song that ends on a chorus has no closing decrescendo, so its curve is unchanged.
+TEST(VelocityTest, AChorusEndingKeepsItsPhraseCurve) {
+  Section chorus(SectionType::Chorus);
+  chorus.start_tick = 0;
+  chorus.bars = 4;
+  MidiTrack track;
+  for (int bar = 0; bar < 4; ++bar) {
+    track.addNote(NoteEventBuilder::create(bar * TICKS_PER_BAR, 480, 60, 100));
+  }
+  applyBarVelocityCurve(track, chorus);
+  for (int bar = 0; bar < 4; ++bar) {
+    EXPECT_EQ(track.notes()[bar].velocity,
+              static_cast<int>(100 * getBarVelocityMultiplier(bar, 4, SectionType::Chorus)))
+        << "bar " << bar;
+  }
+}
+
 TEST(VelocityTest, EnergyLiftSectionEntryAvoidsPhraseHeadDip) {
   MidiTrack track;
 

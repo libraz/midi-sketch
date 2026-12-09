@@ -31,6 +31,7 @@
 #include "core/track_base.h"
 #include "core/track_clash_gates.h"
 #include "core/types.h"
+#include "core/velocity.h"
 #include "midisketch.h"
 #include "test_support/stub_harmony_context.h"
 #include "test_support/test_helpers.h"
@@ -334,9 +335,37 @@ TEST_F(RitDecrescendoTest, VelocityDecrescendo) {
   // Middle note: more reduction
   EXPECT_LT(notes[1].velocity, notes[0].velocity) << "Middle note velocity should be lower";
 
-  // Last note: most reduction (but still audible, minimum ~30)
-  EXPECT_LT(notes[2].velocity, notes[1].velocity) << "Last note velocity should be lowest";
+  // The ending bar holds the level the decrescendo reached at the downbeat before it.
+  EXPECT_EQ(notes[2].velocity, notes[1].velocity) << "The arrival should hold the last level";
   EXPECT_GE(notes[2].velocity, 30u) << "Velocity should not go below minimum threshold";
+}
+
+// Over an outro the closing decrescendo is the only shape: its bars wind down through
+// the bar before the ending bar, and the ending bar holds that level.
+TEST(RitDecrescendoOwnershipTest, AnOutroWindsDownOnceIntoItsEndingBar) {
+  Section chorus(SectionType::Chorus);
+  chorus.start_tick = 0;
+  chorus.bars = 4;
+  Section outro(SectionType::Outro);
+  outro.start_tick = 4 * TICKS_PER_BAR;
+  outro.bars = 4;
+  const std::vector<Section> sections = {chorus, outro};
+
+  MidiTrack track;
+  for (int bar = 0; bar < 4; ++bar) {
+    track.addNote(
+        NoteEventBuilder::create(outro.start_tick + bar * TICKS_PER_BAR, TICKS_PER_BEAT, 60, 100));
+  }
+  std::vector<MidiTrack*> tracks = {&track};
+  applyAllBarVelocityCurves(tracks, sections);
+  PostProcessor::applyRitDecrescendo(tracks, sections);
+
+  const auto& notes = track.notes();
+  ASSERT_EQ(notes.size(), 4u);
+  EXPECT_GE(notes[0].velocity, notes[1].velocity);
+  EXPECT_GE(notes[1].velocity, notes[2].velocity);
+  EXPECT_GT(notes[0].velocity, notes[2].velocity);
+  EXPECT_EQ(notes[3].velocity, notes[2].velocity);
 }
 
 TEST_F(RitDecrescendoTest, OnlyAffectsOutroSection) {

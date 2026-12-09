@@ -419,22 +419,23 @@ namespace {}  // namespace
 void PostProcessor::applyRitDecrescendo(std::vector<MidiTrack*>& tracks,
                                         const std::vector<Section>& sections) {
   for (const Section& section : sections) {
-    if (section.type != SectionType::Outro) continue;
-
-    uint8_t rit_bars = std::min(section.bars, static_cast<uint8_t>(4));
-    if (rit_bars < 2) continue;
+    const uint8_t rit_bars = endingRitBars(section);
+    if (rit_bars == 0) continue;
 
     Tick section_end_tick = section.endTick();
     Tick rit_start_tick = section_end_tick - rit_bars * TICKS_PER_BAR;
     Tick rit_duration = section_end_tick - rit_start_tick;
+    // The slope stops at the downbeat before the ending bar; the arrival holds it.
+    const Tick hold_tick = section_end_tick - 2 * TICKS_PER_BAR;
 
     for (MidiTrack* track : tracks) {
       if (track == nullptr) continue;
 
       for (auto& note : track->notes()) {
         if (note.start_tick >= rit_start_tick && note.start_tick < section_end_tick) {
-          float progress = static_cast<float>(note.start_tick - rit_start_tick) /
-                           static_cast<float>(rit_duration);
+          const Tick at = std::min(note.start_tick, hold_tick);
+          float progress =
+              static_cast<float>(at - rit_start_tick) / static_cast<float>(rit_duration);
 
           // Velocity decrescendo: 1.0 -> 0.75 (25% softer at the end)
           float velocity_mult = 1.0f - progress * 0.25f;

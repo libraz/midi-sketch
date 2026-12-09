@@ -423,6 +423,10 @@ void applyBarVelocityCurve(MidiTrack& track, const Section& section, const Secti
       if (is_energy_lift && bar_in_section == 0) {
         multiplier = std::max(multiplier, 1.0f);
       }
+      // A bar inside the closing decrescendo is shaped by it alone.
+      if (bar_in_section >= section.bars - endingRitBars(section)) {
+        multiplier = 1.0f;
+      }
 
       // Apply multiplier
       int new_vel = static_cast<int>(note.velocity * multiplier);
