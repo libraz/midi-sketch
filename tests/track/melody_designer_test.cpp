@@ -981,6 +981,73 @@ TEST(MelodyDesignerTest, GenerateHookHonorsConfiguredRepetitionMode) {
   EXPECT_TRUE(differs) << "hook_repetition=false must not be forced to the fixed Type-0 hook";
 }
 
+TEST(MelodyDesignerTest, AHookStatedShortOfItsSpanIsAnsweredToTheHoldEnd) {
+  // One two-bar hook phrase; the planned breath moves its hold end, so the span the
+  // statement leaves runs from three beats down to none.
+  MelodyTemplate tmpl = getTemplate(MelodyTemplateId::HookRepeat);
+  tmpl.hook_repeat_count = 1;
+  HarmonyContext harmony;
+  int answered = 0;
+  int unanswered = 0;
+  for (uint32_t seed = 1; seed <= 12; ++seed) {
+    for (Tick breath_beats = 1; breath_beats <= 4; ++breath_beats) {
+      auto ctx = createTestContext();
+      ctx.section_type = SectionType::Chorus;
+      ctx.section_end = TICKS_PER_BAR * 2;
+      ctx.section_bars = 2;
+      ctx.enable_embellishment = false;
+      PhrasePlan plan;
+      plan.section_type = ctx.section_type;
+      plan.section_end = ctx.section_end;
+      plan.section_bars = ctx.section_bars;
+      PlannedPhrase phrase;
+      phrase.end_tick = ctx.section_end;
+      phrase.beats = 8;
+      phrase.pair_role = PhrasePairRole::Antecedent;
+      phrase.breath_after = breath_beats * TICKS_PER_BEAT;
+      phrase.singable_end = phrase.end_tick - phrase.breath_after;
+      phrase.is_hook_position = true;
+      plan.phrases.push_back(phrase);
+      ctx.phrase_plan = &plan;
+
+      // The statement alone, written as the section writes it.
+      auto hook_ctx = ctx;
+      hook_ctx.sub_phrase_index = phrase.arc_stage;
+      hook_ctx.forced_contour = phrase.contour;
+      MelodyDesigner hook_designer;
+      std::mt19937 hook_rng(seed);
+      const auto statement =
+          hook_designer.generateHook(tmpl, 0, phrase.singable_end, hook_ctx, -1, harmony, hook_rng);
+      ASSERT_FALSE(statement.notes.empty());
+      const Tick stated_end = statement.notes.back().start_tick + statement.notes.back().duration;
+      const Tick hold_end = phraseHoldEnd(phrase);
+
+      MelodyDesigner designer;
+      std::mt19937 rng(seed);
+      const auto notes = designer.generateSection(tmpl, ctx, harmony, rng);
+      std::vector<NoteEvent> after;
+      for (const auto& note : notes) {
+        if (note.start_tick >= stated_end && note.start_tick < hold_end) after.push_back(note);
+      }
+
+      const Tick next_beat = (stated_end + TICKS_PER_BEAT - 1) / TICKS_PER_BEAT * TICKS_PER_BEAT;
+      if (hold_end >= next_beat + TICKS_PER_BEAT * 2) {
+        ++answered;
+        ASSERT_FALSE(after.empty()) << "seed " << seed << " breath " << breath_beats
+                                    << ": a span of two beats or more was left as rest";
+        EXPECT_EQ(after.back().start_tick + after.back().duration, hold_end)
+            << "seed " << seed << " breath " << breath_beats;
+      } else {
+        ++unanswered;
+        EXPECT_TRUE(after.empty()) << "seed " << seed << " breath " << breath_beats
+                                   << ": under two beats after the statement is the breath's";
+      }
+    }
+  }
+  EXPECT_GT(answered, 0);
+  EXPECT_GT(unanswered, 0);
+}
+
 // ============================================================================
 // generateSection Tests
 // ============================================================================

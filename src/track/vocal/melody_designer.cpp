@@ -334,6 +334,30 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
       Tick phrase_end = planned.end_tick - planned.breath_after;
       phrase_result =
           generateHook(tmpl, phrase_start, phrase_end, phrase_ctx, prev_pitch, harmony, rng);
+      // A hook stated two beats or more short of its hold end is answered up to it.
+      constexpr Tick kMinAnswerTicks = TICKS_PER_BEAT * 2;
+      if (!phrase_result.notes.empty()) {
+        const NoteEvent& stated = phrase_result.notes.back();
+        const Tick stated_end = stated.start_tick + stated.duration;
+        const Tick answer_start =
+            (stated_end + TICKS_PER_BEAT - 1) / TICKS_PER_BEAT * TICKS_PER_BEAT;
+        const Tick hold_end = phraseHoldEnd(planned);
+        if (hold_end >= answer_start + kMinAnswerTicks) {
+          const auto answer_beats =
+              static_cast<uint8_t>((hold_end - answer_start) / TICKS_PER_BEAT);
+          const auto answer_count = static_cast<uint8_t>(std::max(
+              2, planned.target_note_count * answer_beats / std::max<int>(1, actual_beats)));
+          int answer_inertia = 0;
+          PhraseResult answer =
+              generateMelodyPhrase(tmpl, answer_start, answer_beats, phrase_ctx, stated.note,
+                                   answer_inertia, harmony, rng, answer_count, nullptr);
+          if (!answer.notes.empty()) {
+            phrase_result.notes.insert(phrase_result.notes.end(), answer.notes.begin(),
+                                       answer.notes.end());
+            phrase_result.last_pitch = answer.last_pitch;
+          }
+        }
+      }
     } else {
       phrase_result = generateMelodyPhrase(
           tmpl, phrase_start, actual_beats, phrase_ctx, prev_pitch, direction_inertia, harmony, rng,
