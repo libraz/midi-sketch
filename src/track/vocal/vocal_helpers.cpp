@@ -475,7 +475,7 @@ int samePitchRunThrough(const std::vector<NoteEvent>& line, size_t idx) {
 struct SeamAsk {
   bool before;  ///< the note before it is not the head's
   bool after;   ///< the note after it is not the head's
-  bool chord;   ///< the head's legality verdict does not carry
+  bool chord;   ///< ask the legality rule again where the return sings it
 };
 
 /// Whether line[idx] sung at @p pitch is accepted where the return put it.
@@ -585,10 +585,11 @@ int copyHeadBars(std::vector<NoteEvent>& notes, Tick section_start, Tick offset,
                            notes[k].note == own && notes[k].start_tick <= last_tick;
            ++k) {
         run_end = notes[k].start_tick;
-        accepted = accepted && returnAccepts(notes, k, own,
-                                             SeamAsk{notes[k].start_tick == first_tick,
-                                                     notes[k].start_tick == last_tick, false},
-                                             harmony, max_leap);
+        accepted =
+            accepted && returnAccepts(notes, k, own,
+                                      SeamAsk{notes[k].start_tick == first_tick,
+                                              notes[k].start_tick == last_tick, copy.head_legal},
+                                      harmony, max_leap);
       }
       if (accepted) continue;
       if (!moveHeldRun(notes, idx, idx > 0 ? static_cast<int>(notes[idx - 1].note) : -1, max_leap,
@@ -598,24 +599,45 @@ int copyHeadBars(std::vector<NoteEvent>& notes, Tick section_start, Tick offset,
       continue;
     }
 
-    const SeamAsk seam{first, last, (first || last) && copy.head_legal};
+    // The bars share their chords but not the notes around them, and a tone's
+    // legality reads its neighbours, so every note the head sang legally is asked again.
+    const SeamAsk seam{first, last, copy.head_legal};
     if (returnAccepts(notes, idx, own, seam, harmony, max_leap)) continue;
     // Nearest scale pitch that both neighbours, the chord and the other tracks
     // accept, the side of the neighbour the head did not have first.
     const int toward = (last && !first && idx + 1 < notes.size()) ? notes[idx + 1].note
                        : idx > 0                                  ? notes[idx - 1].note
                                                                   : own;
+    // The note before is resolved by this one, so a repair prefers a pitch that
+    // keeps it resolved; with none, dropping the bar from the return costs more.
     int best = -1;
-    for (int distance = 1; distance <= 12 && best < 0; ++distance) {
-      const int near_side = toward >= own ? distance : -distance;
-      for (int delta : {near_side, -near_side}) {
-        const int candidate = own + delta;
-        if (candidate < low || candidate > high || !isScaleTone(candidate % 12)) continue;
-        if (!returnAccepts(notes, idx, candidate, SeamAsk{true, true, true}, harmony, max_leap)) {
-          continue;
+    for (int pass = 0; pass < 2 && best < 0; ++pass) {
+      const bool keep_before = pass == 0 && idx > 0;
+      for (int distance = 1; distance <= 12 && best < 0; ++distance) {
+        const int near_side = toward >= own ? distance : -distance;
+        for (int delta : {near_side, -near_side}) {
+          const int candidate = own + delta;
+          if (candidate < low || candidate > high || !isScaleTone(candidate % 12)) continue;
+          if (!returnAccepts(notes, idx, candidate, SeamAsk{true, true, true}, harmony, max_leap)) {
+            continue;
+          }
+          if (keep_before) {
+            const uint8_t kept_pitch = notes[idx].note;
+            const bool before_legal =
+                melody::classifyVocalTone(harmony, notes[idx - 1].note,
+                                          melody::neighborhoodAt(notes, idx - 1)) !=
+                melody::ToneLegality::Illegal;
+            notes[idx].note = static_cast<uint8_t>(candidate);
+            const bool after_legal =
+                melody::classifyVocalTone(harmony, notes[idx - 1].note,
+                                          melody::neighborhoodAt(notes, idx - 1)) !=
+                melody::ToneLegality::Illegal;
+            notes[idx].note = kept_pitch;
+            if (before_legal && !after_legal) continue;
+          }
+          best = candidate;
+          break;
         }
-        best = candidate;
-        break;
       }
     }
     if (best >= 0) {

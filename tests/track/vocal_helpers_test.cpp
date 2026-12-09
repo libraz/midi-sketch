@@ -1083,6 +1083,44 @@ TEST(VocalToneLegalityTest, ZeroTensionUsageAdmitsNoColour) {
             melody::ToneLegality::Illegal);
 }
 
+std::vector<PitchCandidate> candidatesAt(std::initializer_list<uint8_t> pitches) {
+  std::vector<PitchCandidate> out;
+  for (uint8_t p : pitches) {
+    PitchCandidate c;
+    c.pitch = p;
+    out.push_back(c);
+  }
+  return out;
+}
+
+std::vector<int> pitchesOf(const std::vector<PitchCandidate>& candidates) {
+  std::vector<int> out;
+  for (const auto& c : candidates) out.push_back(c.pitch);
+  return out;
+}
+
+// D is I's available ninth, E its third, F the fourth over a major triad (an avoid note).
+TEST(HeldNoteCandidateTest, HeldNoteKeepsOnlyWhatTheChordOwns) {
+  const FixedChordLookup c_major(0, {0, 4, 7}, false);
+  const auto kept =
+      melody::keepChordOwnedForHeldNote(candidatesAt({62, 64, 65}), 0, TICKS_PER_BEAT, c_major);
+  EXPECT_EQ(pitchesOf(kept), (std::vector<int>{62, 64}));
+}
+
+TEST(HeldNoteCandidateTest, ShortNoteKeepsEveryCandidate) {
+  const FixedChordLookup c_major(0, {0, 4, 7}, false);
+  const auto kept =
+      melody::keepChordOwnedForHeldNote(candidatesAt({62, 64, 65}), 0, TICKS_PER_BEAT / 2, c_major);
+  EXPECT_EQ(pitchesOf(kept), (std::vector<int>{62, 64, 65}));
+}
+
+TEST(HeldNoteCandidateTest, HeldNoteWithNothingOwnedKeepsEveryCandidate) {
+  const FixedChordLookup c_major(0, {0, 4, 7}, false);
+  const auto kept =
+      melody::keepChordOwnedForHeldNote(candidatesAt({65}), 0, TICKS_PER_BEAT, c_major);
+  EXPECT_EQ(pitchesOf(kept), (std::vector<int>{65}));
+}
+
 TEST(VocalToneLegalityTest, AColourIsNeitherHeldPastABeatNorAPhraseEnd) {
   const ColourBudgetLookup c_major(0, {0, 4, 7}, 1.0f);
   melody::MelodicNeighborhood held = unfiguredQuarter(55, 79);
@@ -1891,6 +1929,39 @@ TEST(ReturnChorusHeadTest, ASeamWithNoPlaceKeepsTheComposedBar) {
 
   EXPECT_EQ(barOf(notes, 4), barOf(composed, 4));
   EXPECT_EQ(barOf(notes, 5), barOf(composed, 1));
+}
+
+TEST(ReturnChorusHeadTest, ANoteTheHeadSangLegallyIsAskedAgainWhereTheReturnSingsIt) {
+  // The head passes C5 D5 E5 with D5 an eighth between two steps. Another track
+  // refuses the return's C5, which moves to G4; D5 is then leapt into and
+  // licenses nothing, though it is neither the return's first note nor its last.
+  ReturnHarmony harmony;
+  harmony.refuse(kReturnMid, 72);
+  std::vector<NoteEvent> notes = chorusWithoutAReturn(false, 67);
+  notes[1].note = 74;
+  notes[1].duration = TICK_EIGHTH;
+  notes.insert(notes.begin() + 2,
+               NoteEventTestHelper::create(TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH, 76, 90));
+  ASSERT_NE(melody::classifyVocalTone(harmony, 74, melody::neighborhoodAt(notes, 1)),
+            melody::ToneLegality::Illegal);
+
+  returnHead(notes, harmony);
+
+  for (size_t idx = 0; idx < notes.size(); ++idx) {
+    if (notes[idx].start_tick < kReturnMid || notes[idx].start_tick >= kReturnMid + TICK_WHOLE) {
+      continue;
+    }
+    EXPECT_NE(
+        melody::classifyVocalTone(harmony, notes[idx].note, melody::neighborhoodAt(notes, idx)),
+        melody::ToneLegality::Illegal)
+        << "pitch " << int{notes[idx].note} << " at " << notes[idx].start_tick - kReturnMid;
+  }
+  const std::vector<SungNote> head = barOf(notes, 0);
+  const std::vector<SungNote> returned = barOf(notes, 4);
+  ASSERT_EQ(returned.size(), head.size());
+  for (size_t k = 0; k < head.size(); ++k) {
+    EXPECT_EQ(std::get<0>(returned[k]), std::get<0>(head[k])) << "note " << k;
+  }
 }
 
 TEST(ReturnChorusHeadTest, AShortChorusIsLeftAlone) {
