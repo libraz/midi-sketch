@@ -10,10 +10,12 @@
 #include "core/generator.h"
 #include "core/json_helpers.h"
 #include "core/note_creator.h"
+#include "core/production_blueprint.h"
 #include "core/track_collision_detector.h"
 #include "core/types.h"
 #include "test_support/generator_test_fixture.h"
 #include "test_support/test_constants.h"
+#include "track/drums/groove_grid.h"
 
 namespace midisketch {
 namespace {
@@ -663,49 +665,44 @@ TEST_F(GeneratorVocalFirstTest, GenerateWithVocalAllTracksPopulated) {
 // =============================================================================
 
 TEST_F(GeneratorVocalFirstTest, RefineVocalForAccompanimentReducesClashes) {
-  // Test that refineVocalForAccompaniment() reduces dissonant intervals
-  // between vocal and accompaniment tracks
+  // The generation paths voice the accompaniment around the vocal and leave
+  // the refinement nothing to answer, so the clash is planted: an E4 sung over
+  // I against a chord holding C4, F4 and G4, the F4 a minor second above it.
   Generator gen;
-  gen.generateWithVocal(params_);
-
-  const auto& song = gen.getSong();
-  const auto& vocal = song.vocal().notes();
-  const auto& chord = song.chord().notes();
+  gen.setVocalNotes(params_, {NoteEventBuilder::create(0, TICKS_PER_BEAT, 64, 100)});
+  ASSERT_EQ(gen.getHarmonyContext().getChordDegreeAt(0), 0);
+  for (uint8_t pitch : {uint8_t{60}, uint8_t{65}, uint8_t{67}}) {
+    gen.getSong().chord().addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT, pitch, 80));
+    gen.getHarmonyContext().registerNote(0, TICKS_PER_BEAT, pitch, TrackRole::Chord);
+  }
   const IHarmonyContext& harmony = gen.getHarmonyContext();
-  ASSERT_FALSE(vocal.empty());
-  ASSERT_FALSE(chord.empty());
 
-  // Count clashes under the pair verdict the refinement answers to: a seventh
-  // or ninth the sounding chord owns is not one.
-  int dissonant_count = 0;
-  for (const auto& v_note : vocal) {
-    Tick v_start = v_note.start_tick;
-    Tick v_end = v_start + v_note.duration;
-
-    for (const auto& c_note : chord) {
-      Tick c_start = c_note.start_tick;
-      Tick c_end = c_start + c_note.duration;
-
-      // Check for overlap
-      if (v_start < c_end && c_start < v_end) {
-        int interval = std::abs(static_cast<int>(v_note.note) - static_cast<int>(c_note.note));
-        Tick overlap_start = std::max(v_start, c_start);
-        Tick overlap = std::min(v_end, c_end) - overlap_start;
+  // Clashes under the pair verdict the refinement answers to: a seventh or
+  // ninth the sounding chord owns is not one.
+  auto clashingPairs = [&]() {
+    int count = 0;
+    for (const auto& v_note : gen.getSong().vocal().notes()) {
+      const Tick v_end = v_note.start_tick + v_note.duration;
+      for (const auto& c_note : gen.getSong().chord().notes()) {
+        const Tick c_end = c_note.start_tick + c_note.duration;
+        if (v_note.start_tick >= c_end || c_note.start_tick >= v_end) continue;
+        const int interval = std::abs(static_cast<int>(v_note.note) - c_note.note);
+        const Tick overlap_start = std::max(v_note.start_tick, c_note.start_tick);
+        const Tick overlap = std::min(v_end, c_end) - overlap_start;
         if (!isToleratedMelodicTension(interval, overlap, v_note.note, c_note.note, overlap_start,
                                        TrackRole::Vocal, TrackRole::Chord) &&
             isClashingPair(v_note.note, TrackRole::Vocal, c_note.note, TrackRole::Chord, &harmony,
-                           v_start, overlap_start)) {
-          dissonant_count++;
+                           overlap_start, overlap_start)) {
+          ++count;
         }
       }
     }
-  }
+    return count;
+  };
 
-  // After refinement, should have very few clashes (less than 5% of vocal notes)
-  float clash_ratio =
-      static_cast<float>(dissonant_count) / std::max(1u, static_cast<unsigned>(vocal.size()));
-  EXPECT_LE(clash_ratio, 0.05f) << "Vocal feedback loop should minimize clashes. Found: "
-                                << (clash_ratio * 100) << "%";
+  ASSERT_GT(clashingPairs(), 0) << "the planted vocal must clash for the refinement to answer";
+  gen.refineVocalForAccompaniment(2);
+  EXPECT_EQ(clashingPairs(), 0) << "the refinement leaves no pair its own verdict calls a clash";
 }
 
 // The seventh of a registered maj7 is the colour the chord is named for, so the
@@ -783,7 +780,7 @@ TEST_F(GeneratorVocalFirstTest, RefinementNeverMovesTheVocalOntoASoundingAccompa
       if (!isToleratedMelodicTension(interval, overlap, note.note, other.note, overlap_start,
                                      TrackRole::Vocal, TrackRole::Chord) &&
           isClashingPair(note.note, TrackRole::Vocal, other.note, TrackRole::Chord, &harmony,
-                         note.start_tick, overlap_start)) {
+                         overlap_start, overlap_start)) {
         clashes = true;
       }
     }
@@ -820,6 +817,124 @@ TEST_F(GeneratorVocalFirstTest, RefinementNeverMovesTheVocalOntoASoundingAccompa
   ASSERT_GT(clashing, 0) << "the vocal must form a clash for the refinement to answer";
   ASSERT_GT(unison_candidates, 0) << "without the guard some replacement would be a unison";
   ASSERT_GT(moved, 0) << "the refinement must move something for the property to be tested";
+}
+
+// The vocal's pitch after the refinement has seen the planted accompaniment notes.
+uint8_t refinedPitchAgainst(const GeneratorParams& params, const NoteEvent& sung,
+                            const std::vector<NoteEvent>& planted, TrackRole role) {
+  Generator gen;
+  gen.setVocalNotes(params, {sung});
+  MidiTrack& track = role == TrackRole::Bass ? gen.getSong().bass() : gen.getSong().chord();
+  for (const auto& note : planted) {
+    track.addNote(note);
+    gen.getHarmonyContext().registerNote(note.start_tick, note.duration, note.note, role);
+  }
+  gen.refineVocalForAccompaniment(2);
+  return gen.getSong().vocal().notes().front().note;
+}
+
+// The rhythm section's grid plays a pushed beat a few ticks ahead of where it
+// is written, so a bass note starts under the tail of the vocal note that
+// releases on that beat. That overlap is the feel rather than two voices
+// sounding together, and the refinement does not move the vocal for it.
+TEST_F(GeneratorVocalFirstTest, RefinementLeavesTheOverlapTheRhythmGridMakes) {
+  const uint8_t sung_pitch = 71;  // B4
+  const uint8_t bass_pitch = 41;  // F2, a tritone two octaves below
+
+  // A beat some blueprint's grid plays early, under a chord that does not own
+  // the tritone, where nothing the blueprint voices first moves the vocal.
+  Tick written = 0;
+  Tick played = 0;
+  for (uint8_t blueprint = 0; blueprint < getProductionBlueprintCount() && played == written;
+       ++blueprint) {
+    params_.blueprint_id = blueprint;
+    Generator probe;
+    probe.setVocalNotes(params_, {NoteEventBuilder::create(0, TICKS_PER_BEAT, sung_pitch, 100)});
+    const auto& sections = probe.getSong().arrangement().sections();
+    for (const auto& section : sections) {
+      for (Tick beat = section.start_tick + TICKS_PER_BEAT; beat < section.endTick();
+           beat += TICKS_PER_BEAT) {
+        const Tick on_grid =
+            drums::rhythmSectionTick(sections, probe.getParams(), probe.getSong().bpm(), beat);
+        if (on_grid >= beat ||
+            !isClashingPair(sung_pitch, TrackRole::Vocal, bass_pitch, TrackRole::Bass,
+                            &probe.getHarmonyContext(), on_grid, on_grid)) {
+          continue;
+        }
+        const NoteEvent alone =
+            NoteEventBuilder::create(beat - TICKS_PER_BEAT, TICKS_PER_BEAT, sung_pitch, 100);
+        if (refinedPitchAgainst(params_, alone, {}, TrackRole::Bass) != sung_pitch) continue;
+        written = beat;
+        played = on_grid;
+        break;
+      }
+      if (played != written) break;
+    }
+  }
+  ASSERT_LT(played, written) << "some blueprint must push a beat under a chord the pair clashes on";
+
+  const NoteEvent sung =
+      NoteEventBuilder::create(written - TICKS_PER_BEAT, TICKS_PER_BEAT, sung_pitch, 100);
+  EXPECT_EQ(refinedPitchAgainst(params_, sung,
+                                {NoteEventBuilder::create(played, TICK_EIGHTH, bass_pitch, 90)},
+                                TrackRole::Bass),
+            sung_pitch)
+      << "a bass onset the grid plays " << (written - played)
+      << " ticks early is not a clash with the note releasing on that beat";
+
+  // The same pair with the bass entering a sixteenth before the release is sounding together.
+  EXPECT_NE(refinedPitchAgainst(
+                params_, sung,
+                {NoteEventBuilder::create(written - TICK_SIXTEENTH, TICK_EIGHTH, bass_pitch, 90)},
+                TrackRole::Bass),
+            sung_pitch)
+      << "an overlap the grid did not make is still refined";
+}
+
+// A vocal note that enters just ahead of a chord entry overlaps the chord's
+// notes only after the entry, so the chord that answers for the pair is the
+// one sounding where the overlap starts, as it is for every generation gate.
+TEST_F(GeneratorVocalFirstTest, RefinementAsksTheChordSoundingWhereTheOverlapStarts) {
+  const uint8_t sung_pitch = 65;   // F4
+  const uint8_t chord_pitch = 59;  // B3, the dominant's third
+  const Tick lead = TICK_SIXTEENTH / 4;
+
+  Generator probe;
+  probe.setVocalNotes(params_, {NoteEventBuilder::create(0, TICKS_PER_BEAT, sung_pitch, 100)});
+  const IHarmonyContext& harmony = probe.getHarmonyContext();
+  const Tick total = probe.getSong().arrangement().totalTicks();
+  auto clashesAt = [&](Tick tick) {
+    return isClashingPair(sung_pitch, TrackRole::Vocal, chord_pitch, TrackRole::Chord, &harmony,
+                          tick, tick);
+  };
+
+  // An entry whose chord owns the tritone after a chord that does not, and a
+  // beat where the chord on both sides of the lead refuses it.
+  Tick owned_entry = 0;
+  Tick refused_beat = 0;
+  for (Tick tick = TICKS_PER_BAR; tick + TICKS_PER_BEAT <= total; tick += TICKS_PER_BEAT) {
+    const bool before = clashesAt(tick - lead);
+    const bool here = clashesAt(tick);
+    if (owned_entry == 0 && before && !here && !clashesAt(tick + TICKS_PER_BEAT - 1)) {
+      owned_entry = tick;
+    }
+    if (refused_beat == 0 && before && here && clashesAt(tick + TICKS_PER_BEAT - 1)) {
+      refused_beat = tick;
+    }
+  }
+  ASSERT_NE(owned_entry, 0u) << "the progression must enter a chord that owns the tritone";
+  ASSERT_NE(refused_beat, 0u) << "the progression must hold a chord that refuses the tritone";
+
+  auto refinedAt = [&](Tick beat) {
+    return refinedPitchAgainst(
+        params_, NoteEventBuilder::create(beat - lead, TICKS_PER_BEAT, sung_pitch, 100),
+        {NoteEventBuilder::create(beat, TICKS_PER_BEAT, chord_pitch, 80)}, TrackRole::Chord);
+  };
+  EXPECT_EQ(refinedAt(owned_entry), sung_pitch)
+      << "the entering chord at tick " << owned_entry << " owns the pair it sounds under";
+  EXPECT_NE(refinedAt(refused_beat), sung_pitch)
+      << "the same pair under a chord that refuses it at tick " << refused_beat
+      << " is still refined";
 }
 
 TEST_F(GeneratorVocalFirstTest, DetectVocalAccompanimentClashesFindsDissonance) {

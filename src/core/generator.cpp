@@ -1336,11 +1336,16 @@ std::vector<Generator::VocalClash> Generator::detectVocalAccompanimentClashes() 
         int actual_interval = std::abs(static_cast<int>(v_pitch) - static_cast<int>(a_pitch));
         Tick overlap_start = std::max(v_start, a_start);
         Tick overlap_duration = std::min(v_end, a_end) - overlap_start;
+        // An onset the rhythm grid plays ahead of the vocal's release is the feel, not a pair.
+        const bool grid_made_overlap =
+            a_start > v_start && a_start >= drums::rhythmSectionTick(song_.arrangement().sections(),
+                                                                     params_, song_.bpm(), v_end);
         bool is_dissonant =
+            !grid_made_overlap &&
             !isToleratedMelodicTension(actual_interval, overlap_duration, v_pitch, a_pitch,
                                        overlap_start, TrackRole::Vocal, tc.role) &&
             isClashingPair(v_pitch, TrackRole::Vocal, a_pitch, tc.role, harmony_context_.get(),
-                           v_start, overlap_start);
+                           overlap_start, overlap_start);
 
         if (is_dissonant) {
           // Find a safe pitch using getSafePitchCandidates
