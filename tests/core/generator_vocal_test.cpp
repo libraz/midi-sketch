@@ -107,6 +107,29 @@ TEST(GeneratorTest, ReplacingVocalClearsStaleCollisionRegistration) {
             (std::vector<int>{2}));
 }
 
+TEST(GeneratorTest, AMelodySetFromOutsideClosesNoPhrase) {
+  GeneratorParams params{};
+  params.structure = StructurePattern::StandardPop;
+  params.mood = Mood::StraightPop;
+  params.seed = 42;
+  Generator gen;
+  gen.generate(params);
+
+  // A line handed in is rebuilt from start, length, pitch and velocity, as the melody JSON is.
+  MelodyData handed;
+  handed.seed = 7;
+  for (const auto& note : gen.getSong().vocal().notes()) {
+    handed.notes.push_back(
+        NoteEventBuilder::create(note.start_tick, note.duration, note.note, note.velocity));
+  }
+  gen.setMelody(handed);
+
+  ASSERT_FALSE(gen.getSong().vocal().notes().empty());
+  for (const auto& note : gen.getSong().vocal().notes()) {
+    EXPECT_EQ(note.phrase_close, PhraseClose::None) << "tick " << note.start_tick;
+  }
+}
+
 TEST(GeneratorTest, SetMelodyPreservesNoteData) {
   Generator gen;
   GeneratorParams params{};

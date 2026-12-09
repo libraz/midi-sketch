@@ -289,6 +289,8 @@ int placeRecitation(std::vector<NoteEvent>& notes, Tick part_start, Tick part_en
       // The first syllable carries the accent; the patter after it is lighter.
       if (idx > 0) note.velocity = static_cast<uint8_t>(std::max(1, proto.velocity - 6));
       note.is_syllabic_subdivision = true;
+      // The last note written from the anchor closes its phrase, if the anchor did.
+      if (idx + 1 < best_count || best_inserted) note.phrase_close = PhraseClose::None;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       if (idx == 0) {
         note.prov_source = static_cast<uint8_t>(NoteSource::Recitation);

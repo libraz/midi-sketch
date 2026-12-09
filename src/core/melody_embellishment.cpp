@@ -635,6 +635,7 @@ std::optional<std::pair<NoteEvent, NoteEvent>> MelodicEmbellisher::tryAddNeighbo
   ret.duration = return_duration;
   ret.note = chord_tone.note;
   ret.velocity = chord_tone.velocity;
+  ret.phrase_close = chord_tone.phrase_close;
 
   return std::make_pair(nt, ret);
 }
@@ -697,6 +698,7 @@ std::optional<std::pair<NoteEvent, NoteEvent>> MelodicEmbellisher::tryConvertToA
   res.duration = res_duration;
   res.note = chord_tone.note;
   res.velocity = static_cast<uint8_t>(chord_tone.velocity * 0.9f);  // Softer
+  res.phrase_close = chord_tone.phrase_close;
 
   return std::make_pair(app, res);
 }
@@ -741,6 +743,7 @@ std::optional<std::pair<NoteEvent, NoteEvent>> MelodicEmbellisher::tryAddSuspens
   if (res_duration < grid) return std::nullopt;
 
   NoteEvent sus = resolution;
+  sus.phrase_close = PhraseClose::None;  // The resolution closes the phrase
   sus.duration = sus_duration;
   sus.note = static_cast<uint8_t>(sus_pitch);
   sus.velocity = static_cast<uint8_t>(std::min(127, resolution.velocity + 6));

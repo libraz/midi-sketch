@@ -236,14 +236,26 @@ enum class BendDecision : uint8_t {
   Glide = 1 << 3,    ///< Portamento into the next note
 };
 
+/// @brief How firmly a phrase ends, as NoteEvent::phrase_close on the note that closes it.
+///
+/// Set when the vocal phrase is landed and carried with the note, so a pass
+/// that later moves the note knows it is a phrase end and which kind.
+enum class PhraseClose : uint8_t {
+  None,    ///< The note does not close a phrase
+  Open,    ///< Antecedent: asks, stays off the tonic
+  Closed,  ///< Consequent or independent: rests on a stable degree
+  Final,   ///< Last phrase of a section: the tonic when the chord holds it
+};
+
 /// @brief Note event (combines note-on/off for easy editing).
 struct NoteEvent {
-  Tick start_tick;                       ///< Start time in ticks
-  Tick duration;                         ///< Duration in ticks
-  uint8_t note;                          ///< MIDI note number (0-127)
-  uint8_t velocity;                      ///< MIDI velocity (0-127)
-  bool is_syllabic_subdivision = false;  ///< Intentional lyric syllable rearticulation
-  uint8_t bend_decisions = 0;            ///< BendDecision bits (vocal only)
+  Tick start_tick;                               ///< Start time in ticks
+  Tick duration;                                 ///< Duration in ticks
+  uint8_t note;                                  ///< MIDI note number (0-127)
+  uint8_t velocity;                              ///< MIDI velocity (0-127)
+  bool is_syllabic_subdivision = false;          ///< Intentional lyric syllable rearticulation
+  uint8_t bend_decisions = 0;                    ///< BendDecision bits (vocal only)
+  PhraseClose phrase_close = PhraseClose::None;  ///< The phrase this note closes (vocal only)
 
 #ifdef MIDISKETCH_NOTE_PROVENANCE
   // === Provenance tracking for debugging ===

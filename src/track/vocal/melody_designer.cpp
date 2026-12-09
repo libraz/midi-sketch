@@ -215,6 +215,7 @@ std::vector<NoteEvent> subdivideSyllabic(const std::vector<NoteEvent>& notes, fl
         sub_note.duration = note.start_tick + note.duration - current_tick;
       } else {
         sub_note.duration = split_dur;
+        sub_note.phrase_close = PhraseClose::None;  // The last piece closes the phrase
       }
       // Velocity micro-variation
       int vel_delta = rng_util::rollRange(rng, -4, 4);

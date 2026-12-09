@@ -437,6 +437,18 @@ TEST(PhraseLandingTest, ALeapIntoTheLandingBecomesTheStepNextToIt) {
   EXPECT_EQ(notes[notes.size() - 2].note, 71) << "G4 a fourth below becomes the step below";
 }
 
+TEST(PhraseLandingTest, TheLandingNoteCarriesItsClose) {
+  HarmonyContext harmony;
+  initSingleChord(harmony, 5);
+  auto notes = landingPhrase(false, 67, 79);
+  landPhrase(notes, 0, notes.size(), PhraseClose::Final, 0, kLandingHoldEnd, harmony, 48, 84);
+  ASSERT_FALSE(notes.empty());
+  EXPECT_EQ(notes.back().phrase_close, PhraseClose::Final);
+  for (size_t idx = 0; idx + 1 < notes.size(); ++idx) {
+    EXPECT_EQ(notes[idx].phrase_close, PhraseClose::None) << "note " << idx;
+  }
+}
+
 TEST(PhraseLandingTest, TheApproachNeverReachesIntoTheFirstBar) {
   HarmonyContext harmony;
   initSingleChord(harmony, 5);

@@ -11,6 +11,7 @@
 #define MIDISKETCH_TRACK_VOCAL_PHRASE_LANDING_H_
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <cstdlib>
 #include <vector>
@@ -23,13 +24,6 @@
 #include "track/vocal/phrase_plan.h"
 
 namespace midisketch {
-
-/// @brief How firmly a phrase ends.
-enum class PhraseClose : uint8_t {
-  Open,    ///< Antecedent: asks, stays off the tonic
-  Closed,  ///< Consequent or independent: rests on a stable degree
-  Final,   ///< Last phrase of a section: the tonic when the chord holds it
-};
 
 /// Reference phrase ends are held about a beat at a breath and up to two at a close.
 constexpr Tick kOpenLandingTicks = TICKS_PER_BEAT;
@@ -58,6 +52,7 @@ inline bool holds(const ChordTones& tones, int pitch_class) {
 
 /// @brief Pitch classes a phrase of this kind may land on over @p chord.
 inline std::vector<int> landingClasses(const ChordTones& chord, PhraseClose close) {
+  assert(close != PhraseClose::None);
   constexpr int kTonic = 0;
   constexpr int kStable[] = {0, 4, 7};
   std::vector<int> classes;
@@ -173,11 +168,13 @@ inline size_t landPhrase(std::vector<NoteEvent>& notes, size_t first, size_t las
     const int tail_pitch = pickLanding(tail_classes, tail_anchor, tail.note, tail.start_tick,
                                        tail.duration, harmony, vocal_low, vocal_high);
     if (tail_pitch >= 0) repitch(tail, static_cast<uint8_t>(tail_pitch));
+    tail.phrase_close = close;
     return 0;
   }
 
   repitch(note, static_cast<uint8_t>(pitch));
   note.duration = new_end - note.start_tick;
+  note.phrase_close = close;
 
   // Approach: a leap into the landing becomes the scale step next to it, on the leap's own side.
   if (has_before && notes[land - 1].start_tick >= body_start) {

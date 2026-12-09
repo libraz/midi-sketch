@@ -127,6 +127,7 @@ void thinToDensity(std::vector<NoteEvent>& notes, uint8_t density, uint8_t writt
     // the previous note reaches it.
     NoteEvent& held = kept.back();
     held.duration = notes[idx].start_tick + notes[idx].duration - held.start_tick;
+    if (notes[idx].phrase_close != PhraseClose::None) held.phrase_close = notes[idx].phrase_close;
   }
   notes = std::move(kept);
 }
@@ -1507,6 +1508,7 @@ void mergeSamePitchNotes(std::vector<NoteEvent>& notes, Tick max_gap) {
         current.duration = next_end - current.start_tick;
         // Keep higher velocity (accent preservation)
         current.velocity = std::max(current.velocity, next.velocity);
+        if (next.phrase_close != PhraseClose::None) current.phrase_close = next.phrase_close;
         i++;
       } else {
         break;

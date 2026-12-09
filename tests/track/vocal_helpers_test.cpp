@@ -844,6 +844,19 @@ TEST_F(MergeSamePitchSyllabicSubTest, StillMergesNonSubdividedNotes) {
   EXPECT_EQ(notes[0].duration, TICK_QUARTER * 2);
 }
 
+TEST_F(MergeSamePitchSyllabicSubTest, AMergedPhraseEndKeepsItsClose) {
+  std::vector<NoteEvent> notes = {
+      makeMelodyNote(0, TICK_QUARTER, 72),
+      makeMelodyNote(TICK_QUARTER, TICK_QUARTER, 72),
+  };
+  notes[1].phrase_close = PhraseClose::Closed;
+
+  mergeSamePitchNotes(notes, TICK_EIGHTH);
+
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_EQ(notes[0].phrase_close, PhraseClose::Closed);
+}
+
 TEST_F(MergeSamePitchSyllabicSubTest, DoesNotMergeSubdividedWithNormal) {
   // A SyllabicSub note adjacent to a MelodyPhrase note must not merge.
   std::vector<NoteEvent> notes = {
