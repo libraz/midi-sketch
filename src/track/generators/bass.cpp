@@ -607,6 +607,12 @@ void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams
       uint8_t next_root = getBassRoot(next_degree);
       const uint8_t chord_root = root;
 
+      if (isEndingBar(section, bar)) {
+        writeBassEndingBar(track, bar_start, chord_root, section.type, params.mood, harmony);
+        previous_root = chord_root;
+        continue;
+      }
+
       // Slash chord override for smoother voice leading, toward the chord heard
       // next: a change inside the bar (a new degree, or the same root turned into
       // a secondary dominant) comes before the next bar's chord.

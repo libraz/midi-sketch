@@ -727,9 +727,9 @@ void generateModulationCurve(MidiTrack& track, const Section& section) {
   track.addCC(section_end - 1, MidiCC::kModulation, 0);
 }
 
-/// @brief Generate CC7 Volume curve for fade-in (Intro) or fade-out (Outro).
+/// @brief Generate the CC7 fade-in over an intro.
 /// @param track Target track to add CC events to
-/// @param section Section defining time range and type (must be Intro or Outro)
+/// @param section The intro, defining the time range
 void generateVolumeCurve(MidiTrack& track, const Section& section) {
   Tick section_start = section.start_tick;
   Tick section_end = section_start + section.bars * TICKS_PER_BAR;
@@ -740,43 +740,18 @@ void generateVolumeCurve(MidiTrack& track, const Section& section) {
   // Resolution: one CC event per half-beat for smoother fades
   constexpr Tick resolution = TICKS_PER_BEAT / 2;
 
-  // Volume range for fades
   constexpr uint8_t kVolumeMin = 40;   // Starting volume for fade-in
   constexpr uint8_t kVolumeMax = 100;  // Target volume
 
-  bool is_fade_in = (section.type == SectionType::Intro);
-  bool is_fade_out = (section.type == SectionType::Outro);
-
-  if (!is_fade_in && !is_fade_out) return;
-
   for (Tick offset = 0; offset < section_length; offset += resolution) {
-    Tick current_tick = section_start + offset;
-
-    // Calculate position as 0.0 to 1.0 within section
+    // Ease-out curve (faster start, slower end) for natural feel
     float position = static_cast<float>(offset) / static_cast<float>(section_length);
-
-    uint8_t value;
-    if (is_fade_in) {
-      // Fade-in: kVolumeMin -> kVolumeMax
-      // Use ease-out curve (faster start, slower end) for natural feel
-      float curve = 1.0f - (1.0f - position) * (1.0f - position);
-      value = static_cast<uint8_t>(kVolumeMin + (kVolumeMax - kVolumeMin) * curve);
-    } else {
-      // Fade-out: kVolumeMax -> kVolumeMin
-      // Use ease-in curve (slower start, faster end) for natural fade
-      float curve = position * position;
-      value = static_cast<uint8_t>(kVolumeMax - (kVolumeMax - kVolumeMin) * curve);
-    }
-
-    track.addCC(current_tick, MidiCC::kVolume, value);
+    float curve = 1.0f - (1.0f - position) * (1.0f - position);
+    track.addCC(section_start + offset, MidiCC::kVolume,
+                static_cast<uint8_t>(kVolumeMin + (kVolumeMax - kVolumeMin) * curve));
   }
 
-  // Ensure final value
-  if (is_fade_in) {
-    track.addCC(section_end - 1, MidiCC::kVolume, kVolumeMax);
-  } else {
-    track.addCC(section_end - 1, MidiCC::kVolume, kVolumeMin);
-  }
+  track.addCC(section_end - 1, MidiCC::kVolume, kVolumeMax);
 }
 
 /// @brief Generate CC74 Brightness curve for a section on synth tracks.
@@ -860,13 +835,13 @@ void PostProcessingPipeline::generateExpressionCurves(const Context& ctx) {
     }
   }
 
-  // Generate CC7 (Volume) for fade-in/fade-out in Intro/Outro
-  // Apply to all melodic tracks for smooth overall dynamics
+  // CC7 fade-in over the intro, on every melodic track. The outro has none: its
+  // level is the players' own decrescendo into the ending bar.
   std::vector<MidiTrack*> all_melodic = {&ctx.song.vocal(), &ctx.song.bass(),     &ctx.song.chord(),
                                          &ctx.song.motif(), &ctx.song.arpeggio(), &ctx.song.aux(),
                                          &ctx.song.guitar()};
   for (const auto& section : sections) {
-    if (isBookendSection(section.type)) {
+    if (section.type == SectionType::Intro) {
       for (auto* track : all_melodic) {
         if (track->notes().empty()) continue;
         generateVolumeCurve(*track, section);

@@ -1151,7 +1151,7 @@ void replayCachedNotesLocked(MidiTrack& track, const Section& section, const Loc
        tile_start += tile_length) {
     for (const auto& entry : cache.entries) {
       Tick absolute_tick = tile_start + entry.relative_tick;
-      if (absolute_tick >= section.endTick()) continue;
+      if (absolute_tick >= patternEndTick(section)) continue;
 
       // Per-onset vocal ceiling: the cached pitch was vocal-clamped for its
       // ORIGINAL section, but the vocal differs in the replay section, so the
@@ -1238,7 +1238,7 @@ bool replayCachedNotesCoordinateAxis(MidiTrack& track, const Section& section,
        tile_start += tile_length) {
     for (const auto& entry : cache.entries) {
       Tick absolute_tick = tile_start + entry.relative_tick;
-      if (absolute_tick >= section.endTick()) continue;
+      if (absolute_tick >= patternEndTick(section)) continue;
 
       if (!has_onset || absolute_tick != onset_tick) {
         onset_pitches.clear();
@@ -1676,7 +1676,7 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
   const MotifContext* vocal_ctx = ctx.vocal_ctx;
   const MotifParams& motif_params = params.motif;
 
-  Tick section_end = section.endTick();
+  Tick section_end = patternEndTick(section);
   bool is_chorus = (section.type == SectionType::Chorus);
   bool add_octave =
       is_chorus && motif_params.octave_layering_chorus && role_meta.allow_octave_layer;

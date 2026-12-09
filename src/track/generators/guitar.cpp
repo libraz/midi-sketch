@@ -973,6 +973,7 @@ void GuitarGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackConte
         }
       },
       [&](const BarContext& bc) {
+        if (isEndingBar(bc.section, bc.bar_index)) return;
         // Resolve style: section hint overrides base style
         GuitarStyle style = (bc.section.guitar_style_hint > 0)
                                 ? static_cast<GuitarStyle>(bc.section.guitar_style_hint - 1)

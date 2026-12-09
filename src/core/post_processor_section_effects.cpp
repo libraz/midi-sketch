@@ -218,7 +218,8 @@ void PostProcessor::applyExitPattern(MidiTrack& track, const Section& section,
 
   switch (section.exit_pattern) {
     case ExitPattern::Fadeout:
-      applyExitFadeout(notes, section_end, section.bars);
+      // An ending bar is approached by the ritardando's decrescendo alone.
+      if (!hasEndingBar(section)) applyExitFadeout(notes, section_end, section.bars);
       break;
     case ExitPattern::FinalHit:
       // The hit is the rhythm section's and the chord's: applyEnhancedFinalHit.

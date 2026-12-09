@@ -68,7 +68,7 @@ TEST(ExitPatternTest, NoneDoesNotModifyNotes) {
 TEST(ExitPatternTest, FadeoutDecreasesVelocityInLastTwoBars) {
   MidiTrack track;
   constexpr uint8_t kBars = 8;
-  Section section = makeSection(SectionType::Outro, kBars, 0, ExitPattern::Fadeout);
+  Section section = makeSection(SectionType::Bridge, kBars, 0, ExitPattern::Fadeout);
   fillTrackWithNotes(track, 0, kBars, 100);
 
   PostProcessor::applyExitPattern(track, section);
@@ -93,7 +93,7 @@ TEST(ExitPatternTest, FadeoutDecreasesVelocityInLastTwoBars) {
 TEST(ExitPatternTest, FadeoutVelocityDecreasesProgressively) {
   MidiTrack track;
   constexpr uint8_t kBars = 4;
-  Section section = makeSection(SectionType::Outro, kBars, 0, ExitPattern::Fadeout);
+  Section section = makeSection(SectionType::Bridge, kBars, 0, ExitPattern::Fadeout);
   fillTrackWithNotes(track, 0, kBars, 100);
 
   PostProcessor::applyExitPattern(track, section);
@@ -109,6 +109,31 @@ TEST(ExitPatternTest, FadeoutVelocityDecreasesProgressively) {
       prev_vel = note.velocity;
     }
   }
+  EXPECT_LT(track.notes().back().velocity, 100) << "The fade reaches the last note";
+}
+
+// An outro that closes on a held strike is brought down by the ritardando alone,
+// so the exit fade leaves it as written; an outro of one bar has no such bar.
+TEST(ExitPatternTest, FadeoutStandsDownOnAnOutroWithAnEndingBar) {
+  for (uint8_t bars : {uint8_t{2}, uint8_t{4}, uint8_t{8}}) {
+    MidiTrack track;
+    Section section = makeSection(SectionType::Outro, bars, 0, ExitPattern::Fadeout);
+    ASSERT_TRUE(hasEndingBar(section));
+    fillTrackWithNotes(track, 0, bars, 100);
+
+    PostProcessor::applyExitPattern(track, section);
+
+    for (const auto& note : track.notes()) {
+      EXPECT_EQ(note.velocity, 100) << static_cast<int>(bars) << " bars, tick " << note.start_tick;
+    }
+  }
+
+  MidiTrack track;
+  Section one_bar = makeSection(SectionType::Outro, 1, 0, ExitPattern::Fadeout);
+  ASSERT_FALSE(hasEndingBar(one_bar));
+  fillTrackWithNotes(track, 0, 1, 100);
+  PostProcessor::applyExitPattern(track, one_bar);
+  EXPECT_LT(track.notes().back().velocity, 100);
 }
 
 // ============================================================================
@@ -280,10 +305,10 @@ TEST(ExitPatternTest, ApplyAllExitPatternsProcessesMultipleSections) {
   MidiTrack track1, track2;
   std::vector<MidiTrack*> tracks = {&track1, &track2};
 
-  // Two sections: one with Fadeout, one with None
+  // Two sections: one with None, one with Fadeout
   std::vector<Section> sections;
   sections.push_back(makeSection(SectionType::A, 4, 0, ExitPattern::None));
-  sections.push_back(makeSection(SectionType::Outro, 4, 4 * TICKS_PER_BAR, ExitPattern::Fadeout));
+  sections.push_back(makeSection(SectionType::Bridge, 4, 4 * TICKS_PER_BAR, ExitPattern::Fadeout));
 
   // Fill both tracks across both sections
   fillTrackWithNotes(track1, 0, 8, 100);
@@ -291,11 +316,11 @@ TEST(ExitPatternTest, ApplyAllExitPatternsProcessesMultipleSections) {
 
   PostProcessor::applyAllExitPatterns(tracks, sections);
 
-  // Check that notes in the Outro section (last 2 bars) have reduced velocity
-  Tick outro_fade_start = 4 * TICKS_PER_BAR + 2 * TICKS_PER_BAR;  // bars 6-7
+  // Check that notes in the second section's last 2 bars have reduced velocity
+  Tick fade_start_tick = 4 * TICKS_PER_BAR + 2 * TICKS_PER_BAR;  // bars 6-7
   bool found_reduced = false;
   for (const auto& note : track1.notes()) {
-    if (note.start_tick >= outro_fade_start) {
+    if (note.start_tick >= fade_start_tick) {
       if (note.velocity < 100) {
         found_reduced = true;
       }

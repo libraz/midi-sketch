@@ -39,6 +39,16 @@ class IHarmonyContext;
 /// Tries one octave down first, then two octaves if still above BASS_HIGH.
 uint8_t getBassRoot(int8_t degree, Key key = Key::C);
 
+/// @brief Write the song's ending bar: the root struck on the downbeat and held.
+/// @param track Bass track
+/// @param bar_start Downbeat of the ending bar
+/// @param root The chord's root in the bass register
+/// @param section Section type, for the strike's velocity
+/// @param mood Mood, for the strike's velocity
+/// @param harmony Harmony context the note is created against
+void writeBassEndingBar(MidiTrack& track, Tick bar_start, uint8_t root, SectionType section,
+                        Mood mood, IHarmonyContext& harmony);
+
 /// @brief Write one bar of the given figure.
 ///
 /// @param root The bar's bass note: the chord root, or a slash bass

@@ -454,6 +454,7 @@ void ArpeggioGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackCon
         }
       },
       [&](const BarContext& bc) {
+        if (isEndingBar(bc.section, bc.bar_index)) return;
         // Sync mode follows every chord change the timeline makes inside the bar,
         // phrase-end splits and anticipations included.
         std::vector<uint8_t> arp_notes;

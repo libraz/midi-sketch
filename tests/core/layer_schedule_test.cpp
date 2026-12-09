@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/generator.h"
+#include "core/preset_data.h"
 #include "core/production_blueprint.h"
 #include "core/section_types.h"
 #include "core/structure.h"
@@ -756,27 +757,81 @@ TEST(OutroLayerScheduleTest, OutroRemovesTracksAtEnd) {
       << "Arpeggio should be removed at the end of Outro";
 }
 
-TEST(OutroLayerScheduleTest, OutroEndsWithChordSustainNotDrumsOnly) {
-  Section outro;
-  outro.type = SectionType::Outro;
-  outro.bars = 8;
-  outro.start_tick = 0;
-  outro.layer_events = generateDefaultLayerEvents(outro, 4, 5);
+TEST(OutroLayerScheduleTest, TheEndingBarKeepsTheRhythmSectionAndTheChord) {
+  // One bar of outro before it is enough for an ending bar.
+  for (uint8_t bars : {uint8_t{2}, uint8_t{8}}) {
+    Section outro;
+    outro.type = SectionType::Outro;
+    outro.bars = bars;
+    outro.start_tick = 0;
+    outro.layer_events = generateDefaultLayerEvents(outro, 4, 5);
 
-  ASSERT_FALSE(outro.layer_events.empty());
+    ASSERT_FALSE(outro.layer_events.empty());
+    ASSERT_TRUE(hasEndingBar(outro));
 
-  TrackMask last =
-      computeActiveTracksAtBar(outro.layer_events, static_cast<uint8_t>(outro.bars - 1));
-  EXPECT_TRUE(hasTrack(last, TrackMask::Chord))
-      << "Outro should leave chord sustain for the final bar";
-  EXPECT_FALSE(hasTrack(last, TrackMask::Drums))
-      << "Outro should not end with drums as the only remaining layer";
-  EXPECT_FALSE(hasTrack(last, TrackMask::Bass))
-      << "Outro should clear bass before the final sustained chord";
-  EXPECT_FALSE(hasTrack(last, TrackMask::Vocal))
-      << "Outro should leave the final bar to the sustained chord";
-  EXPECT_FALSE(hasTrack(last, TrackMask::Guitar))
-      << "Outro should not leave guitar as a competing final layer";
+    // The players of the closing strike stay; every pattern player has left.
+    TrackMask last =
+        computeActiveTracksAtBar(outro.layer_events, static_cast<uint8_t>(outro.bars - 1));
+    for (TrackMask striker : {TrackMask::Chord, TrackMask::Bass, TrackMask::Drums}) {
+      EXPECT_TRUE(hasTrack(last, striker)) << "mask bit " << static_cast<int>(striker);
+    }
+    for (TrackMask pattern_player : {TrackMask::Vocal, TrackMask::Guitar, TrackMask::Arpeggio,
+                                     TrackMask::Motif, TrackMask::Aux}) {
+      EXPECT_FALSE(hasTrack(last, pattern_player))
+          << static_cast<int>(bars) << " bars, mask bit " << static_cast<int>(pattern_player);
+    }
+  }
+}
+
+// The ending bar as it sounds, after every pass that could put notes back into it:
+// the voice limit's bar copy, the exit fade and the ritardando all run before this reads.
+TEST(SongEndingBarTest, TheRhythmSectionAndTheChordStrikeOnceAndThePatternPlayersAreSilent) {
+  int strikes = 0;
+  for (uint8_t blueprint_id = 0; blueprint_id < getProductionBlueprintCount(); ++blueprint_id) {
+    SongConfig config = createDefaultSongConfig(3);
+    config.blueprint_id = blueprint_id;
+    config.seed = 7;
+    config.target_duration_seconds = 150;  // a sized form closes with an outro
+
+    Generator generator;
+    generator.generateFromConfig(config);
+    const Song& song = generator.getSong();
+    const Section& outro = song.arrangement().sections().back();
+    ASSERT_TRUE(hasEndingBar(outro)) << "blueprint " << static_cast<int>(blueprint_id);
+
+    const Tick end = outro.endTick();
+    const Tick ending_bar = end - TICKS_PER_BAR;
+    // Bass and kit are on the grid, so a downbeat may be played a little off the bar line.
+    const Tick strike_from = ending_bar - TICK_SIXTEENTH;
+    const Tick strike_until = ending_bar + TICK_SIXTEENTH;
+    const auto onsetsIn = [](const MidiTrack& track, Tick from, Tick until) {
+      return std::count_if(track.notes().begin(), track.notes().end(), [&](const NoteEvent& n) {
+        return n.start_tick >= from && n.start_tick < until;
+      });
+    };
+
+    for (const MidiTrack* striker : {&song.chord(), &song.bass(), &song.drums()}) {
+      // A track the outro does not carry has no strike to give.
+      if (onsetsIn(*striker, outro.start_tick, strike_from) == 0) continue;
+      EXPECT_GT(onsetsIn(*striker, strike_from, strike_until), 0)
+          << "blueprint " << static_cast<int>(blueprint_id) << ": no strike on the ending bar";
+      EXPECT_EQ(onsetsIn(*striker, strike_until, end), 0)
+          << "blueprint " << static_cast<int>(blueprint_id) << ": an onset after the strike";
+      ++strikes;
+    }
+    for (const auto& note : song.chord().notes()) {
+      if (note.start_tick < strike_from) continue;
+      EXPECT_EQ(note.start_tick + note.duration, end)
+          << "blueprint " << static_cast<int>(blueprint_id) << ": the chord is not held to the end";
+    }
+    for (const MidiTrack* pattern_player :
+         {&song.motif(), &song.aux(), &song.arpeggio(), &song.guitar()}) {
+      EXPECT_EQ(onsetsIn(*pattern_player, strike_from, end), 0)
+          << "blueprint " << static_cast<int>(blueprint_id)
+          << ": a pattern player in the ending bar";
+    }
+  }
+  EXPECT_GT(strikes, 0) << "no outro carried a striking track";
 }
 
 }  // namespace

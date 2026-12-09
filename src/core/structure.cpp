@@ -1507,8 +1507,8 @@ std::vector<LayerEvent> generateDefaultLayerEvents(const Section& section, size_
                                                    size_t /*total_sections*/) {
   std::vector<LayerEvent> events;
 
-  // Only generate layer events for sections with 4+ bars
-  if (section.bars < 4) {
+  // A schedule needs 4+ bars to lay tracks out in; an ending bar is scheduled at any length.
+  if (section.bars < 4 && !hasEndingBar(section)) {
     return events;
   }
 
@@ -1546,22 +1546,19 @@ std::vector<LayerEvent> generateDefaultLayerEvents(const Section& section, size_
       break;
 
     case SectionType::Outro: {
-      // Outro: remove tracks in the last 2 bars (reverse of intro)
+      // Outro: the reverse of the intro, layers leaving toward the end.
+      if (hasEndingBar(section)) events.emplace_back(0, TrackMask::All, TrackMask::None);
       if (section.bars >= 4) {
-        // Start with all tracks
-        events.emplace_back(0, TrackMask::All, TrackMask::None);
-        // Remove layers in the last bars
         uint8_t wind_down_bar = static_cast<uint8_t>(section.bars - 2);
         events.emplace_back(wind_down_bar, TrackMask::None,
                             TrackMask::Arpeggio | TrackMask::Motif | TrackMask::Aux);
+      }
+      if (hasEndingBar(section)) {
+        // The ending bar is the rhythm section's and the chord's one strike.
         uint8_t final_bar = static_cast<uint8_t>(section.bars - 1);
-        TrackMask final_removal = TrackMask::Drums | TrackMask::Bass | TrackMask::Vocal |
-                                  TrackMask::SE | TrackMask::Guitar;
-        // The final bar belongs to the sustained chord; a mask without one keeps its bass.
-        if (!hasTrack(section.track_mask, TrackMask::Chord)) {
-          final_removal = final_removal & ~TrackMask::Bass;
-        }
-        events.emplace_back(final_bar, TrackMask::None, final_removal);
+        events.emplace_back(final_bar, TrackMask::None,
+                            TrackMask::Vocal | TrackMask::SE | TrackMask::Guitar |
+                                TrackMask::Arpeggio | TrackMask::Motif | TrackMask::Aux);
       }
       break;
     }
@@ -1622,8 +1619,8 @@ std::vector<LayerEvent> generateDefaultLayerEvents(const Section& section, size_
 void applyDefaultLayerSchedule(std::vector<Section>& sections) {
   for (size_t idx = 0; idx < sections.size(); ++idx) {
     auto& section = sections[idx];
-    // Only apply if no existing layer events and section has 4+ bars
-    if (section.layer_events.empty() && section.bars >= 4) {
+    // Only apply if no existing layer events and the section has 4+ bars or an ending bar
+    if (section.layer_events.empty() && (section.bars >= 4 || hasEndingBar(section))) {
       if (section.type == SectionType::Intro && section.entry_pattern != EntryPattern::Stagger) {
         continue;
       }

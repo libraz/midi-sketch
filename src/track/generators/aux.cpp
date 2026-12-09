@@ -309,7 +309,7 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
       continue;
     }
 
-    Tick section_end = section.endTick();
+    Tick section_end = patternEndTick(section);
     // The coordinator owns the effective chord timeline, including planned
     // reharmonizations. Do not reconstruct it from section bar numbers.
     int8_t chord_degree = harmony.getChordDegreeAt(section.start_tick);

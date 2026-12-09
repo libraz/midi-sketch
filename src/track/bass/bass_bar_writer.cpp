@@ -987,6 +987,12 @@ constexpr std::array<BassPatternHandler, 17> kBassPatternHandlers = {{
 }};
 }  // namespace
 
+void writeBassEndingBar(MidiTrack& track, Tick bar_start, uint8_t root, SectionType section,
+                        Mood mood, IHarmonyContext& harmony) {
+  addBassNotePreferRoot(track, bar_start, TICK_WHOLE, root, calculateVelocity(section, 0, mood),
+                        harmony);
+}
+
 // Generate one bar of bass based on pattern
 // Uses HarmonyContext for all notes to ensure vocal priority
 // @param rng Optional random generator for ghost note velocity in Aggressive pattern

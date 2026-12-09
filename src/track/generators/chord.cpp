@@ -1002,6 +1002,10 @@ void generateChordTrackUnified(ChordGenerationMode mode, MidiTrack& track, const
         }
       }
 
+      // The ending bar is one struck chord, held.
+      const bool ending_bar = isEndingBar(section, bar);
+      if (ending_bar) ctx.rhythm = ChordRhythm::Whole;
+
       // Collision check duration matches chord rhythm subdivision
       switch (ctx.rhythm) {
         case ChordRhythm::Whole:
@@ -1074,10 +1078,10 @@ void generateChordTrackUnified(ChordGenerationMode mode, MidiTrack& track, const
       // a bar that holds one chord: on a bar whose harmony moves partway
       // through, a whole-bar doubling of the first chord would still be
       // sounding under the second.
-      if (primary_duration == TICKS_PER_BAR) {
+      if (primary_duration == TICKS_PER_BAR && !ending_bar) {
         applyBarOrnaments(ctx, primary_voicing, primary_root, primary_duration);
       }
-      tryAnticipation(ctx);
+      if (!ending_bar) tryAnticipation(ctx);
 
       has_prev = true;
     }

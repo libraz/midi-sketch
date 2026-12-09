@@ -609,6 +609,15 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
       // One grid per bar; every voice below places its onsets through it.
       const GrooveGrid grid = makeGrooveGrid(section, bar, ctx.groove, ctx.time_feel, params.bpm);
 
+      if (isEndingBar(section, bar)) {
+        // The kit ends the song on one kick and crash and plays nothing after.
+        const Tick strike = grid.resolve(bar_start);
+        const uint8_t strike_vel = calculateVelocity(section.type, 0, params.mood);
+        addDrumNote(track, strike, EIGHTH, BD, strike_vel);
+        addCrashIfAbsent(track, strike, TICKS_PER_BEAT, strike_vel);
+        continue;
+      }
+
       const bool is_break_bar = (sec_idx == break_section_index) && is_section_last_bar;
       if (is_break_bar) {
         // Resolved through the grid so a swung or laid-back offbeat sitting

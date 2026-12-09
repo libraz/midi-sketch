@@ -708,6 +708,24 @@ struct Section {
   }
 };
 
+/// @brief Whether @p section closes the song on one held strike in its last bar.
+///
+/// An outro with at least one bar before that one. The rhythm section and the
+/// chord strike the bar's downbeat and hold; nothing else is written in it.
+inline bool hasEndingBar(const Section& section) {
+  return section.type == SectionType::Outro && section.bars >= 2;
+}
+
+/// @brief Whether @p bar (0-based within @p section) is its ending bar.
+inline bool isEndingBar(const Section& section, uint8_t bar) {
+  return hasEndingBar(section) && bar + 1 == section.bars;
+}
+
+/// @brief Tick the pattern players stop at: the ending bar's downbeat, or the section's end.
+inline Tick patternEndTick(const Section& section) {
+  return hasEndingBar(section) ? section.endTick() - TICKS_PER_BAR : section.endTick();
+}
+
 /// @brief Section transition parameters for smooth melodic flow.
 struct SectionTransition {
   SectionType from;        ///< Source section type
