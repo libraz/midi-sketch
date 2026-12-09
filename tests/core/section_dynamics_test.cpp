@@ -123,26 +123,6 @@ TEST(SectionDynamicsTest, ExplicitEnergyReplacesGeneratedSectionTypeVelocity) {
   EXPECT_GT(track.notes()[1].velocity, track.notes()[0].velocity);
 }
 
-TEST(SectionDynamicsTest, UnsetEnergyKeepsGeneratedSectionTypeVelocity) {
-  Section verse = neutralSection(SectionType::A, 0);
-  verse.energy = SectionEnergy::Unset;
-  Section chorus = neutralSection(SectionType::Chorus, TICKS_PER_BAR);
-  chorus.energy = SectionEnergy::Unset;
-
-  const uint8_t verse_velocity = calculateVelocity(verse.type, 0, Mood::StraightPop);
-  const uint8_t chorus_velocity = calculateVelocity(chorus.type, 0, Mood::StraightPop);
-  MidiTrack track;
-  track.addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT, 60, verse_velocity));
-  track.addNote(NoteEventBuilder::create(TICKS_PER_BAR, TICKS_PER_BEAT, 60, chorus_velocity));
-  std::vector<MidiTrack*> tracks = {&track};
-
-  applySectionDynamics(tracks, {verse, chorus}, 1, true);
-
-  ASSERT_EQ(track.notes().size(), 2u);
-  EXPECT_EQ(track.notes()[0].velocity, verse_velocity);
-  EXPECT_EQ(track.notes()[1].velocity, chorus_velocity);
-}
-
 TEST(SectionDynamicsTest, IndependentWriterKeepsItsSectionVelocityShape) {
   Section verse = neutralSection(SectionType::A, 0);
   verse.energy = SectionEnergy::Medium;

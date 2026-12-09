@@ -119,35 +119,15 @@ uint8_t calculateVelocity(SectionType section, uint8_t beat, Mood mood) {
   return vel::clamp(velocity, 1, 127);
 }
 
-int getSectionEnergy(SectionType section) { return getSectionProperties(section).energy_level; }
+int getSectionEnergy(SectionType section) {
+  return static_cast<int>(getSectionProperties(section).energy);
+}
 
 // ============================================================================
 // SectionEnergy and PeakLevel Functions
 // ============================================================================
 
-SectionEnergy getEffectiveSectionEnergy(const Section& section) {
-  // Blueprint sections always carry an explicit energy. Only hand-built
-  // legacy sections with no value use the SectionType-derived fallback.
-  if (section.energy != SectionEnergy::Unset) {
-    return section.energy;
-  }
-
-  // Backward compatibility: estimate from SectionType
-  int level = getSectionEnergy(section.type);
-  // Map 1-4 to Low/Medium/High/Peak
-  switch (level) {
-    case 1:
-      return SectionEnergy::Low;
-    case 2:
-      return SectionEnergy::Medium;
-    case 3:
-      return SectionEnergy::High;
-    case 4:
-      return SectionEnergy::Peak;
-    default:
-      return SectionEnergy::Medium;
-  }
-}
+SectionEnergy getEffectiveSectionEnergy(const Section& section) { return section.energy; }
 
 float getPeakVelocityMultiplier(PeakLevel peak) {
   switch (peak) {
@@ -177,7 +157,7 @@ float getSectionEnergyMultiplier(SectionEnergy energy) {
       absolute = velocity::kEnergyPeakMultiplier;
       break;
     case SectionEnergy::Unset:
-      // Nothing was declared, so nothing is scaled.
+      // Not dressed: the caller holds a section the form builder did not make.
       return 1.0f;
   }
   return absolute / velocity::kEnergyReferenceMultiplier;
@@ -186,16 +166,10 @@ float getSectionEnergyMultiplier(SectionEnergy energy) {
 float getSectionVelocityScale(const Section& section) {
   const float base_scale =
       static_cast<float>(section.base_velocity) / velocity::kNeutralBaseVelocity;
-  // A section with no declared energy is scaled by its type during generation
-  // already, through calculateVelocity(); re-deriving energy from the type here
-  // would apply that same signal a second time. Only an explicitly declared
-  // energy adds information this pass can act on.
   const float energy_scale = getSectionEnergyMultiplier(section.energy);
-  // Base velocity and energy both describe the section's broad level. Blend
-  // them continuously when energy is explicit so neither control jumps at its
-  // neutral value. Unset energy keeps the legacy base-velocity scale exact.
-  const float authored_scale =
-      (section.energy == SectionEnergy::Unset) ? base_scale : std::sqrt(base_scale * energy_scale);
+  // Base velocity and energy both describe the section's broad level; blend
+  // them continuously so neither control jumps at its neutral value.
+  const float authored_scale = std::sqrt(base_scale * energy_scale);
   const float peak_scale = getPeakVelocityMultiplier(section.peak_level);
   const float modifier_scale = section.getModifierVelocityMultiplier();
   return authored_scale * peak_scale * modifier_scale;
@@ -489,11 +463,9 @@ void applySectionDynamics(std::vector<MidiTrack*>& tracks, const std::vector<Sec
                           int floor, bool generated_velocity_includes_section_multiplier) {
   for (const auto& section : sections) {
     float multiplier = getSectionVelocityScale(section);
-    if (generated_velocity_includes_section_multiplier && section.energy != SectionEnergy::Unset) {
-      // These writers already scale notes with the shared section multiplier.
-      // Explicit blueprint energy is the replacement for that coarse contrast,
-      // so remove it before applying energy, peak, base-velocity and modifier
-      // controls. Unset energy keeps the legacy SectionType behavior intact.
+    if (generated_velocity_includes_section_multiplier) {
+      // These writers already scale notes with the shared section multiplier;
+      // the section's energy replaces that coarse contrast, so remove it first.
       multiplier /= getSectionVelocityMultiplier(section.type);
     }
     const Tick section_end = section.endTick();

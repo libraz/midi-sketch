@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
@@ -17,6 +18,7 @@
 #include "core/generator.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
+#include "core/section_properties.h"
 
 namespace midisketch {
 namespace {
@@ -1878,22 +1880,24 @@ TEST(EnergyCurveTest, WavePatternAlternatesEnergy) {
 
   applyEnergyCurve(sections, EnergyCurve::WavePattern);
 
-  // Chorus sections should always be High
+  // A chorus is the crest: raised to at least High, never lowered from above it.
   for (const auto& section : sections) {
     if (section.type == SectionType::Chorus) {
-      EXPECT_EQ(section.energy, SectionEnergy::High)
-          << "WavePattern should keep Chorus sections at High energy";
+      EXPECT_GE(section.energy, SectionEnergy::High)
+          << "WavePattern should keep Chorus sections at the crest";
     }
   }
 
-  // Check that there's variation (not all same energy)
-  bool has_high = false;
+  // The wave has a trough as well as a crest.
+  bool has_crest = false;
+  bool has_trough = false;
   for (const auto& section : sections) {
-    if (section.type != SectionType::Intro && section.type != SectionType::Outro) {
-      if (section.energy == SectionEnergy::High) has_high = true;
-    }
+    if (section.type == SectionType::Intro || section.type == SectionType::Outro) continue;
+    if (section.energy >= SectionEnergy::High) has_crest = true;
+    if (section.energy == SectionEnergy::Low) has_trough = true;
   }
-  EXPECT_TRUE(has_high) << "WavePattern should have high energy sections";
+  EXPECT_TRUE(has_crest) << "WavePattern should have high energy sections";
+  EXPECT_TRUE(has_trough) << "WavePattern should have low energy sections";
 }
 
 TEST(EnergyCurveTest, WavePatternDropsAfterChorus) {
@@ -2209,6 +2213,118 @@ TEST(StructureFitTest, OnePhraseOverThePatternRepeatsItsLastChorus) {
     EXPECT_EQ(built, expected) << "pattern " << static_cast<int>(pattern) << " asked " << requested;
   });
   EXPECT_GT(checked, 0) << "the grid never built a pattern plus one phrase and one section";
+}
+
+// Every section a song is laid out from declares its energy, whichever way the
+// list was built: a blueprint flow, a pattern, a sized or explicit form, the call
+// sections, the energy curves and the RhythmLock options.
+TEST(SectionEnergyDeclarationTest, EverySectionOfEveryFormDeclaresItsEnergy) {
+  struct Calls {
+    bool enabled;
+    IntroChant chant;
+    MixPattern mix;
+  };
+  const Calls kCalls[] = {{false, IntroChant::None, MixPattern::None},
+                          {true, IntroChant::Gachikoi, MixPattern::Tiger},
+                          {true, IntroChant::Shouting, MixPattern::Standard}};
+  const EnergyCurve kCurves[] = {EnergyCurve::GradualBuild, EnergyCurve::FrontLoaded,
+                                 EnergyCurve::WavePattern, EnergyCurve::SteadyState};
+  int forms = 0;
+  int undeclared = 0;
+  for (int bp = -1; bp < static_cast<int>(getProductionBlueprintCount()); ++bp) {
+    for (uint8_t form = 0; form < STRUCTURE_COUNT; ++form) {
+      for (uint16_t seconds : {0, 90, 180, 300}) {
+        for (bool form_explicit : {false, true}) {
+          for (const Calls& calls : kCalls) {
+            for (EnergyCurve curve : kCurves) {
+              for (uint8_t intro_bars : {0, 8}) {
+                StructureRequest request;
+                request.pattern = static_cast<StructurePattern>(form);
+                request.form_explicit = form_explicit;
+                request.target_duration_seconds = seconds;
+                request.intro_bars = intro_bars;
+                request.short_refrain_return = intro_bars == 0;
+                request.bpm = 150;
+                request.call_enabled = calls.enabled;
+                request.intro_chant = calls.chant;
+                request.mix_pattern = calls.mix;
+                request.energy_curve = curve;
+                request.blueprint =
+                    bp < 0 ? nullptr : &getProductionBlueprint(static_cast<uint8_t>(bp));
+                std::vector<std::string> warnings;
+                ++forms;
+                for (const Section& section : planSongStructure(request, warnings)) {
+                  if (section.energy != SectionEnergy::Unset) continue;
+                  if (++undeclared > 5) continue;
+                  ADD_FAILURE() << "blueprint " << bp << " form " << static_cast<int>(form)
+                                << " seconds " << seconds << " curve " << static_cast<int>(curve)
+                                << ": " << section.name << " is undeclared";
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  EXPECT_GT(forms, 0);
+  EXPECT_EQ(undeclared, 0);
+}
+
+// A form-built section is declared the way the blueprint flows declare its type
+// most often, with a base velocity inside the range they pair with that energy.
+TEST(SectionEnergyDeclarationTest, ATypeIsDeclaredAsTheFlowsMostOftenDeclareIt) {
+  int types_read = 0;
+  for (uint8_t type = 0; type < kSectionProperties.size(); ++type) {
+    std::array<int, 4> energy_count{};
+    for (uint8_t bp = 0; bp < getProductionBlueprintCount(); ++bp) {
+      const ProductionBlueprint& blueprint = getProductionBlueprint(bp);
+      for (size_t slot = 0; blueprint.section_flow != nullptr && slot < blueprint.section_count;
+           ++slot) {
+        const SectionSlot& s = blueprint.section_flow[slot];
+        if (static_cast<uint8_t>(s.type) == type) ++energy_count[static_cast<size_t>(s.energy)];
+      }
+    }
+    const auto most = std::max_element(energy_count.begin(), energy_count.end());
+    if (*most == 0 || std::count(energy_count.begin(), energy_count.end(), *most) > 1) continue;
+    ++types_read;
+    const SectionProperties& properties = getSectionProperties(static_cast<SectionType>(type));
+    const auto declared = static_cast<SectionEnergy>(most - energy_count.begin());
+    EXPECT_EQ(properties.energy, declared) << getSectionTypeName(static_cast<SectionType>(type));
+
+    int low = 127;
+    int high = 0;
+    for (uint8_t bp = 0; bp < getProductionBlueprintCount(); ++bp) {
+      const ProductionBlueprint& blueprint = getProductionBlueprint(bp);
+      for (size_t slot = 0; blueprint.section_flow != nullptr && slot < blueprint.section_count;
+           ++slot) {
+        const SectionSlot& s = blueprint.section_flow[slot];
+        if (static_cast<uint8_t>(s.type) != type || s.energy != declared) continue;
+        low = std::min(low, static_cast<int>(s.base_velocity));
+        high = std::max(high, static_cast<int>(s.base_velocity));
+      }
+    }
+    EXPECT_GE(properties.base_velocity, low) << getSectionTypeName(static_cast<SectionType>(type));
+    EXPECT_LE(properties.base_velocity, high) << getSectionTypeName(static_cast<SectionType>(type));
+  }
+  EXPECT_GE(types_read, 6);
+}
+
+// FrontLoaded raises every non-bookend section a step; a pattern-built verse is
+// declared, so it is raised like a blueprint's verse is.
+TEST(SectionEnergyDeclarationTest, FrontLoadedRaisesAPatternBuiltVerse) {
+  StructureRequest request;
+  request.pattern = StructurePattern::FullPop;
+  request.bpm = 150;
+  request.energy_curve = EnergyCurve::FrontLoaded;
+  std::vector<std::string> warnings;
+  int verses = 0;
+  for (const Section& section : planSongStructure(request, warnings)) {
+    if (section.type != SectionType::A) continue;
+    ++verses;
+    EXPECT_EQ(section.energy, SectionEnergy::High);
+  }
+  EXPECT_GT(verses, 0);
 }
 
 }  // namespace

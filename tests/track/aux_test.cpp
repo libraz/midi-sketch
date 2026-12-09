@@ -26,6 +26,7 @@
 #include "core/motif.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
+#include "core/section_properties.h"
 #include "core/song.h"
 #include "core/timing_constants.h"
 #include "core/track_collision_detector.h"
@@ -86,6 +87,7 @@ bool isChordToneAt(const NoteEvent& note, const IHarmonyContext& harmony) {
 Section makeSection(SectionType type, uint8_t bars, Tick start_tick) {
   Section sec;
   sec.type = type;
+  declareTypeEnergy(sec);
   sec.bars = bars;
   sec.start_tick = start_tick;
   return sec;
@@ -95,6 +97,7 @@ Section makeSection(SectionType type, uint8_t bars, Tick start_tick) {
 Section makeChorusSection(uint8_t bars, Tick start_tick) {
   Section sec;
   sec.type = SectionType::Chorus;
+  declareTypeEnergy(sec);
   sec.bars = bars;
   sec.start_tick = start_tick;
   sec.vocal_density = VocalDensity::Full;

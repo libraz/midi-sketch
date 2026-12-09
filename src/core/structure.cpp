@@ -116,6 +116,7 @@ Section makePatternSection(SectionType type, uint8_t bars) {
   section.bars = bars;
   section.vocal_density = getVocalDensityForType(type);
   section.backing_density = getBackingDensityForType(type);
+  declareTypeEnergy(section);
   if (type == SectionType::Intro) {
     section.entry_pattern = EntryPattern::Stagger;
   }
@@ -191,7 +192,7 @@ void applyEnergyCurve(std::vector<Section>& sections, EnergyCurve curve) {
         // Intro/Outro and modifier-shaped sections stay as-is
       } else if (is_high_wave || section.type == SectionType::Chorus) {
         // Raise to the crest, never lower a chorus already above it
-        if (section.energy == SectionEnergy::Unset || section.energy < SectionEnergy::High) {
+        if (section.energy < SectionEnergy::High) {
           section.energy = SectionEnergy::High;
         }
         section.base_velocity = std::max(section.base_velocity, static_cast<uint8_t>(85));
@@ -695,6 +696,7 @@ void insertCallSections(std::vector<Section>& sections, IntroChant intro_chant,
     chant.vocal_density = getVocalDensityForType(SectionType::Chant);
     chant.backing_density = getBackingDensityForType(SectionType::Chant);
     chant.density_percent = getSectionProperties(SectionType::Chant).default_density_percent;
+    declareTypeEnergy(chant);
 
     // Find Intro and insert after it
     auto it = std::find_if(sections.begin(), sections.end(),
@@ -729,6 +731,7 @@ void insertCallSections(std::vector<Section>& sections, IntroChant intro_chant,
         mix.vocal_density = getVocalDensityForType(SectionType::MixBreak);
         mix.backing_density = getBackingDensityForType(SectionType::MixBreak);
         mix.density_percent = getSectionProperties(SectionType::MixBreak).default_density_percent;
+        declareTypeEnergy(mix);
         sections.insert(chorus_it, mix);
       }
     }

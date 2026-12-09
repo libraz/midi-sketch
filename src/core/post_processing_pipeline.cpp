@@ -315,17 +315,13 @@ size_t PostProcessingPipeline::findSectionIndex(const std::vector<Section>& sect
 }
 
 uint8_t PostProcessingPipeline::applyEmotionToVelocity(const Context& ctx, uint8_t base_velocity,
-                                                       const SectionEmotion& emotion, int floor,
-                                                       bool has_explicit_section_energy) {
+                                                       const SectionEmotion& emotion, int floor) {
   (void)ctx;  // Context not currently needed but kept for API consistency
 
-  // 1. Explicit section energy already sets the broad level, so EmotionCurve
-  //    contributes only a small swell there. Legacy sections with Unset energy
-  //    have no such control and retain the original emotion range.
-  const float energy_factor = has_explicit_section_energy
-                                  ? velocity::kEmotionEnergyVelocityBase +
-                                        emotion.energy * velocity::kEmotionEnergyVelocityRange
-                                  : 0.85f + emotion.energy * 0.30f;
+  // 1. The section's declared energy already sets the broad level, so
+  //    EmotionCurve contributes only a small swell.
+  const float energy_factor =
+      velocity::kEmotionEnergyVelocityBase + emotion.energy * velocity::kEmotionEnergyVelocityRange;
 
   // 2. Ceiling: how loud a section is allowed to get. The curve's tension is
   //    harmonic unrest, and a pop chorus resolves it while being the loudest
@@ -373,11 +369,9 @@ void PostProcessingPipeline::applyEmotionBasedDynamics(const Context& ctx,
 
       // 2. Get the emotion for this section
       const auto& emotion = ctx.emotion_curve.getEmotion(section_idx);
-      const bool has_explicit_section_energy = sections[section_idx].energy != SectionEnergy::Unset;
 
       // 3. Apply energy/tension-based velocity adjustment
-      note.velocity =
-          applyEmotionToVelocity(ctx, note.velocity, emotion, floor, has_explicit_section_energy);
+      note.velocity = applyEmotionToVelocity(ctx, note.velocity, emotion, floor);
     }
   }
 

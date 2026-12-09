@@ -24,6 +24,7 @@
 #include "core/post_processing_pipeline.h"
 #include "core/preset_data.h"
 #include "core/preset_types.h"
+#include "core/section_properties.h"
 #include "core/section_types.h"
 #include "core/song.h"
 #include "core/timing_constants.h"
@@ -57,12 +58,14 @@ class ChorusDropTest : public ::testing::Test {
     // Create B section followed by Chorus
     Section b_section;
     b_section.type = SectionType::B;
+    declareTypeEnergy(b_section);
     b_section.start_tick = 0;
     b_section.bars = 8;
     b_section.name = "B";
 
     Section chorus;
     chorus.type = SectionType::Chorus;
+    declareTypeEnergy(chorus);
     chorus.start_tick = 8 * TICKS_PER_BAR;
     chorus.bars = 8;
     chorus.name = "Chorus";
@@ -151,6 +154,7 @@ TEST_F(ChorusDropTest, PipelineIncludesAuxInDropZone) {
 TEST(PostProcessingPipelineTest, GradualBuildEntryDoesNotFadeLeadVocal) {
   Section intro;
   intro.type = SectionType::Intro;
+  declareTypeEnergy(intro);
   intro.start_tick = 0;
   intro.bars = 2;
   intro.entry_pattern = EntryPattern::GradualBuild;

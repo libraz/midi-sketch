@@ -11,6 +11,7 @@
 #include <array>
 #include <limits>
 #include <map>
+#include <random>
 #include <set>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include "core/generator.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
+#include "core/section_properties.h"
 #include "core/song.h"
 #include "core/structure.h"
 #include "core/timing_constants.h"
@@ -408,6 +410,7 @@ TEST_F(DrumsTest, FourOnFloorKickPattern) {
 TEST_F(DrumsTest, IdolCoolPopUsesFourOnFloorForAllMoods) {
   Section chorus;
   chorus.type = SectionType::Chorus;
+  declareTypeEnergy(chorus);
   chorus.name = "Chorus";
   chorus.start_tick = 0;
   chorus.bars = 1;
@@ -1348,6 +1351,7 @@ TEST(DrumTrackRegressionTest, SectionTimeFeelOverridesMoodAndClampsPushedDownbea
   auto generate_kicks = [](TimeFeel time_feel) {
     Section chorus;
     chorus.type = SectionType::Chorus;
+    declareTypeEnergy(chorus);
     chorus.name = "Chorus";
     chorus.start_tick = 0;
     chorus.bars = 1;
@@ -2245,22 +2249,18 @@ TEST_F(DrumsTest, ChorusHasMoreOpenHiHatThanVerse) {
   }
 }
 
-TEST_F(DrumsTest, FootHiHatVelocityInExpectedRange) {
-  params_.seed = 42;
-  params_.mood = Mood::StraightPop;
-  params_.structure = StructurePattern::FullWithBridge;
-  Generator gen;
-  gen.generate(params_);
-  const auto& track = gen.getSong().drums();
-  int foot_hh_count = 0;
-  for (const auto& note : track.notes()) {
-    if (note.note == FOOT_HH) {
-      foot_hh_count++;
-      EXPECT_GE(note.velocity, 45u) << "Foot HH velocity too low";
-      EXPECT_LE(note.velocity, 60u) << "Foot HH velocity too high";
-    }
+TEST(DrumsHiHatTest, FootHiHatVelocityInExpectedRange) {
+  // The writer's range; the kit's section dynamics scale it afterwards.
+  std::mt19937 rng(42);
+  uint8_t lowest = 127;
+  uint8_t highest = 0;
+  for (int draw = 0; draw < 2000; ++draw) {
+    const uint8_t velocity = drums::getFootHiHatVelocity(rng);
+    lowest = std::min(lowest, velocity);
+    highest = std::max(highest, velocity);
   }
-  EXPECT_GT(foot_hh_count, 0) << "Should have foot hi-hat notes";
+  EXPECT_EQ(lowest, drums::FHH_VEL_MIN);
+  EXPECT_EQ(highest, drums::FHH_VEL_MAX);
 }
 
 TEST_F(DrumsTest, OpenHiHatDoesNotOverlapCrash) {
@@ -2731,6 +2731,7 @@ TEST(DrumSwingConsistencyTest, AuxiliaryShakerUsesSharedSwingGrid) {
 TEST(DrumSwingConsistencyTest, VocalSyncCallbackKicksUseSharedSwingGrid) {
   Section chorus;
   chorus.type = SectionType::Chorus;
+  declareTypeEnergy(chorus);
   chorus.start_tick = 0;
   chorus.bars = 1;
   chorus.swing_amount = 0.5f;
@@ -3298,6 +3299,7 @@ TEST_F(DrumsTest, IntroKickEnabledFlagDifferenceTest) {
   // A full-kit intro leaves no doubt about whether the flag is what silences it.
   Section intro;
   intro.type = SectionType::Intro;
+  declareTypeEnergy(intro);
   intro.name = "Intro";
   intro.start_tick = 0;
   intro.bars = 4;
@@ -3510,6 +3512,7 @@ TEST(DrumTrackRegressionTest, RhythmSyncAnchorsFollowTheDrumRole) {
   auto generate_kick_ticks = [](DrumRole role, uint32_t seed) {
     Section section;
     section.type = SectionType::A;
+    declareTypeEnergy(section);
     section.start_tick = 0;
     section.bars = 1;
     section.track_mask = TrackMask::Drums;
@@ -3794,6 +3797,7 @@ TEST(DrumGrooveGridTest, MelodyDrivenKeepsTheStyleKickGrid) {
   // the kicks are those of the same section written without a vocal.
   Section chorus;
   chorus.type = SectionType::Chorus;
+  declareTypeEnergy(chorus);
   chorus.name = "Chorus";
   chorus.start_tick = 0;
   chorus.bars = 4;
@@ -3853,6 +3857,7 @@ TEST(DrumGrooveGridTest, EveryVoicePlacesOnsetsOnTheSectionGrid) {
     for (float swing : {0.35f, 0.5f, 0.7f}) {
       Section chorus;
       chorus.type = SectionType::Chorus;
+      declareTypeEnergy(chorus);
       chorus.name = "Chorus";
       chorus.start_tick = 0;
       chorus.bars = 4;
@@ -3889,6 +3894,7 @@ TEST(DrumGrooveGridTest, TransitionFillSharesTheGridWithTheHiHat) {
   auto makeSection = [](SectionType type, const char* name, Tick start) {
     Section section;
     section.type = type;
+    declareTypeEnergy(section);
     section.name = name;
     section.start_tick = start;
     section.bars = 4;
@@ -3951,6 +3957,7 @@ TEST(DrumGrooveGridTest, TimeFeelMovesTheWholeKitAndSurvivesSwing) {
   auto ticks_by_voice = [](TimeFeel feel) {
     Section chorus;
     chorus.type = SectionType::Chorus;
+    declareTypeEnergy(chorus);
     chorus.name = "Chorus";
     chorus.start_tick = 0;
     chorus.bars = 4;
@@ -4043,6 +4050,7 @@ TEST(DrumDensityTest, SectionDensityPercentScalesDrumEvents) {
   auto count_events = [](uint8_t density_percent) {
     Section chorus;
     chorus.type = SectionType::Chorus;
+    declareTypeEnergy(chorus);
     chorus.name = "Chorus";
     chorus.start_tick = 0;
     chorus.bars = 4;
@@ -4075,6 +4083,7 @@ TEST(DrumRoleTest, SnareSilencingRolesEmitNoSnareFamilyNotes) {
 
     Section verse;
     verse.type = SectionType::B;
+    declareTypeEnergy(verse);
     verse.name = "B";
     verse.start_tick = 0;
     verse.bars = 4;
@@ -4083,6 +4092,7 @@ TEST(DrumRoleTest, SnareSilencingRolesEmitNoSnareFamilyNotes) {
 
     Section chorus;
     chorus.type = SectionType::Chorus;
+    declareTypeEnergy(chorus);
     chorus.name = "Chorus";
     chorus.start_tick = 4 * TICKS_PER_BAR;
     chorus.bars = 4;
@@ -4252,6 +4262,7 @@ MidiTrack generateWithBlueprint(const ProductionBlueprint& blueprint, uint8_t bl
                                 uint32_t seed) {
   Section verse;
   verse.type = SectionType::A;
+  declareTypeEnergy(verse);
   verse.name = "A";
   verse.start_tick = 0;
   verse.bars = 4;
@@ -4259,6 +4270,7 @@ MidiTrack generateWithBlueprint(const ProductionBlueprint& blueprint, uint8_t bl
 
   Section chorus;
   chorus.type = SectionType::Chorus;
+  declareTypeEnergy(chorus);
   chorus.name = "Chorus";
   chorus.start_tick = 4 * TICKS_PER_BAR;
   chorus.bars = 4;
@@ -4329,6 +4341,7 @@ TEST(DrumBlueprintRoutingTest, IntroKickStaysOffOnEveryPathThatCanPlaceOne) {
   // which place kicks of their own before the ordinary pattern runs.
   Section intro;
   intro.type = SectionType::Intro;
+  declareTypeEnergy(intro);
   intro.name = "Intro";
   intro.start_tick = 0;
   intro.bars = 4;
@@ -4336,6 +4349,7 @@ TEST(DrumBlueprintRoutingTest, IntroKickStaysOffOnEveryPathThatCanPlaceOne) {
 
   Section chorus;
   chorus.type = SectionType::Chorus;
+  declareTypeEnergy(chorus);
   chorus.name = "Chorus";
   chorus.start_tick = 4 * TICKS_PER_BAR;
   chorus.bars = 4;
@@ -4393,6 +4407,7 @@ TEST(DrumStyleTest, TrapPlaysAHalfTimeBackbeat) {
   // alone rather than being decided per song.
   Section chorus;
   chorus.type = SectionType::Chorus;
+  declareTypeEnergy(chorus);
   chorus.name = "Chorus";
   chorus.start_tick = 0;
   chorus.bars = 4;
@@ -4654,6 +4669,7 @@ std::vector<Section> laidOut(std::vector<Section> sections) {
 Section formSection(SectionType type, uint8_t bars) {
   Section section{};
   section.type = type;
+  declareTypeEnergy(section);
   section.bars = bars;
   return section;
 }

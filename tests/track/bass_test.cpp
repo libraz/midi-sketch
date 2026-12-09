@@ -606,36 +606,25 @@ TEST_F(BassTest, GroovePatternHasGhostNotes) {
       << "Groove pattern should produce ghost notes across multiple seeds";
 }
 
-TEST_F(BassTest, AggressivePatternHasGhostNotes) {
-  // EnergeticDance mood uses Dance genre which selects Aggressive pattern for chorus.
-  // Aggressive is the primary (60%) choice for chorus in the genre table.
-  // Ghost notes in Aggressive are inline velocity drops (25-35) on weak 16th positions.
-  // Post-processing humanization adds +-8, so check for velocity <= 43.
-  // Use skip_vocal=true to force the standard bass generation path (genre table).
-  // Use blueprint 0 (Traditional, Free policy) to avoid riff caching from Intro pattern.
-  params_.mood = Mood::EnergeticDance;
-  params_.drums_enabled = true;
-  params_.skip_vocal = true;
-  params_.blueprint_id = 0;  // Traditional (Free riff policy)
+// The Aggressive bar is sixteen sixteenths: the beats accented, the other eighths
+// at the section's level and the odd sixteenths under them.
+TEST(BassAggressiveWriterTest, AccentsItsBeatsOverItsEighthsOverItsWeakSixteenths) {
+  constexpr uint8_t kC3 = 48;
+  test::StubHarmonyContext harmony;
+  MidiTrack track;
+  generateBassBar(track, 0, kC3, kC3, kC3, 0, BassPattern::Aggressive, SectionType::Chorus,
+                  Mood::StraightPop, false, harmony);
 
-  int total_ghost_count = 0;
-  for (uint32_t seed = 1; seed <= 30; ++seed) {
-    params_.seed = seed;
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& track = gen.getSong().bass();
-    for (const auto& note : track.notes()) {
-      if (note.velocity <= 43) {
-        total_ghost_count++;
-      }
-    }
+  std::map<int, uint8_t> velocity_at;
+  for (const auto& note : track.notes()) {
+    velocity_at[static_cast<int>(note.start_tick / TICK_SIXTEENTH)] = note.velocity;
   }
-
-  // Across 30 seeds with EnergeticDance (Dance genre) and Free riff policy,
-  // Aggressive pattern should appear in chorus sections, producing ghost notes
-  EXPECT_GT(total_ghost_count, 0)
-      << "Aggressive pattern should produce ghost notes across multiple seeds";
+  ASSERT_EQ(velocity_at.size(), 16u);
+  for (int beat = 0; beat < 16; beat += 4) {
+    EXPECT_GT(velocity_at[beat], velocity_at[beat + 2]) << "sixteenth " << beat;
+    EXPECT_GT(velocity_at[beat + 2], velocity_at[beat + 1]) << "sixteenth " << beat + 1;
+    EXPECT_GT(velocity_at[beat + 2], velocity_at[beat + 3]) << "sixteenth " << beat + 3;
+  }
 }
 
 TEST_F(BassTest, GhostNotesOnWeakSixteenthPositions) {

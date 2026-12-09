@@ -33,12 +33,10 @@ uint8_t calculateVelocity(SectionType section, uint8_t beat, Mood mood);
 float getMoodVelocityAdjustment(Mood mood);
 
 /**
- * @brief Get energy level for a section type.
- *
- * Intro/Outro=1, Verse=2, Pre-chorus/Bridge=3, Chorus=4.
+ * @brief Get the energy a section of this type is declared with by default.
  *
  * @param section Section type
- * @return Energy level (1=lowest, 4=highest)
+ * @return The default SectionEnergy as an integer (0=Low, 3=Peak)
  */
 int getSectionEnergy(SectionType section);
 
@@ -59,10 +57,10 @@ float getSectionVelocityMultiplier(SectionType section);
 // ============================================================================
 
 /**
- * @brief Get effective section energy from Section struct.
+ * @brief Get a section's declared energy.
  *
- * Prioritizes Blueprint's explicit energy setting. Falls back to
- * estimating from SectionType only when energy is Unset.
+ * Every section the form builder makes is declared, by its blueprint slot or by
+ * its type's default (section_properties.h).
  *
  * @param section Section struct with energy field
  * @return SectionEnergy value
@@ -82,10 +80,10 @@ float getPeakVelocityMultiplier(PeakLevel peak);
  *
  * Expressed relative to velocity::kEnergyReferenceMultiplier, so a Peak section
  * returns 1.0 and the calmer levels step back from it in the proportions the
- * constants declare. Unset returns 1.0: an undeclared energy is not a quiet one.
+ * constants declare.
  *
  * @param energy Section energy level
- * @return Velocity multiplier (about 0.71 for Low, 1.0 for Peak and Unset)
+ * @return Velocity multiplier (about 0.71 for Low, 1.0 for Peak)
  */
 float getSectionEnergyMultiplier(SectionEnergy energy);
 

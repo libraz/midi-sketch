@@ -22,7 +22,10 @@ namespace midisketch {
 struct SectionProperties {
   // === Velocity / Dynamics (velocity.cpp) ===
   float velocity_multiplier;  ///< Velocity scaling (0.55-1.10)
-  int energy_level;           ///< Energy level (1-4)
+  /// Energy and base velocity a section of this type is declared with when no
+  /// blueprint slot states its own; read off what the blueprint flows declare.
+  SectionEnergy energy;
+  uint8_t base_velocity;
 
   // === Structure (structure.cpp) ===
   VocalDensity vocal_density;       ///< Vocal presence in section
@@ -50,34 +53,36 @@ struct SectionProperties {
 /// Intro=0, A=1, B=2, Chorus=3, Bridge=4, Interlude=5, Outro=6, Chant=7, MixBreak=8, Drop=9
 ///
 /// Values are derived from the original switch statements in:
-/// - velocity.cpp: getSectionVelocityMultiplier(), getSectionEnergy()
+/// - velocity.cpp: getSectionVelocityMultiplier()
+/// - structure.cpp: the energy and base velocity of a section the form builds
 /// - structure.cpp: getVocalDensityForType(), getBackingDensityForType()
 /// - chord.cpp: tryApplySlashChord()
 /// - chord_track.cpp: getSectionTensionForSecondary(), allowsAnticipation()
 /// - drums.cpp: shouldUseRide()
 // clang-format off
 constexpr std::array<SectionProperties, 10> kSectionProperties = {{
-  //        vel_mult  energy  vocal_dens          backing_dens          density  slash   sec_ten  antic   ride
+  //        vel_mult  energy                 base vocal_dens          backing_dens          density  slash   sec_ten  antic   ride
   // Intro: quiet, no vocal, thin backing
-  /* 0 */ { 0.70f,    1,      VocalDensity::None,   BackingDensity::Thin,   70,     0.00f,  0.35f,   false,  false },
+  /* 0 */ { 0.70f,    SectionEnergy::Low,    60, VocalDensity::None,   BackingDensity::Thin,   70,     0.00f,  0.35f,   false,  false },
   // A: subdued verse, sparse vocal, normal backing
-  /* 1 */ { 0.70f,    2,      VocalDensity::Sparse, BackingDensity::Normal, 80,     0.50f,  0.45f,   true,   false },
+  /* 1 */ { 0.70f,    SectionEnergy::Medium, 75, VocalDensity::Sparse, BackingDensity::Normal, 80,     0.50f,  0.45f,   true,   false },
   // B: building pre-chorus, full vocal, normal backing
-  /* 2 */ { 0.85f,    3,      VocalDensity::Full,   BackingDensity::Normal, 90,     0.55f,  0.65f,   true,   false },
+  /* 2 */ { 0.85f,    SectionEnergy::High,   84, VocalDensity::Full,   BackingDensity::Normal, 90,     0.55f,  0.65f,   true,   false },
   // Chorus: energetic, full vocal, thick backing
-  /* 3 */ { 1.10f,    4,      VocalDensity::Full,   BackingDensity::Thick,  100,    0.30f,  0.75f,   true,   true  },
-  // Bridge: reflective, sparse vocal, thin backing
-  /* 4 */ { 0.70f,    2,      VocalDensity::Sparse, BackingDensity::Thin,   85,     0.45f,  0.60f,   true,   true  },
+  /* 3 */ { 1.10f,    SectionEnergy::Peak,   92, VocalDensity::Full,   BackingDensity::Thick,  100,    0.30f,  0.75f,   true,   true  },
+  // Bridge: reflective, sparse vocal, thin backing (energy: two flows disagree, type default)
+  /* 4 */ { 0.70f,    SectionEnergy::Medium, 70, VocalDensity::Sparse, BackingDensity::Thin,   85,     0.45f,  0.60f,   true,   true  },
   // Interlude: quiet, no vocal, thin backing
-  /* 5 */ { 0.70f,    1,      VocalDensity::None,   BackingDensity::Thin,   60,     0.40f,  0.35f,   false,  true  },
+  /* 5 */ { 0.70f,    SectionEnergy::Low,    60, VocalDensity::None,   BackingDensity::Thin,   60,     0.40f,  0.35f,   false,  true  },
   // Outro: fading, no vocal, normal backing
-  /* 6 */ { 0.75f,    2,      VocalDensity::None,   BackingDensity::Normal, 70,     0.00f,  0.25f,   false,  false },
-  // Chant: very subdued, no vocal, thin backing
-  /* 7 */ { 0.55f,    1,      VocalDensity::None,   BackingDensity::Thin,   50,     0.00f,  0.25f,   false,  false },
+  /* 6 */ { 0.75f,    SectionEnergy::Low,    60, VocalDensity::None,   BackingDensity::Normal, 70,     0.00f,  0.25f,   false,  false },
+  // Chant: very subdued, no vocal, thin backing (energy: type default, no flow declares one)
+  /* 7 */ { 0.55f,    SectionEnergy::Low,    60, VocalDensity::None,   BackingDensity::Thin,   50,     0.00f,  0.25f,   false,  false },
   // MixBreak: high energy, no vocal, thick backing
-  /* 8 */ { 1.10f,    4,      VocalDensity::None,   BackingDensity::Thick,  100,    0.00f,  0.55f,   true,   true  },
+  /* 8 */ { 1.10f,    SectionEnergy::High,   80, VocalDensity::None,   BackingDensity::Thick,  100,    0.00f,  0.55f,   true,   true  },
   // Drop: high energy, no vocal, thin backing (kick + sub-bass only initially)
-  /* 9 */ { 1.10f,    4,      VocalDensity::None,   BackingDensity::Thin,   100,    0.00f,  0.40f,   true,   true  },
+  // (energy: type default, no flow declares one)
+  /* 9 */ { 1.10f,    SectionEnergy::Peak,   92, VocalDensity::None,   BackingDensity::Thin,   100,    0.00f,  0.40f,   true,   true  },
 }};
 // clang-format on
 
@@ -86,6 +91,14 @@ constexpr std::array<SectionProperties, 10> kSectionProperties = {{
 /// @return Reference to the SectionProperties for the given type
 inline const SectionProperties& getSectionProperties(SectionType type) {
   return kSectionProperties[static_cast<size_t>(type)];
+}
+
+/// @brief Declare a section with its type's energy and base velocity.
+/// @param section Section whose type is already set
+inline void declareTypeEnergy(Section& section) {
+  const SectionProperties& properties = getSectionProperties(section.type);
+  section.energy = properties.energy;
+  section.base_velocity = properties.base_velocity;
 }
 
 /// @brief Get the canonical name of a SectionType (the enumerator name, e.g. "MixBreak").

@@ -54,15 +54,25 @@ TEST(VelocityTest, MoodVelocityAdjustmentMedium) {
 // ============================================================================
 
 TEST(VelocityTest, SectionEnergyAllTypes) {
-  EXPECT_EQ(getSectionEnergy(SectionType::Intro), 1);
-  EXPECT_EQ(getSectionEnergy(SectionType::Interlude), 1);
-  EXPECT_EQ(getSectionEnergy(SectionType::Chant), 1);
-  EXPECT_EQ(getSectionEnergy(SectionType::MixBreak), 4);
-  EXPECT_EQ(getSectionEnergy(SectionType::Outro), 2);
-  EXPECT_EQ(getSectionEnergy(SectionType::A), 2);
-  EXPECT_EQ(getSectionEnergy(SectionType::Bridge), 2);
-  EXPECT_EQ(getSectionEnergy(SectionType::B), 3);
-  EXPECT_EQ(getSectionEnergy(SectionType::Chorus), 4);
+  // The framing sections are the quiet ones; the chorus and its kin are the loudest.
+  for (SectionType type :
+       {SectionType::Intro, SectionType::Interlude, SectionType::Outro, SectionType::Chant}) {
+    EXPECT_EQ(getSectionEnergy(type), static_cast<int>(SectionEnergy::Low));
+  }
+  for (SectionType type : {SectionType::Chorus, SectionType::Drop}) {
+    EXPECT_EQ(getSectionEnergy(type), static_cast<int>(SectionEnergy::Peak));
+  }
+  EXPECT_LT(getSectionEnergy(SectionType::MixBreak), getSectionEnergy(SectionType::Chorus));
+}
+
+// A MIX declared below the chorus it follows is eased into, not entered level.
+TEST(VelocityTest, AChorusIntoAMixBreakEasesOffInItsLastBar) {
+  MidiTrack track;
+  track.addNote(
+      NoteEventBuilder::create(TICKS_PER_BAR + TICKS_PER_BAR / 2, TICKS_PER_BEAT, 60, 100));
+  applyTransitionDynamics(track, 0, 2 * TICKS_PER_BAR, SectionType::Chorus, SectionType::MixBreak);
+  ASSERT_EQ(track.notes().size(), 1u);
+  EXPECT_LT(track.notes()[0].velocity, 100);
 }
 
 // ============================================================================
@@ -289,23 +299,6 @@ TEST(VelocityTest, GetEffectiveSectionEnergy) {
   EXPECT_EQ(getEffectiveSectionEnergy(section), SectionEnergy::Low);
 }
 
-TEST(VelocityTest, GetEffectiveSectionEnergyFallback) {
-  Section section;
-  section.energy = SectionEnergy::Unset;
-
-  // Chorus should fall back to Peak
-  section.type = SectionType::Chorus;
-  EXPECT_EQ(getEffectiveSectionEnergy(section), SectionEnergy::Peak);
-
-  // Intro should fall back to Low
-  section.type = SectionType::Intro;
-  EXPECT_EQ(getEffectiveSectionEnergy(section), SectionEnergy::Low);
-
-  // B section should fall back to High
-  section.type = SectionType::B;
-  EXPECT_EQ(getEffectiveSectionEnergy(section), SectionEnergy::High);
-}
-
 TEST(VelocityTest, SectionVelocityScaleIsNeutralAtDefaults) {
   Section section;
   section.type = SectionType::A;
@@ -333,17 +326,6 @@ TEST(VelocityTest, SectionVelocityScaleBlendsCorrelatedBaseAndEnergy) {
   EXPECT_FLOAT_EQ(getSectionVelocityScale(section), expected);
   EXPECT_GT(expected, base_scale * energy_scale);
   EXPECT_LT(expected, base_scale);
-}
-
-TEST(VelocityTest, SectionVelocityScaleKeepsBaseVelocityExactWhenEnergyIsUnset) {
-  Section section;
-  section.type = SectionType::A;
-  section.energy = SectionEnergy::Unset;
-  section.peak_level = PeakLevel::None;
-  section.base_velocity = 60;
-  section.modifier = SectionModifier::None;
-
-  EXPECT_FLOAT_EQ(getSectionVelocityScale(section), 60.0f / velocity::kNeutralBaseVelocity);
 }
 
 TEST(VelocityTest, SectionVelocityScaleIsMonotonicAroundNeutralBaseAndAcrossEnergyTiers) {
@@ -394,10 +376,6 @@ TEST(VelocityTest, SectionVelocityScaleRisesWithEnergy) {
   section.type = SectionType::A;
   section.peak_level = PeakLevel::None;
   section.base_velocity = 80;
-
-  // An undeclared energy is neutral; only a declared one scales.
-  section.energy = SectionEnergy::Unset;
-  EXPECT_FLOAT_EQ(getSectionVelocityScale(section), 1.0f);
 
   section.energy = SectionEnergy::Low;
   float low = getSectionVelocityScale(section);

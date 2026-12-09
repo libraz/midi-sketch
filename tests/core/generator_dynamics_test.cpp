@@ -18,12 +18,6 @@ namespace {
 // ============================================================================
 
 TEST(VelocityTest, SectionEnergyLevels) {
-  // Test that section energy levels are correctly defined
-  EXPECT_EQ(getSectionEnergy(SectionType::Intro), 1);
-  EXPECT_EQ(getSectionEnergy(SectionType::A), 2);
-  EXPECT_EQ(getSectionEnergy(SectionType::B), 3);
-  EXPECT_EQ(getSectionEnergy(SectionType::Chorus), 4);
-
   // Energy should increase from Intro to Chorus
   EXPECT_LT(getSectionEnergy(SectionType::Intro), getSectionEnergy(SectionType::A));
   EXPECT_LT(getSectionEnergy(SectionType::A), getSectionEnergy(SectionType::B));
