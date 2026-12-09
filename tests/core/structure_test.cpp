@@ -1317,6 +1317,37 @@ TEST(StructureTest, ASizedFormEndsWithAnOutroAndAnUnsizedOneKeepsItsOwnEnding) {
   }
 }
 
+TEST(StructureTest, AnExtendedFormLandsWithinHalfAPhraseOfTheRequest) {
+  constexpr int kPhrase = 8;
+  for (int id = 0; id <= static_cast<int>(StructurePattern::DoubleVerse); ++id) {
+    const auto pattern = static_cast<StructurePattern>(id);
+    const int own_bars = calculateTotalBars(buildStructure(pattern));
+    int extended = 0;
+
+    for (uint16_t bpm = 70; bpm <= 190; bpm += 15) {
+      for (uint16_t seconds = 60; seconds <= 300; seconds += 10) {
+        const int requested = barsForDuration(seconds, bpm);
+        if (requested < kMinStructureBars || requested > kMaxStructureBars) continue;
+        StructureRequest request;
+        request.pattern = pattern;
+        request.form_explicit = true;
+        request.target_duration_seconds = seconds;
+        request.bpm = bpm;
+        std::vector<std::string> warnings;
+        const int built = calculateTotalBars(planSongStructure(request, warnings));
+
+        // An outro is half a phrase, so a form a phrase longer than its own was extended.
+        if (built < own_bars + kPhrase) continue;
+        ++extended;
+        EXPECT_LE(std::abs(built - requested), kPhrase / 2)
+            << "pattern " << id << " at " << bpm << " bpm for " << seconds << " s: asked "
+            << requested << " bars, built " << built;
+      }
+    }
+    EXPECT_GT(extended, 0) << "pattern " << id << " was never extended by this grid";
+  }
+}
+
 TEST(StructureTest, BuildForDurationHasInterludeForLongSongs) {
   // ExtendedFull pattern contains Interlude
   auto sections = buildStructureForDuration(180, 120, StructurePattern::ExtendedFull);

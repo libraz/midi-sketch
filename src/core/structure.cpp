@@ -26,10 +26,10 @@ namespace {
 constexpr float kSecondsPerMinute = 60.0f;
 constexpr float kBeatsPerBar = 4.0f;
 constexpr float kSecondsToBarsDivisor = kSecondsPerMinute * kBeatsPerBar;  // 240.0f
-constexpr int kBarTolerance = 8;          // Bar tolerance for pattern matching
-constexpr int kExtensionBlockSize = 24;   // A(8) + B(8) + Chorus(8) = 24 bars
-constexpr uint8_t kPhraseBars = 8;        // One A, B or Chorus of an extension
-constexpr uint8_t kShortBookendBars = 4;  // Shortest Intro/Outro a trim leaves
+constexpr int kBarTolerance = 8;           // Bar tolerance for pattern matching
+constexpr int kExtensionBlockPhrases = 3;  // A + B + Chorus
+constexpr uint8_t kPhraseBars = 8;         // One A, B or Chorus of an extension
+constexpr uint8_t kShortBookendBars = 4;   // Shortest Intro/Outro a trim leaves
 
 // Climax marker; only the terminal chorus carries it.
 constexpr PeakLevel kClimaxPeak = PeakLevel::Max;
@@ -455,22 +455,24 @@ namespace {
 
 /// @brief Lengthen a form toward @p target_bars without stacking choruses.
 ///
-/// Whole A-B-Chorus blocks go in before the Outro. A remainder of more than two
-/// phrases becomes one more B leading into a chorus; one of more than a phrase
-/// repeats the last chorus, so the ending is never a fragment shorter than the
-/// form's own chorus. Anything smaller is inside the tolerance and left alone.
+/// Adds the number of whole phrases that leaves the form nearest the request.
+/// Whole A-B-Chorus blocks go in before the Outro; two phrases left over become
+/// one more B leading into a chorus, and one repeats the last chorus, so the
+/// ending is never a fragment shorter than the form's own chorus.
 void extendSections(std::vector<Section>& sections, uint16_t target_bars) {
   const int extra = static_cast<int>(target_bars) - static_cast<int>(calculateTotalBars(sections));
   if (extra <= 0) return;
 
+  // Whole phrases, as many as leave the form nearest the request; short on a tie.
+  const int phrases = (extra + kPhraseBars / 2 - 1) / kPhraseBars;
   std::vector<Section> extra_sections;
-  for (int i = 0; i < extra / kExtensionBlockSize; ++i) {
+  for (int i = 0; i < phrases / kExtensionBlockPhrases; ++i) {
     extra_sections.push_back(makePatternSection(SectionType::A, kPhraseBars));
     extra_sections.push_back(makePatternSection(SectionType::B, kPhraseBars));
     extra_sections.push_back(makePatternSection(SectionType::Chorus, kPhraseBars));
   }
-  const int remainder = extra % kExtensionBlockSize;
-  if (remainder > 2 * kPhraseBars) {
+  const int remainder = phrases % kExtensionBlockPhrases;
+  if (remainder == 2) {
     extra_sections.push_back(makePatternSection(SectionType::B, kPhraseBars));
     extra_sections.push_back(makePatternSection(SectionType::Chorus, kPhraseBars));
   }
@@ -479,7 +481,7 @@ void extendSections(std::vector<Section>& sections, uint16_t target_bars) {
                                [](const Section& s) { return s.type == SectionType::Outro; });
   sections.insert(outro_it, extra_sections.begin(), extra_sections.end());
 
-  if (remainder > kPhraseBars && remainder <= 2 * kPhraseBars) {
+  if (remainder == 1) {
     auto last_chorus = std::find_if(sections.rbegin(), sections.rend(),
                                     [](const Section& s) { return s.type == SectionType::Chorus; });
     if (last_chorus != sections.rend()) {
