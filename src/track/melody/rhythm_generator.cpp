@@ -605,10 +605,12 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
     return rhythm;
   }
 
-  float base_duration = end_beat / static_cast<float>(total_morae);
-  // Sparse phrases retain their regular eighth-note pulse.
-  const bool dense = base_duration < 0.5f;
-  if (!dense) base_duration = std::floor(base_duration * 2.0f) * 0.5f;
+  // The morae are laid across the whole phrase, so the last one starts near its
+  // end as in the non-mora rhythm: on sixteenths when they are denser than one
+  // per eighth, on eighths otherwise.
+  const bool dense = end_beat / static_cast<float>(total_morae) < 0.5f;
+  const int grid_slots = dense ? sixteenth_slots : phrase_beats * 2;
+  const float grid_beats = dense ? 0.25f : 0.5f;
 
   // The gap between two word groups is the last syllable of a word being
   // released early, so it is a share of that syllable and not a fixed length.
@@ -636,12 +638,9 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
       bool is_last_mora_in_group = (mora_idx == group_size - 1);
       bool is_last_mora_overall = is_last_group && is_last_mora_in_group;
 
-      // In a dense phrase, distribute eighths and sixteenths across the
-      // available grid so every planned syllable, including the cadence, fits.
       ++mora_index;
       const float next_beat =
-          dense ? static_cast<float>(mora_index * sixteenth_slots / total_morae) * 0.25f
-                : current_beat + base_duration;
+          static_cast<float>(mora_index * grid_slots / total_morae) * grid_beats;
       const float span = next_beat - current_beat;
       float duration = span;
 

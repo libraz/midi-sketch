@@ -230,6 +230,21 @@ TEST(MoraTimedRhythmTest, MoreMoraeThanGridSlotsStillCompleteTheFinalWord) {
   }
 }
 
+TEST(MoraTimedRhythmTest, SparseMoraeReachTheEndOfThePhraseOnTheEighthGrid) {
+  // Nine morae over eight beats are under one a beat: laid on eighths across
+  // the span, the last word starts on the last beat and the phrase is sung out.
+  for (uint32_t seed = 0; seed < 32; ++seed) {
+    std::mt19937 rng(seed);
+    const auto notes = generateMoraTimedRhythm(8, 9, 1.0f, rng);
+    ASSERT_GE(notes.size(), 9u) << seed;
+    for (const auto& note : notes) {
+      EXPECT_EQ(note.beat * 2, std::round(note.beat * 2)) << seed;
+    }
+    EXPECT_FLOAT_EQ(notes.back().beat, 7.0f) << seed;
+    EXPECT_FLOAT_EQ(notes.back().beat + notes.back().eighths / 2, 8.0f) << seed;
+  }
+}
+
 TEST(MoraTimedRhythmTest, HigherDensityProducesMoreNotes) {
   std::mt19937 rng_low(42);
   std::mt19937 rng_high(42);
