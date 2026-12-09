@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -1258,6 +1259,62 @@ TEST(StructureTest, BuildForDurationEndsWithOutro) {
   ASSERT_GT(sections.size(), 0u);
 
   EXPECT_EQ(sections.back().type, SectionType::Outro);
+}
+
+TEST(StructureTest, ASizedFormEndsWithAnOutroAndAnUnsizedOneKeepsItsOwnEnding) {
+  struct PatternEnding {
+    StructurePattern pattern;
+    SectionType unsized_last;
+  };
+  constexpr PatternEnding kPatternEndings[] = {
+      {StructurePattern::StandardPop, SectionType::Chorus},
+      {StructurePattern::BuildUp, SectionType::Chorus},
+      {StructurePattern::DirectChorus, SectionType::Chorus},
+      {StructurePattern::RepeatChorus, SectionType::Chorus},
+      {StructurePattern::ShortForm, SectionType::Chorus},
+      {StructurePattern::FullPop, SectionType::Outro},
+      {StructurePattern::FullWithBridge, SectionType::Outro},
+      {StructurePattern::DriveUpbeat, SectionType::Outro},
+      {StructurePattern::Ballad, SectionType::Outro},
+      {StructurePattern::AnthemStyle, SectionType::Outro},
+      {StructurePattern::ExtendedFull, SectionType::Outro},
+      {StructurePattern::ChorusFirst, SectionType::Chorus},
+      {StructurePattern::ChorusFirstShort, SectionType::Chorus},
+      {StructurePattern::ChorusFirstFull, SectionType::Chorus},
+      {StructurePattern::ImmediateVocal, SectionType::Chorus},
+      {StructurePattern::ImmediateVocalFull, SectionType::Chorus},
+      {StructurePattern::AChorusB, SectionType::Chorus},
+      {StructurePattern::DoubleVerse, SectionType::Chorus},
+  };
+  static_assert(std::size(kPatternEndings) ==
+                static_cast<size_t>(StructurePattern::DoubleVerse) + 1);
+  constexpr uint16_t kBpm = 120;
+  constexpr int kFitTolerance = 8;
+
+  for (const auto& [pattern, unsized_last] : kPatternEndings) {
+    const int id = static_cast<int>(pattern);
+    EXPECT_EQ(buildStructure(pattern).back().type, unsized_last) << "pattern " << id;
+
+    for (uint16_t seconds : {60, 120, 150, 210}) {
+      for (bool form_explicit : {false, true}) {
+        StructureRequest request;
+        request.pattern = pattern;
+        request.form_explicit = form_explicit;
+        request.target_duration_seconds = seconds;
+        request.bpm = kBpm;
+        std::vector<std::string> warnings;
+        const auto sections = planSongStructure(request, warnings);
+
+        ASSERT_FALSE(sections.empty());
+        EXPECT_EQ(sections.back().type, SectionType::Outro)
+            << "pattern " << id << " sized to " << seconds << " s ends on " << sections.back().name;
+        EXPECT_LE(std::abs(static_cast<int>(calculateTotalBars(sections)) -
+                           static_cast<int>(barsForDuration(seconds, kBpm))),
+                  kFitTolerance)
+            << "pattern " << id << " sized to " << seconds << " s";
+      }
+    }
+  }
 }
 
 TEST(StructureTest, BuildForDurationHasInterludeForLongSongs) {

@@ -1406,6 +1406,12 @@ std::vector<Section> planSongStructure(const StructureRequest& request,
         applyRequestedRhythmLockIntro(sections, *request.blueprint, request.intro_bars);
       }
     } else {
+      // A song sized to a length ends with an outro; the fit counts its bars.
+      if (sections.empty() || sections.back().type != SectionType::Outro) {
+        sections.push_back(makePatternSection(SectionType::Outro, kShortBookendBars));
+        recalculateSectionTicks(sections);
+        assignDensityGradient(sections);
+      }
       fitSectionsToBars(sections, form_bars);
     }
   }
