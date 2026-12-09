@@ -2573,6 +2573,104 @@ TEST(RhythmSyncLeadTest, AStampedFigureKeepsTheOrderOfItsDegrees) {
   }
 }
 
+TEST(RhythmSyncLeadTest, APhraseBelowItsWindowKeepsItsContour) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 4, 7});
+
+  Section chorus;
+  chorus.type = SectionType::Chorus;
+  chorus.start_tick = 0;
+  chorus.bars = 4;
+
+  // The stamped figure, a breath, then a phrase written under the chorus window.
+  constexpr int kStampedNotes = 12;
+  // Moved into the window no note of it is one the chord refuses, so the move
+  // alone decides what is sung.
+  const std::vector<int> composed = {67, 65, 64, 60, 64, 65, 67};
+  const Tick phrase_start = kStampedNotes * TICK_EIGHTH + TICK_QUARTER;
+  MidiTrack vocal;
+  MidiTrack motif;
+  for (int idx = 0; idx < kStampedNotes; ++idx) {
+    vocal.addNote(
+        NoteEventTestHelper::create(static_cast<Tick>(idx) * TICK_EIGHTH, TICK_EIGHTH, 72, 90));
+  }
+  for (size_t idx = 0; idx < composed.size(); ++idx) {
+    vocal.addNote(NoteEventTestHelper::create(phrase_start + static_cast<Tick>(idx) * TICK_EIGHTH,
+                                              TICK_EIGHTH, static_cast<uint8_t>(composed[idx]),
+                                              90));
+  }
+  GeneratorParams params;
+  params.vocal_low = 57;
+  params.vocal_high = 79;
+  applyRhythmSyncLeadDna(vocal, motif, {chorus}, params, harmony);
+
+  std::vector<int> sung;
+  for (const NoteEvent& note : vocal.notes()) {
+    if (note.start_tick >= phrase_start) sung.push_back(note.note);
+  }
+  ASSERT_EQ(sung.size(), composed.size());
+  auto sign = [](int value) { return (value > 0) - (value < 0); };
+  std::string line;
+  for (int pitch : sung) line += std::to_string(pitch) + " ";
+  EXPECT_GT(sung.front(), composed.front()) << "the phrase was not moved: " << line;
+  for (size_t idx = 1; idx < sung.size(); ++idx) {
+    EXPECT_EQ(sign(sung[idx] - sung[idx - 1]), sign(composed[idx] - composed[idx - 1]))
+        << "interval " << idx << ": " << line;
+  }
+}
+
+TEST(RhythmSyncLeadTest, AHeldPitchMovedIntoTheWindowStaysOnePitchAcrossChords) {
+  // I and V by the beat: the pitch the held note is moved to is an avoid note
+  // over one and not over the other.
+  struct ChordPerBeat : test::StubHarmonyContext {
+    int8_t getChordDegreeAt(Tick tick) const override {
+      return (tick / TICKS_PER_BEAT) % 2 == 0 ? 0 : 4;
+    }
+  };
+  ChordPerBeat harmony;
+  harmony.setAllPitchesSafe(true);
+
+  Section chorus;
+  chorus.type = SectionType::Chorus;
+  chorus.start_tick = 0;
+  chorus.bars = 4;
+
+  constexpr int kStampedNotes = 12;
+  constexpr int kHeldNotes = 4;
+  const Tick phrase_start = 2 * TICKS_PER_BAR;
+  MidiTrack vocal;
+  MidiTrack motif;
+  for (int idx = 0; idx < kStampedNotes; ++idx) {
+    vocal.addNote(
+        NoteEventTestHelper::create(static_cast<Tick>(idx) * TICK_EIGHTH, TICK_EIGHTH, 72, 90));
+  }
+  // A4 held a beat at a time, then the low note that takes the phrase up.
+  for (int idx = 0; idx < kHeldNotes; ++idx) {
+    vocal.addNote(NoteEventTestHelper::create(phrase_start + static_cast<Tick>(idx) * TICK_QUARTER,
+                                              TICK_QUARTER, 69, 90));
+  }
+  vocal.addNote(
+      NoteEventTestHelper::create(phrase_start + kHeldNotes * TICK_QUARTER, TICK_QUARTER, 60, 90));
+  GeneratorParams params;
+  params.vocal_low = 57;
+  params.vocal_high = 79;
+  applyRhythmSyncLeadDna(vocal, motif, {chorus}, params, harmony);
+
+  std::vector<int> held;
+  for (const NoteEvent& note : vocal.notes()) {
+    if (note.start_tick >= phrase_start && static_cast<int>(held.size()) < kHeldNotes) {
+      held.push_back(note.note);
+    }
+  }
+  ASSERT_EQ(static_cast<int>(held.size()), kHeldNotes);
+  std::string line;
+  for (int pitch : held) line += std::to_string(pitch) + " ";
+  EXPECT_GT(held.front(), 69) << "the phrase was not moved: " << line;
+  for (int pitch : held) EXPECT_EQ(pitch, held.front()) << line;
+}
+
 }  // namespace
 }  // namespace midisketch
 

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <limits>
 
 #include "core/basic_types.h"
 #include "core/i_harmony_context.h"
@@ -11,6 +13,7 @@
 #include "core/rewrite_pitch_guard.h"
 #include "core/section_utils.h"
 #include "core/velocity_helper.h"
+#include "track/vocal/phrase_cache.h"
 #include "track/vocal/vocal_helpers.h"
 
 namespace midisketch {
@@ -53,6 +56,16 @@ uint8_t pickShapedPitch(int target, const NoteEvent& note, const IHarmonyContext
   return clampScalePitchAvoidingChord(target, note.start_tick, harmony, low, high);
 }
 
+/// Whether @p pitch, sung on the note before, can be held on @p note: in
+/// range, not an avoid note over the note's span, consonant with the other
+/// tracks.
+bool mayHoldPitch(uint8_t pitch, const NoteEvent& note, const IHarmonyContext& harmony, uint8_t low,
+                  uint8_t high, TrackRole role) {
+  return pitch >= low && pitch <= high &&
+         !isAvoidNoteOverSpan(pitch, note.start_tick, note.duration, harmony) &&
+         harmony.isConsonantWithOtherTracks(pitch, note.start_tick, note.duration, role);
+}
+
 std::vector<NoteEvent*> collectSectionNotes(MidiTrack& track, const Section& section,
                                             size_t max_count) {
   std::vector<NoteEvent*> notes;
@@ -72,6 +85,46 @@ std::vector<NoteEvent*> collectSectionNotes(MidiTrack& track, const Section& sec
   return notes;
 }
 
+/// @p pitch moved by @p steps scale steps; negative moves down.
+int movedByScaleSteps(int pitch, int steps) {
+  const int direction = steps < 0 ? -1 : 1;
+  for (int left = std::abs(steps); left > 0;) {
+    pitch += direction;
+    if (isScaleTone(((pitch % 12) + 12) % 12)) --left;
+  }
+  return pitch;
+}
+
+/// The fewest scale steps that carry a phrase spanning [@p phrase_low,
+/// @p phrase_high] into [@p low, @p high]. A phrase wider than the window takes
+/// the move that leaves the least outside, keeping its top inside on a tie.
+int scaleStepsIntoWindow(int phrase_low, int phrase_high, int low, int high) {
+  constexpr int kMaxSteps = 21;
+  int best_steps = 0;
+  int best_outside = std::numeric_limits<int>::max();
+  bool best_top_outside = true;
+  for (int magnitude = 0; magnitude <= kMaxSteps && best_outside > 0; ++magnitude) {
+    for (int steps : {magnitude, -magnitude}) {
+      const int moved_low = movedByScaleSteps(phrase_low, steps);
+      const int moved_high = movedByScaleSteps(phrase_high, steps);
+      const bool top_outside = moved_high > high;
+      const int outside = std::max(0, low - moved_low) + std::max(0, moved_high - high);
+      if (outside < best_outside || (outside == best_outside && best_top_outside && !top_outside)) {
+        best_steps = steps;
+        best_outside = outside;
+        best_top_outside = top_outside;
+      }
+    }
+  }
+  return best_steps;
+}
+
+/// Seat a section's line in its register window, a phrase at a time.
+///
+/// A phrase (notes with no breath between them) moves whole, by scale steps, so
+/// its contour survives the move; the window is where a phrase is seated and
+/// [@p absolute_low, @p absolute_high] is the limit a note is held to. The
+/// window rises by @p start_lift to @p end_lift across the section.
 void shapeSectionRegister(std::vector<NoteEvent*>& notes, int low, int high, uint8_t absolute_low,
                           uint8_t absolute_high, int start_lift, int end_lift,
                           uint8_t velocity_boost, const IHarmonyContext* harmony = nullptr,
@@ -82,38 +135,65 @@ void shapeSectionRegister(std::vector<NoteEvent*>& notes, int low, int high, uin
 
   low = std::clamp(low, static_cast<int>(absolute_low), static_cast<int>(absolute_high));
   high = std::clamp(high, low, static_cast<int>(absolute_high));
-  for (size_t idx = 0; idx < notes.size(); ++idx) {
-    NoteEvent& note = *notes[idx];
-    float pos = notes.size() == 1 ? 0.0f : static_cast<float>(idx) / (notes.size() - 1);
-    int lift = static_cast<int>(std::round(start_lift + (end_lift - start_lift) * pos));
-    int register_low =
-        std::clamp(low + lift, static_cast<int>(absolute_low), static_cast<int>(absolute_high));
-    int register_high = std::clamp(high + lift, register_low, static_cast<int>(absolute_high));
-    int target = static_cast<int>(note.note) + lift;
-    const uint8_t shaped =
-        harmony != nullptr
-            ? pickShapedPitch(target, note, *harmony, static_cast<uint8_t>(register_low),
-                              static_cast<uint8_t>(register_high), role)
-            : clampScalePitch(target, static_cast<uint8_t>(register_low),
-                              static_cast<uint8_t>(register_high));
-    if (shaped != note.note) {
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-      note.recordPitchMove(TransformStepType::PatternOffset, note.note, shaped,
-                           static_cast<int8_t>(lift));
-#endif
-      note.note = shaped;
+  for (size_t begin = 0; begin < notes.size();) {
+    size_t end = begin + 1;
+    int phrase_low = notes[begin]->note;
+    int phrase_high = notes[begin]->note;
+    while (end < notes.size() && notes[end]->start_tick < notes[end - 1]->start_tick +
+                                                              notes[end - 1]->duration +
+                                                              kMinBreathTicks) {
+      phrase_low = std::min(phrase_low, static_cast<int>(notes[end]->note));
+      phrase_high = std::max(phrase_high, static_cast<int>(notes[end]->note));
+      ++end;
     }
-    // Section energy differentiation: boost velocity for shaped notes.
-    note.velocity = vel::withDelta(note.velocity, static_cast<int>(velocity_boost));
+    const float pos = notes.size() == 1 ? 0.0f : static_cast<float>(begin) / (notes.size() - 1);
+    const int lift = static_cast<int>(std::round(start_lift + (end_lift - start_lift) * pos));
+    const int register_low =
+        std::clamp(low + lift, static_cast<int>(absolute_low), static_cast<int>(absolute_high));
+    const int register_high =
+        std::clamp(high + lift, register_low, static_cast<int>(absolute_high));
+    // The lift moves the phrase too: a scale step per two semitones, rounded up.
+    const int lift_steps = (lift + 1) / 2;
+    const int steps = lift_steps + scaleStepsIntoWindow(movedByScaleSteps(phrase_low, lift_steps),
+                                                        movedByScaleSteps(phrase_high, lift_steps),
+                                                        register_low, register_high);
+    int previous_handed = -1;
+    uint8_t previous_sung = 0;
+    for (size_t idx = begin; idx < end; ++idx) {
+      NoteEvent& note = *notes[idx];
+      const int handed = note.note;
+      const int target = movedByScaleSteps(handed, steps);
+      // A held pitch is one gesture: it stays one pitch where the note before
+      // it found a place this note can take too.
+      const bool holds =
+          harmony != nullptr && handed == previous_handed &&
+          mayHoldPitch(previous_sung, note, *harmony, absolute_low, absolute_high, role);
+      const uint8_t shaped =
+          holds ? previous_sung
+                : (harmony != nullptr
+                       ? pickShapedPitch(target, note, *harmony, absolute_low, absolute_high, role)
+                       : clampScalePitch(target, absolute_low, absolute_high));
+      previous_handed = handed;
+      previous_sung = shaped;
+      if (shaped != note.note) {
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+        note.recordPitchMove(TransformStepType::PatternOffset, note.note, shaped,
+                             static_cast<int8_t>(steps));
+#endif
+        note.note = shaped;
+      }
+      // Section energy differentiation: boost velocity for shaped notes.
+      note.velocity = vel::withDelta(note.velocity, static_cast<int>(velocity_boost));
+    }
+    begin = end;
   }
 }
 
 /// @brief Shift a section's motif notes into a target register, riff-coherently.
 ///
-/// The per-note variant (shapeSectionRegister) interpolates the lift across
-/// the section's notes and resolves every note independently through
-/// pickShapedPitch, which scatters identical riff cycles into different
-/// realizations. This variant preserves the riff shape: the lift is constant
+/// The phrase variant (shapeSectionRegister) seats each phrase on its own, which
+/// scatters identical riff cycles into different realizations. This variant
+/// preserves the riff shape: the lift is constant
 /// within each bar (interpolated per BAR across the section, so an intended
 /// register rise still happens bar-by-bar), and within a bar every occurrence
 /// of the same source pitch resolves to the same target pitch. A per-bar
@@ -176,22 +256,12 @@ void shiftMotifRegisterBarUniform(std::vector<NoteEvent*>& notes, const Section&
   }
 }
 
-/// The pitch @p steps scale steps above the scale tone @p from.
-int scaleStepsAbove(int from, int steps) {
-  int pitch = from;
-  while (steps > 0) {
-    ++pitch;
-    if (isScaleTone(pitch % 12)) --steps;
-  }
-  return pitch;
-}
-
 /// The scale tone a figure is written from: the one nearest @p wanted, lowered
 /// until the figure's top degree is at or under @p high.
 int figureBase(int wanted, const std::vector<int>& degrees, uint8_t low, uint8_t high) {
   const int top_degree = *std::max_element(degrees.begin(), degrees.end());
   int base = snapToNearestScaleTone(wanted, 0);
-  while (scaleStepsAbove(base, top_degree) > high && base > low) {
+  while (movedByScaleSteps(base, top_degree) > high && base > low) {
     --base;
     while (!isScaleTone(base % 12)) --base;
   }
@@ -222,16 +292,13 @@ void applyDnaPattern(std::vector<NoteEvent*>& notes, int base_pitch,
       note.velocity = vel::withDelta(note.velocity, static_cast<int>(velocity_boost));
       continue;
     }
-    const int pitch = scaleStepsAbove(base, degree);
+    const int pitch = movedByScaleSteps(base, degree);
     // A repeated DNA degree is an intentional hook gesture.  Re-use the
     // preceding realization when it is still valid over this note's chord
     // span; resolving the two notes independently can turn a written unison
     // into adjacent scale tones solely because the harmony changed mid-hook.
-    const bool may_repeat_previous =
-        harmony != nullptr && degree == previous_degree && previous_pitch >= low &&
-        previous_pitch <= high &&
-        !isAvoidNoteOverSpan(previous_pitch, note.start_tick, note.duration, *harmony) &&
-        harmony->isConsonantWithOtherTracks(previous_pitch, note.start_tick, note.duration, role);
+    const bool may_repeat_previous = harmony != nullptr && degree == previous_degree &&
+                                     mayHoldPitch(previous_pitch, note, *harmony, low, high, role);
     const uint8_t stamped =
         may_repeat_previous
             ? previous_pitch
