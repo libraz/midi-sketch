@@ -895,10 +895,22 @@ TEST(StructureTest, ExplicitFormTakesTheBlueprintSlotsTheDurationPathGives) {
   EXPECT_TRUE(has_ochisabi) << "An explicit form must keep the blueprint's ochisabi slot";
 }
 
-TEST(StructureTest, DurationExtensionNeverStacksChorusesOrEndsOnAFragment) {
+// An extension stacks choruses only by repeating the last one, so a run of
+// choruses is at most one longer than the longest the pattern wrote.
+TEST(StructureTest, DurationExtensionRepeatsOnlyTheLastChorusAndNeverEndsOnAFragment) {
+  auto longestChorusRun = [](const std::vector<Section>& form) {
+    int run = 0;
+    int longest = 0;
+    for (const auto& section : form) {
+      run = section.type == SectionType::Chorus ? run + 1 : 0;
+      longest = std::max(longest, run);
+    }
+    return longest;
+  };
   for (uint8_t p = 0; p < STRUCTURE_COUNT; ++p) {
     const auto pattern = static_cast<StructurePattern>(p);
-    const uint16_t base_bars = calculateTotalBars(buildStructure(pattern));
+    const auto own = buildStructure(pattern);
+    const uint16_t base_bars = calculateTotalBars(own);
     for (uint16_t bars = base_bars + 1; bars <= kMaxStructureBars; ++bars) {
       StructureRequest request;
       request.pattern = pattern;
@@ -907,13 +919,8 @@ TEST(StructureTest, DurationExtensionNeverStacksChorusesOrEndsOnAFragment) {
       std::vector<std::string> warnings;
       const auto sections = planSongStructure(request, warnings);
 
-      int run = 0;
-      int longest_run = 0;
-      for (const auto& section : sections) {
-        run = section.type == SectionType::Chorus ? run + 1 : 0;
-        longest_run = std::max(longest_run, run);
-      }
-      EXPECT_LE(longest_run, 2) << "pattern " << int(p) << " at " << bars << " bars";
+      EXPECT_LE(longestChorusRun(sections), longestChorusRun(own) + 1)
+          << "pattern " << int(p) << " at " << bars << " bars";
 
       const auto chorus_list = choruses(sections);
       ASSERT_FALSE(chorus_list.empty());
@@ -2038,15 +2045,28 @@ TEST(StructureFitTest, NoFormStopsMoreThanHalfAPhraseShort) {
 }
 
 // Shortening may not trade a form's contrast for bars: a cut never leaves two
-// choruses side by side where the pattern's own form had something between them.
+// choruses side by side where the pattern's own form had something between
+// them. The one pair a shortened form may gain is the repeat of its last chorus.
 TEST(StructureFitTest, ACutNeverPutsChorusesSideBySide) {
   int shortened = 0;
   forEachSizedRequest([&](StructurePattern pattern, int requested, const std::vector<Section>& s) {
     const auto own = buildStructure(pattern);
-    // A form with fewer sections than its pattern was cut; an extension only adds.
+    // A form with fewer sections than its pattern was cut.
     if (s.size() >= own.size()) return;
     ++shortened;
-    EXPECT_LE(adjacentChoruses(s), adjacentChoruses(own))
+    const int gained = adjacentChoruses(s) - adjacentChoruses(own);
+    EXPECT_LE(gained, 1) << "pattern " << static_cast<int>(pattern) << " asked " << requested;
+    if (gained < 1) return;
+    // Everything up to the last chorus is then as apart as the pattern had it.
+    auto upToLastChorus = s;
+    while (!upToLastChorus.empty() && upToLastChorus.back().type != SectionType::Chorus) {
+      upToLastChorus.pop_back();
+    }
+    ASSERT_GE(upToLastChorus.size(), 2u);
+    upToLastChorus.pop_back();
+    EXPECT_EQ(upToLastChorus.back().type, SectionType::Chorus)
+        << "pattern " << static_cast<int>(pattern) << " asked " << requested;
+    EXPECT_LE(adjacentChoruses(upToLastChorus), adjacentChoruses(own))
         << "pattern " << static_cast<int>(pattern) << " asked " << requested;
   });
   EXPECT_GT(shortened, 0) << "the grid never shortened a form";
@@ -2100,6 +2120,95 @@ TEST(StructureFitTest, TheFirstVerseKeepsItsPreChorusInsideTheTolerance) {
     }
   });
   EXPECT_GT(checked, 0);
+}
+
+int longestChorus(const std::vector<Section>& sections) {
+  int longest = 0;
+  for (const auto& section : sections) {
+    if (section.type == SectionType::Chorus) longest = std::max<int>(longest, section.bars);
+  }
+  return longest;
+}
+
+/// Type and length of every section up to the Outro, which a sized form may add.
+std::vector<std::pair<SectionType, int>> shapeBeforeOutro(const std::vector<Section>& sections) {
+  std::vector<std::pair<SectionType, int>> shape;
+  for (const auto& section : sections) {
+    if (section.type == SectionType::Outro) break;
+    shape.emplace_back(section.type, section.bars);
+  }
+  return shape;
+}
+
+// A chorus is repeated by entering it again, never by running on: whatever the
+// fit does to a form, no chorus in it is longer than the pattern wrote one.
+TEST(StructureFitTest, NoChorusGrowsPastItsPattern) {
+  int with_more_choruses = 0;
+  forEachSizedRequest([&](StructurePattern pattern, int requested, const std::vector<Section>& s) {
+    const auto own = buildStructure(pattern);
+    if (countType(s, SectionType::Chorus) > countType(own, SectionType::Chorus)) {
+      ++with_more_choruses;
+    }
+    EXPECT_EQ(longestChorus(s), longestChorus(own))
+        << "pattern " << static_cast<int>(pattern) << " asked " << requested;
+  });
+  EXPECT_GT(with_more_choruses, 0) << "the grid never added a chorus";
+}
+
+// The one chorus pair the fit builds is the repeat of the last chorus. A pattern
+// that already ends on a pair therefore ends on three, and nothing else stacks.
+TEST(StructureFitTest, ABuiltChorusPairIsTheLastTwoChoruses) {
+  int built_pairs = 0;
+  int built_on_a_pair = 0;
+  forEachSizedRequest([&](StructurePattern pattern, int requested, const std::vector<Section>& s) {
+    const auto own = buildStructure(pattern);
+    const int extra = adjacentChoruses(s) - adjacentChoruses(own);
+    EXPECT_LE(extra, 1) << "pattern " << static_cast<int>(pattern) << " asked " << requested;
+    if (extra < 1) return;
+    ++built_pairs;
+    size_t last = s.size();
+    for (size_t i = s.size(); i-- > 0;) {
+      if (s[i].type == SectionType::Chorus) {
+        last = i;
+        break;
+      }
+    }
+    ASSERT_LT(last, s.size());
+    ASSERT_GT(last, 0u);
+    EXPECT_EQ(s[last - 1].type, SectionType::Chorus)
+        << "pattern " << static_cast<int>(pattern) << " asked " << requested;
+    if (last >= 2 && s[last - 2].type == SectionType::Chorus) ++built_on_a_pair;
+  });
+  EXPECT_GT(built_pairs, 0) << "the grid never repeated a last chorus";
+  EXPECT_GT(built_on_a_pair, 0) << "the grid never repeated the last chorus of a pair";
+}
+
+// One phrase over the pattern is the pattern itself with its last chorus sung
+// again: a chorus of one phrase directly after it, and nothing else moved.
+TEST(StructureFitTest, OnePhraseOverThePatternRepeatsItsLastChorus) {
+  constexpr int kPhrase = 8;
+  int checked = 0;
+  forEachSizedRequest([&](StructurePattern pattern, int requested, const std::vector<Section>& s) {
+    const auto own = shapeBeforeOutro(buildStructure(pattern));
+    const auto built = shapeBeforeOutro(s);
+    int own_bars = 0;
+    int built_bars = 0;
+    for (const auto& section : own) own_bars += section.second;
+    for (const auto& section : built) built_bars += section.second;
+    if (built.size() != own.size() + 1 || built_bars != own_bars + kPhrase) return;
+    ++checked;
+
+    auto expected = own;
+    for (size_t i = expected.size(); i-- > 0;) {
+      if (expected[i].first == SectionType::Chorus) {
+        expected.insert(expected.begin() + static_cast<std::ptrdiff_t>(i) + 1,
+                        {SectionType::Chorus, kPhrase});
+        break;
+      }
+    }
+    EXPECT_EQ(built, expected) << "pattern " << static_cast<int>(pattern) << " asked " << requested;
+  });
+  EXPECT_GT(checked, 0) << "the grid never built a pattern plus one phrase and one section";
 }
 
 }  // namespace

@@ -453,12 +453,13 @@ bool isTargetDurationAchievable(uint16_t target_seconds, uint16_t bpm) {
 
 namespace {
 
-/// @brief Lengthen a form toward @p target_bars without stacking choruses.
+/// @brief Lengthen a form toward @p target_bars in whole phrases.
 ///
 /// Adds the number of whole phrases that leaves the form nearest the request.
 /// Whole A-B-Chorus blocks go in before the Outro; two phrases left over become
-/// one more B leading into a chorus, and one repeats the last chorus, so the
-/// ending is never a fragment shorter than the form's own chorus.
+/// one more B leading into a chorus, and one becomes a chorus section of its own
+/// directly after the last. A repeated chorus is entered again rather than
+/// carried on, so no chorus grows past the length its pattern wrote.
 void extendSections(std::vector<Section>& sections, uint16_t target_bars) {
   const int extra = static_cast<int>(target_bars) - static_cast<int>(calculateTotalBars(sections));
   if (extra <= 0) return;
@@ -485,7 +486,7 @@ void extendSections(std::vector<Section>& sections, uint16_t target_bars) {
     auto last_chorus = std::find_if(sections.rbegin(), sections.rend(),
                                     [](const Section& s) { return s.type == SectionType::Chorus; });
     if (last_chorus != sections.rend()) {
-      last_chorus->bars = static_cast<uint8_t>(last_chorus->bars + kPhraseBars);
+      sections.insert(last_chorus.base(), makePatternSection(SectionType::Chorus, kPhraseBars));
     }
   }
   recalculateSectionTicks(sections);
@@ -507,6 +508,9 @@ int cutBars(const std::vector<Section>& sections, const SectionCut& cut) {
 }
 
 /// @brief Whether taking @p cut puts two choruses side by side that were apart, or three in a row.
+///
+/// A chorus pair the pattern did not write is the extension's to build, as a
+/// repeat of the last chorus; a cut never leaves one behind.
 bool cutStacksChoruses(const std::vector<Section>& sections, const SectionCut& cut) {
   if (cut.trim_to > 0) return false;
   const size_t after = cut.first + cut.count;
