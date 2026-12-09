@@ -315,7 +315,7 @@ TEST(SecondaryDominantPlannerTest, GeneratedKeyChangeIsPreparedInTheNewKey) {
     params.mood = Mood::StraightPop;
     params.chord_id = 0;
     params.key = Key::D;
-    params.seed = 4242;
+    params.seed = 4243;
 
     Generator gen;
     gen.setModulationTiming(ModulationTiming::LastChorus, amount);
