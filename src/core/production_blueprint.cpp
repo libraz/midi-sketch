@@ -561,9 +561,10 @@ constexpr SectionSlot BALLAD_FLOW[] = {
      15},
 
     // Chorus: Strum, voice limit=2, guide tone 65%, vocal range 15st, phrase tail rest
+    // Aux pads under the first chorus, as under the last
     {SectionType::Chorus,
      8,
-     TrackMask::Basic | TrackMask::SE,
+     TrackMask::Basic | TrackMask::Aux | TrackMask::SE,
      EntryPattern::GradualBuild,
      SectionEnergy::High,
      78,
@@ -752,11 +753,11 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      0},
 
     // B melody: Strum, voice limit=3, guide tone 65%, phrase tail rest
-    // Guitar/Aux join here: idol references keep comping through the pre-chorus
+    // Guitar/Aux/Motif join here: idol references keep comping through the pre-chorus
     {SectionType::B,
      8,
      TrackMask::Vocal | TrackMask::Drums | TrackMask::Bass | TrackMask::Chord | TrackMask::Guitar |
-         TrackMask::Aux | TrackMask::SE,
+         TrackMask::Aux | TrackMask::Motif | TrackMask::SE,
      EntryPattern::GradualBuild,
      SectionEnergy::Medium,
      72,
@@ -1527,9 +1528,11 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
      15},
 
     // First Chorus: PowerChord, voice limit=3, guide tone 60%
+    // Aux pads under the first chorus, as under the last
     {SectionType::Chorus,
      8,
-     TrackMask::Vocal | TrackMask::Drums | TrackMask::Chord | TrackMask::Bass | TrackMask::SE,
+     TrackMask::Vocal | TrackMask::Drums | TrackMask::Chord | TrackMask::Bass | TrackMask::Aux |
+         TrackMask::SE,
      EntryPattern::DropIn,
      SectionEnergy::High,
      78,

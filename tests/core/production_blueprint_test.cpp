@@ -2895,5 +2895,95 @@ TEST_F(ProductionBlueprintTest, NameResolvesBothWays) {
   }
 }
 
+// ============================================================================
+// Where the parts enter
+// ============================================================================
+
+TrackMask firstSlotMask(const ProductionBlueprint& blueprint, SectionType type) {
+  for (uint8_t i = 0; i < blueprint.section_count; ++i) {
+    if (blueprint.section_flow[i].type == type) return blueprint.section_flow[i].enabled_tracks;
+  }
+  return TrackMask::None;
+}
+
+TEST_F(ProductionBlueprintTest, EveryBlueprintDeclaresThePartsOfItsFirstPrechorusAndChorus) {
+  // The first B and the first chorus are where a blueprint decides how much of
+  // the band the song has gathered before its hook. Every blueprint has a line
+  // here, so a part cannot enter or leave either section unnoticed.
+  using M = TrackMask;
+  const std::map<std::string, std::pair<TrackMask, TrackMask>> expected = {
+      {"Traditional", {M::None, M::None}},
+      {"RhythmLock", {M::All, M::All}},
+      {"StoryPop", {M::All, M::All}},
+      {"Ballad", {M::Basic | M::SE, M::Basic | M::Aux | M::SE}},
+      {"IdolStandard",
+       {M::Vocal | M::Drums | M::Bass | M::Chord | M::Guitar | M::Aux | M::Motif | M::SE, M::All}},
+      {"IdolHyper",
+       {M::Vocal | M::Chord | M::Bass | M::Motif | M::Arpeggio | M::Drums | M::SE | M::Guitar,
+        M::Vocal | M::Chord | M::Bass | M::Motif | M::Arpeggio | M::Drums | M::SE}},
+      {"IdolKawaii",
+       {M::None, M::Vocal | M::Chord | M::Bass | M::Motif | M::Aux | M::Drums | M::SE}},
+      {"IdolCoolPop", {M::All, M::All}},
+      {"IdolEmo", {M::Basic | M::SE, M::Basic | M::Aux | M::SE}},
+      {"BehavioralLoop", {M::None, M::None}},
+  };
+  ASSERT_EQ(expected.size(), getProductionBlueprintCount());
+
+  for (uint8_t id = 0; id < getProductionBlueprintCount(); ++id) {
+    const auto& bp = getProductionBlueprint(id);
+    auto it = expected.find(bp.name);
+    ASSERT_NE(it, expected.end()) << bp.name << " is not in the table";
+    EXPECT_EQ(static_cast<uint16_t>(firstSlotMask(bp, SectionType::B)),
+              static_cast<uint16_t>(it->second.first))
+        << bp.name << " first B";
+    EXPECT_EQ(static_cast<uint16_t>(firstSlotMask(bp, SectionType::Chorus)),
+              static_cast<uint16_t>(it->second.second))
+        << bp.name << " first chorus";
+  }
+}
+
+/// @brief Notes of @p track that start inside the first section of @p type.
+size_t notesInFirstSection(const Song& song, TrackRole track, SectionType type) {
+  for (const auto& section : song.arrangement().sections()) {
+    if (section.type != type) continue;
+    size_t count = 0;
+    for (const auto& note : song.track(track).notes()) {
+      if (note.start_tick >= section.start_tick && note.start_tick < section.endTick()) ++count;
+    }
+    return count;
+  }
+  return 0;
+}
+
+TEST_F(ProductionBlueprintTest, BalladAndIdolEmoPadTheFirstChorus) {
+  // Both blueprints hold a pad under their last chorus; the first chorus is the
+  // hook's first full statement and carries the same bed rather than four bare parts.
+  for (uint8_t id : {uint8_t{3}, uint8_t{8}}) {
+    for (uint32_t seed = 1; seed <= 6; ++seed) {
+      GeneratorParams params;
+      params.blueprint_id = id;
+      params.seed = seed;
+      Generator gen;
+      gen.generate(params);
+      EXPECT_GT(notesInFirstSection(gen.getSong(), TrackRole::Aux, SectionType::Chorus), 0u)
+          << getProductionBlueprint(id).name << " seed " << seed << ": first chorus has no aux";
+    }
+  }
+}
+
+TEST_F(ProductionBlueprintTest, IdolStandardCarriesTheRiffIntoTheFirstPrechorus) {
+  // The motif is the riff the song is built on; the first B sounds it as the
+  // last B does instead of dropping it on the way into the first chorus.
+  for (uint32_t seed = 1; seed <= 6; ++seed) {
+    GeneratorParams params;
+    params.blueprint_id = 4;
+    params.seed = seed;
+    Generator gen;
+    gen.generate(params);
+    EXPECT_GT(notesInFirstSection(gen.getSong(), TrackRole::Motif, SectionType::B), 0u)
+        << "seed " << seed << ": first B has no motif";
+  }
+}
+
 }  // namespace
 }  // namespace midisketch
