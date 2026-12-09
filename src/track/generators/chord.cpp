@@ -750,7 +750,24 @@ void tryAnticipation(ChordBarContext& ctx) {
     }
     return true;
   };
-  if (!eighthAccepts(ant_tick, bar_end)) return;
+  // The bass states the root a change is heard against. A bass held from before
+  // the eighth to its end on a tone the incoming chord does not own would put
+  // the new chord over the old root, so the anticipation waits for the bar line.
+  // A bass struck inside the eighth is one of the onsets asked above.
+  auto bassAccepts = [&](Tick eighth_start, Tick eighth_end) {
+    const auto held = ctx.harmony.getPitchClassesFromTrackInRange(eighth_start - 1, eighth_start,
+                                                                  TrackRole::Bass);
+    for (int pitch_class :
+         ctx.harmony.getPitchClassesFromTrackInRange(eighth_end - 1, eighth_end, TrackRole::Bass)) {
+      if (std::find(held.begin(), held.end(), pitch_class) == held.end()) continue;
+      if (std::find(incoming_tones.begin(), incoming_tones.end(), pitch_class) ==
+          incoming_tones.end()) {
+        return false;
+      }
+    }
+    return true;
+  };
+  if (!eighthAccepts(ant_tick, bar_end) || !bassAccepts(ant_tick, bar_end)) return;
 
   // A restated chorus bar anticipates only where every bar stating the same
   // place in the loop into the same chord can, so the loop keeps one shape.
@@ -764,7 +781,10 @@ void tryAnticipation(ChordBarContext& ctx) {
         ctx.harmony.isSecondaryDominantAt(sibling_end) != next_is_secondary) {
       continue;
     }
-    if (!eighthAccepts(sibling_end - TICK_EIGHTH, sibling_end)) return;
+    if (!eighthAccepts(sibling_end - TICK_EIGHTH, sibling_end) ||
+        !bassAccepts(sibling_end - TICK_EIGHTH, sibling_end)) {
+      return;
+    }
   }
 
   // The anticipation moves the harmonic change an eighth earlier, so the shared

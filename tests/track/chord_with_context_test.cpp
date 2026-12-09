@@ -17,6 +17,7 @@
 #include "core/harmony_timeline_planner.h"
 #include "core/i_harmony_context.h"
 #include "core/pitch_utils.h"
+#include "core/preset_data.h"
 #include "core/song.h"
 #include "core/timing_constants.h"
 #include "core/types.h"
@@ -1107,6 +1108,50 @@ TEST_F(ChordWithContextTest, AnticipationYieldsToALineHoldingTheToneItWouldAlter
     }
   }
   EXPECT_GT(anticipated, 0u);
+}
+
+TEST_F(ChordWithContextTest, AnticipationWaitsForABassOffTheIncomingChord) {
+  // The bass states the root a change is heard against. An anticipation that
+  // moves the change to the bar's last eighth while the bass still holds a tone
+  // the incoming chord does not own would sound the new chord over the old
+  // bass, so it does not anticipate there; over a bass that already belongs to
+  // the incoming chord it still does.
+  // Every progression, since only some chord pairs share a tone a held bass can carry.
+  size_t over_a_held_tone = 0;
+  for (uint8_t chord_id = 0; chord_id < CHORD_COUNT; ++chord_id) {
+    for (uint8_t blueprint = 0; blueprint < getProductionBlueprintCount(); ++blueprint) {
+      for (uint32_t seed = 1; seed <= 2; ++seed) {
+        params_.chord_id = chord_id;
+        params_.blueprint_id = blueprint;
+        params_.seed = seed;
+        Generator gen;
+        gen.generate(params_);
+        const auto& harmony = gen.getHarmonyContext();
+        const auto& song = gen.getSong();
+        const auto& sections = song.arrangement().sections();
+        Tick song_end = sections.empty() ? 0 : sections.back().endTick();
+        for (Tick bar_line = TICKS_PER_BAR; bar_line < song_end; bar_line += TICKS_PER_BAR) {
+          Tick eighth = bar_line - TICK_EIGHTH;
+          if (harmony.getNextChordEntryTick(eighth - 1) != eighth ||
+              harmony.getChordDegreeAt(eighth) != harmony.getChordDegreeAt(bar_line)) {
+            continue;
+          }
+          const ChordTones tones = harmony.getChordTonesAt(eighth);
+          for (const auto& note : song.bass().notes()) {
+            // Held from before the eighth; a bass struck inside it is asked as an onset.
+            if (note.start_tick >= eighth || note.start_tick + note.duration < bar_line) continue;
+            const bool owned = std::find(tones.begin(), tones.end(), note.note % 12) != tones.end();
+            EXPECT_TRUE(owned) << "progression " << int(chord_id) << " blueprint " << int(blueprint)
+                               << " seed " << seed << ": the change was moved to " << eighth
+                               << " over bass " << int(note.note) << " held from "
+                               << note.start_tick;
+            if (owned) ++over_a_held_tone;
+          }
+        }
+      }
+    }
+  }
+  EXPECT_GT(over_a_held_tone, 0u) << "no anticipation over a held bass the chord owns";
 }
 
 }  // namespace
