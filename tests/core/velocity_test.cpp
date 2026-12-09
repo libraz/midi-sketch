@@ -13,6 +13,7 @@
 #include "core/emotion_curve.h"
 #include "core/melody_types.h"
 #include "core/midi_track.h"
+#include "core/section_properties.h"
 #include "core/velocity_constants.h"
 
 namespace midisketch {
@@ -50,19 +51,28 @@ TEST(VelocityTest, MoodVelocityAdjustmentMedium) {
 }
 
 // ============================================================================
-// getSectionEnergy Tests
+// Type default energy Tests
 // ============================================================================
 
 TEST(VelocityTest, SectionEnergyAllTypes) {
   // The framing sections are the quiet ones; the chorus and its kin are the loudest.
   for (SectionType type :
        {SectionType::Intro, SectionType::Interlude, SectionType::Outro, SectionType::Chant}) {
-    EXPECT_EQ(getSectionEnergy(type), static_cast<int>(SectionEnergy::Low));
+    EXPECT_EQ(getSectionProperties(type).energy, SectionEnergy::Low);
   }
   for (SectionType type : {SectionType::Chorus, SectionType::Drop}) {
-    EXPECT_EQ(getSectionEnergy(type), static_cast<int>(SectionEnergy::Peak));
+    EXPECT_EQ(getSectionProperties(type).energy, SectionEnergy::Peak);
   }
-  EXPECT_LT(getSectionEnergy(SectionType::MixBreak), getSectionEnergy(SectionType::Chorus));
+  EXPECT_LT(getSectionProperties(SectionType::MixBreak).energy,
+            getSectionProperties(SectionType::Chorus).energy);
+}
+
+/// A section of @p type spanning @p bars from tick 0.
+Section spanning(SectionType type, uint8_t bars) {
+  Section section(type);
+  section.start_tick = 0;
+  section.bars = bars;
+  return section;
 }
 
 // A MIX declared below the chorus it follows is eased into, not entered level.
@@ -70,9 +80,29 @@ TEST(VelocityTest, AChorusIntoAMixBreakEasesOffInItsLastBar) {
   MidiTrack track;
   track.addNote(
       NoteEventBuilder::create(TICKS_PER_BAR + TICKS_PER_BAR / 2, TICKS_PER_BEAT, 60, 100));
-  applyTransitionDynamics(track, 0, 2 * TICKS_PER_BAR, SectionType::Chorus, SectionType::MixBreak);
+  applyTransitionDynamics(track, spanning(SectionType::Chorus, 2), Section(SectionType::MixBreak));
   ASSERT_EQ(track.notes().size(), 1u);
   EXPECT_LT(track.notes()[0].velocity, 100);
+}
+
+// Two choruses of one type step the way their declared energies step.
+TEST(VelocityTest, AChorusIntoAChorusFollowsTheirDeclaredEnergies) {
+  auto shaped = [](SectionEnergy from_energy, SectionEnergy to_energy) {
+    MidiTrack track;
+    track.addNote(
+        NoteEventBuilder::create(TICKS_PER_BAR + TICKS_PER_BAR / 2, TICKS_PER_BEAT, 60, 100));
+    Section from = spanning(SectionType::Chorus, 2);
+    from.energy = from_energy;
+    Section to(SectionType::Chorus);
+    to.energy = to_energy;
+    applyTransitionDynamics(track, from, to);
+    return track.notes()[0].velocity;
+  };
+  EXPECT_EQ(shaped(SectionEnergy::High, SectionEnergy::High), 100);
+  EXPECT_LT(shaped(SectionEnergy::Peak, SectionEnergy::High), 100);
+  EXPECT_NE(shaped(SectionEnergy::High, SectionEnergy::Peak), 100);
+  EXPECT_GT(shaped(SectionEnergy::High, SectionEnergy::Peak),
+            shaped(SectionEnergy::Peak, SectionEnergy::High));
 }
 
 // ============================================================================
@@ -123,8 +153,8 @@ TEST(VelocityTest, TransitionDynamicsNoChangeOnSameEnergy) {
   track.addNote(NoteEventBuilder::create(0, 480, 60, 80));
   track.addNote(NoteEventBuilder::create(480, 480, 62, 80));
 
-  // A to A has same energy (2 -> 2), no change expected
-  applyTransitionDynamics(track, 0, TICKS_PER_BAR, SectionType::A, SectionType::A);
+  // A to A holds its declared energy, no change expected
+  applyTransitionDynamics(track, spanning(SectionType::A, 1), Section(SectionType::A));
 
   // Velocities should remain unchanged
   EXPECT_EQ(track.notes()[0].velocity, 80);
@@ -143,7 +173,7 @@ TEST(VelocityTest, TransitionDynamicsCrescendoToChorus) {
                                          80));  // Middle of transition
 
   // B to Chorus applies crescendo across entire B section
-  applyTransitionDynamics(track, 0, section_end, SectionType::B, SectionType::Chorus);
+  applyTransitionDynamics(track, spanning(SectionType::B, 2), Section(SectionType::Chorus));
 
   // Note in transition region should have modified velocity
   EXPECT_NE(track.notes()[1].velocity, 80);
@@ -152,13 +182,12 @@ TEST(VelocityTest, TransitionDynamicsCrescendoToChorus) {
 
 TEST(VelocityTest, TransitionDynamicsDecrescendo) {
   MidiTrack track;
-  Tick section_end = TICKS_PER_BAR;
 
   // Add note in middle of the bar (not at the start where multiplier=1.0)
   track.addNote(NoteEventBuilder::create(TICKS_PER_BAR / 2, 480, 60, 80));
 
-  // Chorus to A is decrescendo (4 -> 2)
-  applyTransitionDynamics(track, 0, section_end, SectionType::Chorus, SectionType::A);
+  // Chorus to A is a decrescendo (Peak -> Medium)
+  applyTransitionDynamics(track, spanning(SectionType::Chorus, 1), Section(SectionType::A));
 
   // Note at midpoint should have reduced velocity (between 1.0 and 0.75)
   EXPECT_LT(track.notes()[0].velocity, 80);
@@ -168,7 +197,7 @@ TEST(VelocityTest, TransitionDynamicsEmptyTrack) {
   MidiTrack track;
 
   // Should not crash on empty track
-  applyTransitionDynamics(track, 0, TICKS_PER_BAR, SectionType::B, SectionType::Chorus);
+  applyTransitionDynamics(track, spanning(SectionType::B, 1), Section(SectionType::Chorus));
 
   EXPECT_TRUE(track.notes().empty());
 }

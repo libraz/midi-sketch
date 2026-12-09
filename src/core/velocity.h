@@ -33,14 +33,6 @@ uint8_t calculateVelocity(SectionType section, uint8_t beat, Mood mood);
 float getMoodVelocityAdjustment(Mood mood);
 
 /**
- * @brief Get the energy a section of this type is declared with by default.
- *
- * @param section Section type
- * @return The default SectionEnergy as an integer (0=Low, 3=Peak)
- */
-int getSectionEnergy(SectionType section);
-
-/**
  * @brief Get velocity multiplier for a section type.
  *
  * Centralized section-based velocity scaling to ensure consistent
@@ -157,15 +149,15 @@ constexpr float GHOST = 0.5f;        ///< Ghost notes (nearly silent)
 }  // namespace VelocityRatio
 
 /**
- * @brief Apply crescendo/decrescendo dynamics at section transitions.
+ * @brief Shape the end of @p from toward @p to by their declared energies.
+ *
+ * A rise crescendos and a fall decrescendos the last bar; a held energy is left
+ * alone. A B into a Chorus is shaped across the whole B.
  * @param track Track to modify (in-place)
- * @param section_start Start tick of the current section
- * @param section_end End tick of the current section
- * @param from Section type being exited
- * @param to Section type being entered
+ * @param from Section being exited; its span is the one shaped
+ * @param to Section being entered
  */
-void applyTransitionDynamics(MidiTrack& track, Tick section_start, Tick section_end,
-                             SectionType from, SectionType to);
+void applyTransitionDynamics(MidiTrack& track, const Section& from, const Section& to);
 
 /**
  * @brief Apply transition dynamics to all melodic tracks.

@@ -8,6 +8,7 @@
 #include <set>
 
 #include "core/generator.h"
+#include "core/section_properties.h"
 #include "core/velocity.h"
 
 namespace midisketch {
@@ -19,9 +20,10 @@ namespace {
 
 TEST(VelocityTest, SectionEnergyLevels) {
   // Energy should increase from Intro to Chorus
-  EXPECT_LT(getSectionEnergy(SectionType::Intro), getSectionEnergy(SectionType::A));
-  EXPECT_LT(getSectionEnergy(SectionType::A), getSectionEnergy(SectionType::B));
-  EXPECT_LT(getSectionEnergy(SectionType::B), getSectionEnergy(SectionType::Chorus));
+  auto energy = [](SectionType type) { return getSectionProperties(type).energy; };
+  EXPECT_LT(energy(SectionType::Intro), energy(SectionType::A));
+  EXPECT_LT(energy(SectionType::A), energy(SectionType::B));
+  EXPECT_LT(energy(SectionType::B), energy(SectionType::Chorus));
 }
 
 TEST(VelocityTest, VelocityBalanceMultipliers) {

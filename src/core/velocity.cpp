@@ -119,10 +119,6 @@ uint8_t calculateVelocity(SectionType section, uint8_t beat, Mood mood) {
   return vel::clamp(velocity, 1, 127);
 }
 
-int getSectionEnergy(SectionType section) {
-  return static_cast<int>(getSectionProperties(section).energy);
-}
-
 // ============================================================================
 // SectionEnergy and PeakLevel Functions
 // ============================================================================
@@ -227,20 +223,18 @@ float VelocityBalance::getMultiplier(TrackRole role) {
   return 1.0f;
 }
 
-void applyTransitionDynamics(MidiTrack& track, Tick section_start, Tick section_end,
-                             SectionType from, SectionType to) {
-  int from_energy = getSectionEnergy(from);
-  int to_energy = getSectionEnergy(to);
+void applyTransitionDynamics(MidiTrack& track, const Section& from, const Section& to) {
+  const Tick section_start = from.start_tick;
+  const Tick section_end = from.endTick();
 
-  // No adjustment if energy levels are the same
-  if (from_energy == to_energy) {
+  // The pre-chorus build, held here until the phrase curve owns it: the B pulls
+  // its first half down and crescendos through the second into the chorus.
+  const bool full_section_dynamics = from.type == SectionType::B && to.type == SectionType::Chorus;
+
+  // No adjustment if the declared energy holds
+  if (!full_section_dynamics && from.energy == to.energy) {
     return;
   }
-
-  // Special case: B section leading to Chorus gets 2-phase dynamics
-  // First half suppresses slightly, then the second half crescendos.
-  // This creates contrast while avoiding excessive velocity reduction
-  bool full_section_dynamics = (from == SectionType::B && to == SectionType::Chorus);
 
   Tick transition_start;
   float start_mult, end_mult;
@@ -274,7 +268,7 @@ void applyTransitionDynamics(MidiTrack& track, Tick section_start, Tick section_
       }
     }
     return;  // Early return, we've handled all notes
-  } else if (to_energy > from_energy) {
+  } else if (to.energy > from.energy) {
     // Normal crescendo: last bar only
     transition_start =
         (section_end > TICKS_PER_BAR) ? (section_end - TICKS_PER_BAR) : section_start;
@@ -316,15 +310,9 @@ void applyAllTransitionDynamics(std::vector<MidiTrack*>& tracks,
 
   // Apply transitions between each pair of adjacent sections
   for (size_t i = 0; i < sections.size() - 1; ++i) {
-    const Section& current = sections[i];
-    const Section& next = sections[i + 1];
-
-    Tick section_start = current.start_tick;
-    Tick section_end = current.endTick();
-
     for (MidiTrack* track : tracks) {
       if (track != nullptr) {
-        applyTransitionDynamics(*track, section_start, section_end, current.type, next.type);
+        applyTransitionDynamics(*track, sections[i], sections[i + 1]);
       }
     }
   }
