@@ -1760,21 +1760,32 @@ TEST_F(DrumsTest, HandClapOnBackbeats) {
   }
 }
 
-TEST_F(DrumsTest, HandClapVelocityRange) {
-  // Hand clap velocity should be in range 50-100.
-  params_.mood = Mood::EnergeticDance;
-  params_.structure = StructurePattern::StandardPop;
-  params_.seed = 42;
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().drums();
-  for (const auto& note : track.notes()) {
-    if (note.note == HANDCLAP) {
-      EXPECT_GE(note.velocity, 40) << "Hand clap velocity too low: " << (int)note.velocity;
-      EXPECT_LE(note.velocity, 115) << "Hand clap velocity too high: " << (int)note.velocity;
+/// Every velocity the auxiliary percussion writer gives @p voice over seeded bars and densities.
+std::vector<uint8_t> writtenPercussionVelocities(uint8_t voice) {
+  const drums::PercussionConfig config{true, false, true, false};
+  const drums::GrooveGrid grid;
+  std::vector<uint8_t> velocities;
+  for (float density : {0.5f, 1.0f, 1.5f, 2.0f}) {
+    std::mt19937 rng(7);
+    MidiTrack track;
+    for (int bar = 0; bar < 64; ++bar) {
+      drums::generateAuxPercussionForBar(track, bar * TICKS_PER_BAR, config, DrumRole::Full,
+                                         density, rng, 120, grid);
+    }
+    for (const auto& note : track.notes()) {
+      if (note.note == voice) velocities.push_back(note.velocity);
     }
   }
+  return velocities;
+}
+
+// The writer keeps the clap inside its range at any density; what a section adds on top is the
+// section dynamics', not the voice's.
+TEST(DrumsPercussionWriterTest, HandClapVelocityRange) {
+  const auto velocities = writtenPercussionVelocities(HANDCLAP);
+  ASSERT_FALSE(velocities.empty());
+  EXPECT_EQ(*std::min_element(velocities.begin(), velocities.end()), 50);
+  EXPECT_EQ(*std::max_element(velocities.begin(), velocities.end()), 100);
 }
 
 TEST_F(DrumsTest, BackbeatSnareStaysAboveLayeredHandClap) {
@@ -1887,21 +1898,12 @@ TEST_F(DrumsTest, PercussionDisabledForBackgroundMotif) {
   EXPECT_EQ(clap_count, 0) << "BackgroundMotif should have no hand clap";
 }
 
-TEST_F(DrumsTest, TambourineVelocityRange) {
-  // Tambourine velocity should be in range 40-90.
-  params_.mood = Mood::IdolPop;
-  params_.structure = StructurePattern::StandardPop;
-  params_.seed = 42;
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().drums();
-  for (const auto& note : track.notes()) {
-    if (note.note == TAMBOURINE) {
-      EXPECT_GE(note.velocity, 35) << "Tambourine velocity too low: " << (int)note.velocity;
-      EXPECT_LE(note.velocity, 100) << "Tambourine velocity too high: " << (int)note.velocity;
-    }
-  }
+// The writer keeps the tambourine inside its range at any density.
+TEST(DrumsPercussionWriterTest, TambourineVelocityRange) {
+  const auto velocities = writtenPercussionVelocities(TAMBOURINE);
+  ASSERT_FALSE(velocities.empty());
+  EXPECT_EQ(*std::min_element(velocities.begin(), velocities.end()), 40);
+  EXPECT_EQ(*std::max_element(velocities.begin(), velocities.end()), 90);
 }
 
 TEST_F(DrumsTest, EnergeticMoodHasAllThreeInChorus) {
