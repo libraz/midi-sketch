@@ -211,6 +211,56 @@ int headLiftPitch(const std::vector<NoteEvent>& notes, size_t idx, uint8_t ceili
 void restateChorusHead(std::vector<NoteEvent>& notes, Tick section_start, uint8_t section_bars,
                        const IHarmonyContext& harmony);
 
+/**
+ * @brief Return a chorus to its opening two bars at the midpoint, once the vocal is final.
+ *
+ * Each midpoint bar that sounds the head's chords (and, under a locked rhythm,
+ * the head's rhythm in @p locked_to) becomes the head's bar: its onsets,
+ * pitches, lengths and chant flags. Inner notes carry the head's verdict and
+ * are asked only about the other tracks. The first and last returned notes are
+ * also asked about the neighbour the head did not have: the leap bound, the
+ * same-pitch run cap, and the chord where the head's note was legal. A refused
+ * note takes the nearest scale pitch every question accepts; one the other
+ * tracks leave no place for is left out; a chant run moves as one. A bar whose
+ * seam finds no place keeps what was composed there, and so does a midpoint
+ * bar that alone holds the chorus's highest note. A midpoint that does not
+ * begin a hook-and-answer pair (a twelve-bar chorus) is not returned to at all.
+ *
+ * Runs after the last pass that moves a vocal note. restateChorusHead only
+ * seeds the midpoint for the passes in between.
+ *
+ * @param notes The whole vocal line (sorted in place)
+ * @param section_start Chorus start tick
+ * @param section_bars Chorus length; shorter than eight bars is left alone
+ * @param harmony Chord timeline and the tracks already registered
+ * @param locked_to Notes of the track whose rhythm the vocal is locked to, or nullptr
+ * @param max_leap Largest leap across a seam
+ * @param low Lowest pitch a re-seated note may take
+ * @param high Highest pitch a re-seated note may take
+ */
+void returnChorusHead(std::vector<NoteEvent>& notes, Tick section_start, uint8_t section_bars,
+                      const IHarmonyContext& harmony, const std::vector<NoteEvent>* locked_to,
+                      int max_leap, uint8_t low, uint8_t high);
+
+/**
+ * @brief Announce a refrain's entry with two sixteenths before its first sung note.
+ *
+ * The pickup rearticulates a chord tone a half-beat ahead of the entry, as near
+ * a whole step below it as the chord, the other tracks, the leap bound and the
+ * same-pitch run cap allow. With no such pitch nothing is written. Laid on the
+ * finished line, so it is said once and no pass or return repeats it.
+ *
+ * @param notes The whole vocal line (sorted in place)
+ * @param section_start Start tick of the refrain being entered
+ * @param harmony Chord timeline and the tracks already registered
+ * @param low Lowest pitch the pickup may take
+ * @param high Highest pitch the pickup may take
+ * @param max_interval Largest leap from the pickup to the entry
+ */
+void addRefrainReturnPickup(std::vector<NoteEvent>& notes, Tick section_start,
+                            const IHarmonyContext& harmony, uint8_t low, uint8_t high,
+                            int max_interval);
+
 /// Onset displacement each vocal groove feel applies, in ticks (negative is early).
 constexpr int32_t kOffBeatGrooveShift = static_cast<int32_t>(TICK_SIXTEENTH) / 2;
 constexpr int32_t kSwingGrooveShift = static_cast<int32_t>(TICK_SIXTEENTH) / 2;

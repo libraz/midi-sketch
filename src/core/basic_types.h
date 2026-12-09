@@ -102,6 +102,7 @@ enum class TransformStepType : uint8_t {
   RegisterLift,         ///< A restated hook head lifted to a higher scale tone
   LastNoteShift,        ///< A phrase ending moved by scale degrees (param1=degrees)
   SequenceTranspose,    ///< A B-section phrase transposed as a sequence (param1=semitones)
+  HookReturn,           ///< A chorus head copied to the midpoint (input=the pitch it replaced)
 };
 
 /// @brief Strategy used to resolve a pitch collision.
@@ -181,6 +182,8 @@ inline const char* transformStepTypeToString(TransformStepType type) {
       return "last_note_shift";
     case TransformStepType::SequenceTranspose:
       return "sequence_transpose";
+    case TransformStepType::HookReturn:
+      return "hook_return";
   }
   return "unknown";
 }

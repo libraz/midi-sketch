@@ -8,8 +8,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <string>
+#include <tuple>
+#include <utility>
 
 #include "core/arrangement.h"
 #include "core/chord.h"
@@ -1646,6 +1649,419 @@ TEST(RestateChorusHeadTest, ShortChorusIsLeftAlone) {
   restateChorusHead(notes, 0, 4, harmony);
 
   EXPECT_EQ(notes[1].note, 67);
+}
+
+// ============================================================================
+// Chorus head return
+// ============================================================================
+
+/// The stub with a chord per bar and places the other tracks refuse.
+class ReturnHarmony : public test::StubHarmonyContext {
+ public:
+  ReturnHarmony() { setAllPitchesSafe(true); }
+  void setBarDegree(int bar, int8_t degree) { bar_degree_[bar] = degree; }
+  void refuse(Tick onset, uint8_t pitch) { refused_.emplace_back(onset, pitch); }
+  void refuseEveryPitchAt(Tick onset) { refused_onsets_.push_back(onset); }
+
+  int8_t getChordDegreeAt(Tick tick) const override {
+    auto it = bar_degree_.find(static_cast<int>(tick / TICKS_PER_BAR));
+    return it != bar_degree_.end() ? it->second : int8_t{0};
+  }
+  bool isConsonantWithOtherTracks(uint8_t pitch, Tick start, Tick /*duration*/,
+                                  TrackRole /*exclude*/,
+                                  bool /*is_weak_beat*/ = false) const override {
+    if (std::find(refused_onsets_.begin(), refused_onsets_.end(), start) != refused_onsets_.end()) {
+      return false;
+    }
+    return std::find(refused_.begin(), refused_.end(), std::make_pair(start, pitch)) ==
+           refused_.end();
+  }
+
+ private:
+  std::map<int, int8_t> bar_degree_;
+  std::vector<std::pair<Tick, uint8_t>> refused_;
+  std::vector<Tick> refused_onsets_;
+};
+
+constexpr Tick kReturnMid = 4 * TICKS_PER_BAR;
+constexpr int kReturnMaxLeap = 7;
+constexpr uint8_t kReturnLow = 55;
+constexpr uint8_t kReturnHigh = 84;
+
+/// An eight-bar chorus at tick 0 whose midpoint bars are not its head.
+/// Head: C5 E5 G5- | E5 D5 C5-, or with @p chant_head a C5 chant then B4-.
+/// Midpoint as composed: G4 A4 B4 C5- | D5- B4-. @p before_mid is the note the
+/// return's first note has to join.
+std::vector<NoteEvent> chorusWithoutAReturn(bool chant_head, uint8_t before_mid) {
+  std::vector<NoteEvent> notes;
+  auto add = [&notes](Tick start, Tick length, uint8_t pitch) {
+    notes.push_back(NoteEventTestHelper::create(start, length, pitch, 90));
+  };
+  if (chant_head) {
+    for (int k = 0; k < 4; ++k) {
+      add(k * TICK_EIGHTH, TICK_EIGHTH, 72);
+      notes.back().is_syllabic_subdivision = true;
+    }
+    add(TICK_HALF, TICK_HALF, 71);
+  } else {
+    add(0, TICK_QUARTER, 72);
+    add(TICK_QUARTER, TICK_QUARTER, 76);
+    add(TICK_HALF, TICK_HALF, 79);
+  }
+  add(TICKS_PER_BAR, TICK_QUARTER, 76);
+  add(TICKS_PER_BAR + TICK_QUARTER, TICK_QUARTER, 74);
+  add(TICKS_PER_BAR + TICK_HALF, TICK_HALF, 72);
+  add(2 * TICKS_PER_BAR, TICKS_PER_BAR, 69);
+  add(3 * TICKS_PER_BAR, TICKS_PER_BAR, before_mid);
+  add(kReturnMid, TICK_EIGHTH, 67);
+  add(kReturnMid + TICK_EIGHTH, TICK_EIGHTH, 69);
+  add(kReturnMid + TICK_QUARTER, TICK_QUARTER, 71);
+  add(kReturnMid + TICK_HALF, TICK_HALF, 72);
+  add(kReturnMid + TICKS_PER_BAR, TICK_HALF, 74);
+  add(kReturnMid + TICKS_PER_BAR + TICK_HALF, TICK_HALF, 71);
+  add(6 * TICKS_PER_BAR, TICKS_PER_BAR, 72);
+  return notes;
+}
+
+/// One sung note as (onset inside its bar, pitch, length).
+using SungNote = std::tuple<Tick, int, Tick>;
+
+std::vector<SungNote> barOf(const std::vector<NoteEvent>& line, int bar) {
+  const Tick from = static_cast<Tick>(bar) * TICKS_PER_BAR;
+  std::vector<SungNote> out;
+  for (const auto& note : line) {
+    if (note.start_tick >= from && note.start_tick < from + TICKS_PER_BAR) {
+      out.emplace_back(note.start_tick - from, note.note, note.duration);
+    }
+  }
+  return out;
+}
+
+void returnHead(std::vector<NoteEvent>& notes, const IHarmonyContext& harmony,
+                const std::vector<NoteEvent>* locked_to = nullptr) {
+  returnChorusHead(notes, 0, 8, harmony, locked_to, kReturnMaxLeap, kReturnLow, kReturnHigh);
+}
+
+TEST(ReturnChorusHeadTest, TheMidpointBarsBecomeTheHead) {
+  ReturnHarmony harmony;
+  std::vector<NoteEvent> notes = chorusWithoutAReturn(false, 67);
+  const std::vector<NoteEvent> composed = notes;
+
+  returnHead(notes, harmony);
+
+  EXPECT_EQ(barOf(notes, 4), barOf(composed, 0));
+  EXPECT_EQ(barOf(notes, 5), barOf(composed, 1));
+  for (int bar : {0, 1, 2, 3, 6, 7}) {
+    EXPECT_EQ(barOf(notes, bar), barOf(composed, bar)) << "bar " << bar << " is not the return's";
+  }
+}
+
+TEST(ReturnChorusHeadTest, ABarOverAnotherChordKeepsWhatWasComposed) {
+  // The head's second bar was written over I and the midpoint's is over IV, so
+  // its pitches answer a chord that is not sounding there: the listener keeps
+  // the composed bar, rhythm included, and hears the hook in the first bar only.
+  ReturnHarmony harmony;
+  harmony.setBarDegree(5, 3);
+  std::vector<NoteEvent> notes = chorusWithoutAReturn(false, 67);
+  const std::vector<NoteEvent> composed = notes;
+
+  returnHead(notes, harmony);
+
+  EXPECT_EQ(barOf(notes, 4), barOf(composed, 0));
+  EXPECT_EQ(barOf(notes, 5), barOf(composed, 5));
+}
+
+TEST(ReturnChorusHeadTest, UnderALockedRhythmOnlyABarWithTheHeadsRhythmReturns) {
+  ReturnHarmony harmony;
+  std::vector<NoteEvent> notes = chorusWithoutAReturn(false, 67);
+  const std::vector<NoteEvent> composed = notes;
+  // The rhythm the vocal is locked to strikes the midpoint's first bar
+  // differently from the head's and its second bar the same.
+  const std::vector<NoteEvent> axis = {
+      NoteEventTestHelper::create(0, TICK_HALF, 60, 90),
+      NoteEventTestHelper::create(TICK_HALF, TICK_HALF, 60, 90),
+      NoteEventTestHelper::create(TICKS_PER_BAR, TICKS_PER_BAR, 60, 90),
+      NoteEventTestHelper::create(kReturnMid, TICK_QUARTER, 60, 90),
+      NoteEventTestHelper::create(kReturnMid + TICK_QUARTER, TICK_HALF, 60, 90),
+      NoteEventTestHelper::create(kReturnMid + TICKS_PER_BAR, TICKS_PER_BAR, 60, 90),
+  };
+
+  returnHead(notes, harmony, &axis);
+
+  EXPECT_EQ(barOf(notes, 4), barOf(composed, 4));
+  EXPECT_EQ(barOf(notes, 5), barOf(composed, 1));
+}
+
+TEST(ReturnChorusHeadTest, AHeadOpeningOnAChantReturnsAsOneRun) {
+  // C4 before the midpoint is an octave under the chant, past the leap bound.
+  ReturnHarmony harmony;
+  std::vector<NoteEvent> notes = chorusWithoutAReturn(true, 60);
+
+  returnHead(notes, harmony);
+
+  const std::vector<SungNote> returned = barOf(notes, 4);
+  ASSERT_EQ(returned.size(), 5u);
+  const int chant = std::get<1>(returned[0]);
+  EXPECT_NE(chant, 72) << "the chant kept a pitch its place refuses";
+  EXPECT_LE(std::abs(chant - 60), kReturnMaxLeap);
+  for (size_t k = 0; k < 4; ++k) {
+    EXPECT_EQ(std::get<0>(returned[k]), k * TICK_EIGHTH);
+    EXPECT_EQ(std::get<1>(returned[k]), chant) << "chant note " << k << " left the run";
+  }
+  for (const auto& note : notes) {
+    if (note.start_tick >= kReturnMid && note.start_tick < kReturnMid + TICK_HALF) {
+      EXPECT_TRUE(note.is_syllabic_subdivision);
+    }
+  }
+}
+
+TEST(ReturnChorusHeadTest, APitchAnotherTrackRefusesTakesAPlaceItAccepts) {
+  ReturnHarmony harmony;
+  harmony.refuse(kReturnMid + TICK_QUARTER, 76);
+  std::vector<NoteEvent> notes = chorusWithoutAReturn(false, 67);
+  const std::vector<SungNote> head = barOf(notes, 0);
+
+  returnHead(notes, harmony);
+
+  const std::vector<SungNote> returned = barOf(notes, 4);
+  ASSERT_EQ(returned.size(), head.size());
+  EXPECT_EQ(returned[0], head[0]);
+  EXPECT_EQ(returned[2], head[2]);
+  EXPECT_EQ(std::get<0>(returned[1]), std::get<0>(head[1]));
+  EXPECT_NE(std::get<1>(returned[1]), 76);
+  EXPECT_TRUE(isScaleTone(std::get<1>(returned[1]) % 12));
+  EXPECT_LE(std::abs(std::get<1>(returned[1]) - 76), 12);
+}
+
+TEST(ReturnChorusHeadTest, ANoteTheOtherTracksLeaveNoPlaceForIsLeftOut) {
+  ReturnHarmony harmony;
+  harmony.refuseEveryPitchAt(kReturnMid + TICK_QUARTER);
+  std::vector<NoteEvent> notes = chorusWithoutAReturn(false, 67);
+  const std::vector<SungNote> head = barOf(notes, 0);
+
+  returnHead(notes, harmony);
+
+  EXPECT_EQ(barOf(notes, 4), (std::vector<SungNote>{head[0], head[2]}));
+  EXPECT_EQ(barOf(notes, 5), barOf(notes, 1));
+}
+
+TEST(ReturnChorusHeadTest, ASeamWithNoPlaceKeepsTheComposedBar) {
+  // G3 before the midpoint: nothing within the leap bound of it is also within
+  // the bound of the head's second note, so the first bar cannot be seated.
+  ReturnHarmony harmony;
+  std::vector<NoteEvent> notes = chorusWithoutAReturn(false, 55);
+  const std::vector<NoteEvent> composed = notes;
+
+  returnHead(notes, harmony);
+
+  EXPECT_EQ(barOf(notes, 4), barOf(composed, 4));
+  EXPECT_EQ(barOf(notes, 5), barOf(composed, 1));
+}
+
+TEST(ReturnChorusHeadTest, AShortChorusIsLeftAlone) {
+  ReturnHarmony harmony;
+  std::vector<NoteEvent> notes = {
+      NoteEventTestHelper::create(0, TICK_QUARTER, 72, 90),
+      NoteEventTestHelper::create(2 * TICKS_PER_BAR, TICK_QUARTER, 67, 90),
+  };
+
+  returnChorusHead(notes, 0, 4, harmony, nullptr, kReturnMaxLeap, kReturnLow, kReturnHigh);
+
+  ASSERT_EQ(notes.size(), 2u);
+  EXPECT_EQ(notes[1].note, 67);
+}
+
+TEST(ReturnChorusHeadTest, TheBarThatAloneHoldsTheChorusPeakKeepsWhatWasComposed) {
+  // The head tops out on G5. A midpoint bar climbing past it is the chorus's
+  // climax, which the return may not take; the other midpoint bar still returns.
+  // With the same note below the head's top the bar is an answer like any other.
+  for (uint8_t climb : {uint8_t{81}, uint8_t{77}}) {
+    ReturnHarmony harmony;
+    std::vector<NoteEvent> notes = chorusWithoutAReturn(false, 67);
+    for (auto& note : notes) {
+      if (note.start_tick == kReturnMid + TICKS_PER_BAR + TICK_HALF) note.note = climb;
+    }
+    const std::vector<NoteEvent> composed = notes;
+
+    returnHead(notes, harmony);
+
+    EXPECT_EQ(barOf(notes, 4), barOf(composed, 0)) << "climb " << int{climb};
+    EXPECT_EQ(barOf(notes, 5), barOf(composed, climb > 79 ? 5 : 1)) << "climb " << int{climb};
+  }
+}
+
+TEST(ReturnChorusHeadTest, TheReturnBeginsAPhrase) {
+  // The same head and the same composed midpoint in choruses of 8, 12 and 16
+  // bars. Bars 5 and 9 open a hook-and-answer pair and take the head; bar 7 of
+  // a twelve-bar chorus is the third bar of its pair and keeps what was composed.
+  for (uint8_t bars : {uint8_t{8}, uint8_t{12}, uint8_t{16}}) {
+    const int mid = bars / 2;
+    ReturnHarmony harmony;
+    std::vector<NoteEvent> notes;
+    for (int bar = 0; bar < bars; ++bar) {
+      const Tick at = static_cast<Tick>(bar) * TICKS_PER_BAR;
+      if (bar == 0) {
+        notes.push_back(NoteEventTestHelper::create(at, TICK_HALF, 72, 90));
+        notes.push_back(NoteEventTestHelper::create(at + TICK_HALF, TICK_HALF, 76, 90));
+      } else if (bar == 1) {
+        notes.push_back(NoteEventTestHelper::create(at, TICK_HALF, 74, 90));
+        notes.push_back(NoteEventTestHelper::create(at + TICK_HALF, TICK_QUARTER, 72, 90));
+      } else {
+        notes.push_back(NoteEventTestHelper::create(at, TICK_QUARTER, 69, 90));
+        notes.push_back(NoteEventTestHelper::create(at + TICK_QUARTER, TICK_HALF, 67, 90));
+      }
+    }
+    const std::vector<NoteEvent> composed = notes;
+
+    returnChorusHead(notes, 0, bars, harmony, nullptr, kReturnMaxLeap, kReturnLow, kReturnHigh);
+
+    const bool returns = bars != 12;
+    EXPECT_EQ(barOf(notes, mid), barOf(composed, returns ? 0 : mid)) << int{bars} << " bars";
+    EXPECT_EQ(barOf(notes, mid + 1), barOf(composed, returns ? 1 : mid + 1))
+        << int{bars} << " bars";
+  }
+}
+
+TEST(RefrainReturnPickupTest, AnEntryAtTheRunCapRefusesItsOwnPitch) {
+  // Target a whole step under a C5 entry over I: C5 is the nearest chord tone.
+  // When the entry already opens a run at the cap, two more C5 would pass it,
+  // so the pickup takes the next chord tone, G4.
+  constexpr Tick kEntry = 8 * TICKS_PER_BAR + TICK_QUARTER;
+  for (int run : {1, kVocalMaxSamePitchRun}) {
+    ReturnHarmony harmony;
+    std::vector<NoteEvent> notes;
+    for (int k = 0; k < run; ++k) {
+      notes.push_back(NoteEventTestHelper::create(kEntry + k * TICK_QUARTER, TICK_QUARTER, 72, 90));
+    }
+    notes.push_back(NoteEventTestHelper::create(kEntry + run * TICK_QUARTER, TICK_QUARTER, 74, 90));
+
+    addRefrainReturnPickup(notes, 8 * TICKS_PER_BAR, harmony, kReturnLow, kReturnHigh,
+                           kReturnMaxLeap);
+
+    ASSERT_EQ(notes.size(), static_cast<size_t>(run) + 3) << "run " << run;
+    EXPECT_EQ(notes[0].start_tick, kEntry - TICK_EIGHTH);
+    EXPECT_EQ(notes[1].start_tick, kEntry - TICK_SIXTEENTH);
+    EXPECT_EQ(notes[0].note, run == 1 ? 72 : 67) << "run " << run;
+    EXPECT_EQ(notes[1].note, notes[0].note);
+  }
+}
+
+TEST(RefrainReturnPickupTest, WithNoPitchEveryQuestionAcceptsNothingIsWritten) {
+  constexpr Tick kEntry = 8 * TICKS_PER_BAR + TICK_QUARTER;
+  ReturnHarmony harmony;
+  harmony.refuseEveryPitchAt(kEntry - TICK_EIGHTH);
+  std::vector<NoteEvent> notes = {NoteEventTestHelper::create(kEntry, TICK_QUARTER, 72, 90)};
+
+  addRefrainReturnPickup(notes, 8 * TICKS_PER_BAR, harmony, kReturnLow, kReturnHigh,
+                         kReturnMaxLeap);
+
+  EXPECT_EQ(notes.size(), 1u);
+}
+
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+TEST(ReturnChorusHeadTest, AReturnedNoteSaysWhatItReplaced) {
+  ReturnHarmony harmony;
+  std::vector<NoteEvent> notes = chorusWithoutAReturn(false, 67);
+
+  returnHead(notes, harmony);
+
+  // The answer sang G4 on the downbeat the head sings C5 on.
+  const auto first = std::find_if(notes.begin(), notes.end(), [](const NoteEvent& note) {
+    return note.start_tick == kReturnMid;
+  });
+  ASSERT_NE(first, notes.end());
+  ASSERT_EQ(first->transform_count, 1);
+  EXPECT_EQ(first->transform_steps[0].type, TransformStepType::HookReturn);
+  EXPECT_EQ(first->transform_steps[0].input_pitch, 67);
+  EXPECT_EQ(first->transform_steps[0].output_pitch, 72);
+  EXPECT_EQ(first->prov_original_pitch, 67);
+  EXPECT_STREQ(transformStepTypeToString(TransformStepType::HookReturn), "hook_return");
+}
+#endif  // MIDISKETCH_NOTE_PROVENANCE
+
+struct ReturnCase {
+  const char* locked;  ///< none | same | differs (the first midpoint bar)
+  const char* chord;   ///< same | differs (the second midpoint bar)
+  const char* seam;    ///< joins | leap (into the first midpoint bar)
+  const char* head;    ///< plain | chant
+  const char* tracks;  ///< accept | refuse_pitch | refuse_tick
+};
+
+// Pairwise covering array over the five inputs (10 rows, every pair of values).
+const ReturnCase kReturnCases[] = {
+    {"same", "same", "joins", "chant", "accept"},
+    {"differs", "differs", "leap", "plain", "accept"},
+    {"same", "differs", "leap", "chant", "refuse_tick"},
+    {"none", "same", "leap", "plain", "refuse_pitch"},
+    {"none", "same", "joins", "plain", "refuse_tick"},
+    {"differs", "same", "leap", "plain", "refuse_pitch"},
+    {"same", "differs", "joins", "plain", "refuse_pitch"},
+    {"differs", "differs", "joins", "chant", "refuse_tick"},
+    {"none", "differs", "leap", "chant", "refuse_pitch"},
+    {"none", "same", "joins", "chant", "accept"},
+};
+
+TEST(ReturnChorusHeadTest, EveryCombinationReturnsWholeBarsOrKeepsThem) {
+  for (const ReturnCase& c : kReturnCases) {
+    SCOPED_TRACE(std::string(c.locked) + "/" + c.chord + "/" + c.seam + "/" + c.head + "/" +
+                 c.tracks);
+    const auto is = [](const char* value, const char* expected) {
+      return std::string(value) == expected;
+    };
+    const bool chant = is(c.head, "chant");
+    ReturnHarmony harmony;
+    if (is(c.chord, "differs")) harmony.setBarDegree(5, 3);
+    if (is(c.tracks, "refuse_pitch")) harmony.refuse(kReturnMid + TICK_QUARTER, chant ? 72 : 76);
+    if (is(c.tracks, "refuse_tick")) {
+      harmony.refuseEveryPitchAt(kReturnMid + TICKS_PER_BAR + TICK_QUARTER);
+    }
+    std::vector<NoteEvent> notes = chorusWithoutAReturn(chant, is(c.seam, "leap") ? 55 : 67);
+    const std::vector<NoteEvent> composed = notes;
+
+    std::vector<NoteEvent> axis;
+    for (int bar : {0, 1, 4, 5}) {
+      const Tick at = static_cast<Tick>(bar) * TICKS_PER_BAR;
+      axis.push_back(NoteEventTestHelper::create(at, TICK_HALF, 60, 90));
+      const Tick second = (bar == 4 && is(c.locked, "differs")) ? TICK_QUARTER : TICK_HALF;
+      axis.push_back(NoteEventTestHelper::create(at + second, TICK_QUARTER, 60, 90));
+    }
+    returnHead(notes, harmony, is(c.locked, "none") ? nullptr : &axis);
+
+    // A midpoint bar is the head's bar, less a note the other tracks left no
+    // place for, or it is the composed bar untouched.
+    const bool expect_head[2] = {!is(c.locked, "differs") && is(c.seam, "joins"),
+                                 is(c.chord, "same")};
+    for (int bar = 0; bar < 2; ++bar) {
+      const std::vector<SungNote> sung = barOf(notes, 4 + bar);
+      if (!expect_head[bar]) {
+        EXPECT_EQ(sung, barOf(composed, 4 + bar)) << "midpoint bar " << bar;
+        continue;
+      }
+      const std::vector<SungNote> head = barOf(composed, bar);
+      EXPECT_GE(sung.size() + 1, head.size()) << "midpoint bar " << bar;
+      for (const SungNote& note : sung) {
+        const bool head_onset = std::any_of(
+            head.begin(), head.end(),
+            [&note](const SungNote& entry) { return std::get<0>(entry) == std::get<0>(note); });
+        EXPECT_TRUE(head_onset) << "midpoint bar " << bar << " sings an onset the head lacks";
+      }
+    }
+    for (int bar : {0, 1, 2, 6, 7}) {
+      EXPECT_EQ(barOf(notes, bar), barOf(composed, bar)) << "bar " << bar;
+    }
+    for (size_t idx = 0; idx < notes.size(); ++idx) {
+      const NoteEvent& note = notes[idx];
+      if (note.start_tick < kReturnMid || note.start_tick >= kReturnMid + 2 * TICKS_PER_BAR) {
+        continue;
+      }
+      EXPECT_TRUE(harmony.isConsonantWithOtherTracks(note.note, note.start_tick, note.duration,
+                                                     TrackRole::Vocal))
+          << "tick " << note.start_tick;
+      if (idx + 1 < notes.size()) {
+        EXPECT_LE(note.start_tick + note.duration, notes[idx + 1].start_tick);
+      }
+    }
+  }
 }
 
 // ============================================================================

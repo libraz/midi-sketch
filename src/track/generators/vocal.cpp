@@ -103,40 +103,17 @@ static void breatheBefore(std::vector<NoteEvent>& line, Tick next_onset, Tick br
   }
 }
 
-/// Rearticulate a bridge chord tone on the half-beat before the refrain's first sung note.
-static void addRefrainReturnPickup(const NoteEvent& entry, std::vector<NoteEvent>& output,
-                                   const IHarmonyContext& harmony, uint8_t low, uint8_t high,
-                                   int max_interval) {
-  const Tick start = entry.start_tick - TICK_EIGHTH;
-  const ChordTones tones = melody::vocalSnapTonesAt(harmony, start);
-  const ChordTones next_tones = melody::vocalSnapTonesAt(harmony, start + TICK_SIXTEENTH);
-  const int target_pitch = entry.note - 2;
-  int best_distance = 128;
-  int pickup_pitch = -1;
-  for (int pitch = low; pitch <= high; ++pitch) {
-    const int distance = std::abs(pitch - target_pitch);
-    const int pc = getPitchClass(pitch);
-    if (distance >= best_distance || std::abs(pitch - entry.note) > max_interval ||
-        !melody::isPitchClassInSet(tones, pc) || !melody::isPitchClassInSet(next_tones, pc) ||
-        !harmony.isConsonantWithOtherTracks(pitch, start, TICK_EIGHTH, TrackRole::Vocal)) {
-      continue;
-    }
-    best_distance = distance;
-    pickup_pitch = pitch;
+/// The vocal-free bridge a short refrain return sounds over, or nullptr.
+static const Section* refrainBridgeOf(const GeneratorParams& params,
+                                      const std::vector<Section>& sections) {
+  if (!params.short_refrain_return || params.paradigm != GenerationParadigm::RhythmSync) {
+    return nullptr;
   }
-  if (pickup_pitch < 0) return;
-
-  for (Tick tick : {start, start + TICK_SIXTEENTH}) {
-    auto pickup = createNoteWithoutHarmony(tick, TICK_SIXTEENTH, pickup_pitch,
-                                           vel::scale(entry.velocity, 0.85f));
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-    pickup.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
-    pickup.prov_chord_degree = harmony.getChordDegreeAt(tick);
-    pickup.prov_lookup_tick = tick;
-    pickup.prov_original_pitch = pickup_pitch;
-#endif
-    output.push_back(pickup);
-  }
+  const auto bridge = std::find_if(sections.begin(), sections.end(), [](const Section& s) {
+    return s.type == SectionType::Bridge && s.drop_style == ChorusDropStyle::Continuous &&
+           !hasTrack(s.track_mask, TrackMask::Vocal);
+  });
+  return bridge != sections.end() ? &*bridge : nullptr;
 }
 
 // =============================================================================
@@ -346,7 +323,8 @@ void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, Mi
                                            float velocity_scale, uint8_t effective_vocal_low,
                                            uint8_t effective_vocal_high,
                                            const std::vector<SectionCeiling>& section_ceilings,
-                                           std::vector<PhraseStart> phrase_starts) const {
+                                           std::vector<PhraseStart> phrase_starts,
+                                           const MidiTrack* rhythm_axis) const {
   // Apply section-end sustain - extend final notes of each section
   applySectionEndSustain(all_notes, song.arrangement().sections(), harmony);
 
@@ -664,6 +642,37 @@ void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, Mi
   // to avoid double registration and ensure MidiTrack and HarmonyContext are in sync
   // The gestures are drawn here; the generator renders them from the finished notes.
   decideVocalPitchBends(all_notes, params, rng);
+
+  // The chorus returns to its hook at the midpoint. Nothing after this writes a
+  // vocal pitch, so what the head sings here is what the return sings.
+  // The entry pickup of a short refrain return is laid on the returned line, so
+  // the return never repeats it.
+  const std::vector<NoteEvent>* locked_to = params.paradigm == GenerationParadigm::RhythmSync &&
+                                                    rhythm_axis != nullptr && !rhythm_axis->empty()
+                                                ? &rhythm_axis->notes()
+                                                : nullptr;
+  const int max_leap =
+      melody::getEffectiveMaxInterval(SectionType::Chorus, melody::resolveContextMaxLeap(params));
+  const Section* refrain_bridge = refrainBridgeOf(params, song.arrangement().sections());
+  for (const auto& section : song.arrangement().sections()) {
+    if (section.type != SectionType::Chorus) continue;
+    uint8_t low = effective_vocal_low;
+    uint8_t high = effective_vocal_high;
+    for (const auto& sc : section_ceilings) {
+      if (sc.start_tick == section.start_tick) {
+        low = sc.low;
+        high = sc.high;
+      }
+    }
+    if (params.hook_intensity != HookIntensity::Off) {
+      returnChorusHead(all_notes, section.start_tick, section.bars, harmony, locked_to, max_leap,
+                       low, high);
+    }
+    if (refrain_bridge && params.melody_params.use_leading_tone &&
+        section.start_tick == refrain_bridge->endTick()) {
+      addRefrainReturnPickup(all_notes, section.start_tick, harmony, low, high, max_leap);
+    }
+  }
   for (const auto& note : all_notes) {
     track.addNote(note);
   }
@@ -726,14 +735,7 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   SectionType prev_vocal_section_type = SectionType::Intro;
 
   const auto& arrangement = song.arrangement().sections();
-  const Section* refrain_bridge = nullptr;
-  if (params.short_refrain_return && params.paradigm == GenerationParadigm::RhythmSync) {
-    const auto bridge = std::find_if(arrangement.begin(), arrangement.end(), [](const Section& s) {
-      return s.type == SectionType::Bridge && s.drop_style == ChorusDropStyle::Continuous &&
-             !hasTrack(s.track_mask, TrackMask::Vocal);
-    });
-    if (bridge != arrangement.end()) refrain_bridge = &*bridge;
-  }
+  const Section* refrain_bridge = refrainBridgeOf(params, arrangement);
 
   // How each section type's phrases enter, and the room the section before keeps for it.
   auto entryOf = [&](SectionType type) {
@@ -1429,12 +1431,6 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       if (note.start_tick >= section_end) {
         continue;
       }
-      if (ni == 0 && refrain_bridge && params.melody_params.use_leading_tone &&
-          section.type == SectionType::Chorus && section_start == refrain_bridge->endTick()) {
-        addRefrainReturnPickup(
-            section_notes.front(), all_notes, harmony, section_vocal_low, section_vocal_high,
-            melody::getEffectiveMaxInterval(section.type, melody::resolveContextMaxLeap(params)));
-      }
       all_notes.push_back(note);
     }
 
@@ -1453,7 +1449,7 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   // pitch constraints, same-pitch breaks, and pitch bend expressions
   postProcessVocalNotes(all_notes, track, song, params, harmony, rng, velocity_scale,
                         effective_vocal_low, effective_vocal_high, section_ceilings,
-                        std::move(phrase_starts));
+                        std::move(phrase_starts), ctx.motif_track);
 }
 
 }  // namespace midisketch

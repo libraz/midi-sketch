@@ -298,6 +298,7 @@ bool isPitchMove(TransformStepType type) {
     case TransformStepType::RegisterLift:
     case TransformStepType::LastNoteShift:
     case TransformStepType::SequenceTranspose:
+    case TransformStepType::HookReturn:
       return true;
     default:
       return false;

@@ -6,6 +6,7 @@
 #include "track/vocal/vocal_helpers.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "core/chord_utils.h"
 #include "core/i_chord_lookup.h"
@@ -18,6 +19,7 @@
 #include "core/velocity_helper.h"
 #include "track/melody/melody_utils.h"
 #include "track/vocal/phrase_cache.h"
+#include "track/vocal/vocal_post_process.h"
 #include "track/vocal/vocal_recitation.h"
 
 namespace midisketch {
@@ -395,6 +397,339 @@ void restateChorusHead(std::vector<NoteEvent>& notes, Tick section_start, uint8_
     note.recordPitchMove(TransformStepType::MotionAdjust, before, note.note);
 #endif
   }
+}
+
+namespace {
+
+/// Whether the bar at @p bar_a sounds the chords of the bar at @p bar_b.
+bool barsShareChords(const IHarmonyContext& harmony, Tick bar_a, Tick bar_b) {
+  for (Tick t = 0; t < TICKS_PER_BAR; t += TICK_SIXTEENTH) {
+    if (harmony.getChordDegreeAt(bar_a + t) != harmony.getChordDegreeAt(bar_b + t) ||
+        harmony.getChordExtensionAt(bar_a + t) != harmony.getChordExtensionAt(bar_b + t) ||
+        harmony.isSecondaryDominantAt(bar_a + t) != harmony.isSecondaryDominantAt(bar_b + t)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Whether @p line strikes the same places in the bars at @p bar_a and @p bar_b.
+bool barsShareOnsets(const std::vector<NoteEvent>& line, Tick bar_a, Tick bar_b) {
+  std::vector<Tick> a, b;
+  for (const auto& note : line) {
+    if (note.start_tick >= bar_a && note.start_tick < bar_a + TICKS_PER_BAR) {
+      a.push_back(note.start_tick - bar_a);
+    }
+    if (note.start_tick >= bar_b && note.start_tick < bar_b + TICKS_PER_BAR) {
+      b.push_back(note.start_tick - bar_b);
+    }
+  }
+  std::sort(a.begin(), a.end());
+  a.erase(std::unique(a.begin(), a.end()), a.end());
+  std::sort(b.begin(), b.end());
+  b.erase(std::unique(b.begin(), b.end()), b.end());
+  return a == b;
+}
+
+/// Marks each midpoint bar that sings the chorus's highest note where no bar
+/// outside the midpoint does.
+void markBarsHoldingThePeak(const std::vector<NoteEvent>& line, Tick section_start,
+                            uint8_t section_bars, Tick offset, bool holds[kChorusHookBars]) {
+  const Tick section_end = section_start + static_cast<Tick>(section_bars) * TICKS_PER_BAR;
+  const Tick midpoint = section_start + offset;
+  int peak_elsewhere = 0;
+  int peak_bar[kChorusHookBars] = {};
+  for (const auto& note : line) {
+    if (note.start_tick < section_start || note.start_tick >= section_end) continue;
+    const Tick bar =
+        note.start_tick < midpoint ? kChorusHookBars : (note.start_tick - midpoint) / TICKS_PER_BAR;
+    int& peak = bar < kChorusHookBars ? peak_bar[bar] : peak_elsewhere;
+    peak = std::max(peak, static_cast<int>(note.note));
+  }
+  const int peak_midpoint = *std::max_element(peak_bar, peak_bar + kChorusHookBars);
+  for (uint8_t bar = 0; bar < kChorusHookBars; ++bar) {
+    holds[bar] = peak_midpoint > peak_elsewhere && peak_bar[bar] == peak_midpoint;
+  }
+}
+
+/// Length of the same-pitch run through line[idx], counted as
+/// breakConsecutiveSamePitch counts it: a chant note neither counts nor breaks.
+int samePitchRunThrough(const std::vector<NoteEvent>& line, size_t idx) {
+  if (line[idx].is_syllabic_subdivision) return 0;
+  int len = 1;
+  for (size_t k = idx; k > 0; --k) {
+    if (line[k - 1].is_syllabic_subdivision) continue;
+    if (line[k - 1].note != line[idx].note) break;
+    ++len;
+  }
+  for (size_t k = idx + 1; k < line.size(); ++k) {
+    if (line[k].is_syllabic_subdivision) continue;
+    if (line[k].note != line[idx].note) break;
+    ++len;
+  }
+  return len;
+}
+
+/// What a returned note's place can answer differently from the head's.
+struct SeamAsk {
+  bool before;  ///< the note before it is not the head's
+  bool after;   ///< the note after it is not the head's
+  bool chord;   ///< the head's legality verdict does not carry
+};
+
+/// Whether line[idx] sung at @p pitch is accepted where the return put it.
+bool returnAccepts(std::vector<NoteEvent>& line, size_t idx, int pitch, SeamAsk ask,
+                   const IHarmonyContext& harmony, int max_leap) {
+  const uint8_t kept = line[idx].note;
+  line[idx].note = static_cast<uint8_t>(pitch);
+  bool ok = harmony.isConsonantWithOtherTracks(line[idx].note, line[idx].start_tick,
+                                               line[idx].duration, TrackRole::Vocal);
+  if (ok && ask.before && idx > 0) ok = std::abs(pitch - line[idx - 1].note) <= max_leap;
+  if (ok && ask.after && idx + 1 < line.size()) {
+    ok = std::abs(pitch - line[idx + 1].note) <= max_leap;
+  }
+  if (ok && (ask.before || ask.after)) ok = samePitchRunThrough(line, idx) <= kVocalMaxSamePitchRun;
+  if (ok && ask.chord) {
+    ok = melody::classifyVocalTone(harmony, pitch, melody::neighborhoodAt(line, idx)) !=
+         melody::ToneLegality::Illegal;
+  }
+  line[idx].note = kept;
+  return ok;
+}
+
+/// Copy the head's bars marked in @p literal over the midpoint.
+/// @return the head bar whose copy found no place at a seam, or -1.
+int copyHeadBars(std::vector<NoteEvent>& notes, Tick section_start, Tick offset,
+                 const bool literal[kChorusHookBars], const IHarmonyContext& harmony, int max_leap,
+                 uint8_t low, uint8_t high) {
+  constexpr Tick kHeadTicks = kChorusHookBars * TICKS_PER_BAR;
+  const Tick answer_start = section_start + offset;
+  auto inLiteralBar = [&](Tick tick, Tick window_start) {
+    return tick >= window_start && tick < window_start + kHeadTicks &&
+           literal[(tick - window_start) / TICKS_PER_BAR];
+  };
+
+  struct Copy {
+    NoteEvent note;
+    bool head_legal;        ///< the legality rule accepts the note where the head sings it
+    bool answered = false;  ///< the answer already sings this onset
+  };
+  std::vector<Copy> copies;
+  for (size_t idx = 0; idx < notes.size(); ++idx) {
+    if (!inLiteralBar(notes[idx].start_tick, section_start)) continue;
+    Copy copy{notes[idx], melody::classifyVocalTone(harmony, notes[idx].note,
+                                                    melody::neighborhoodAt(notes, idx)) !=
+                              melody::ToneLegality::Illegal};
+    copy.note.start_tick += offset;
+    copies.push_back(copy);
+  }
+  if (copies.empty()) return -1;
+
+  // A note the answer already sings at a head onset stays that note and takes
+  // the head's pitch and shape, so its history still says what it was.
+  std::vector<NoteEvent> kept;
+  kept.reserve(notes.size() + copies.size());
+  for (const auto& note : notes) {
+    if (!inLiteralBar(note.start_tick, answer_start)) {
+      kept.push_back(note);
+      continue;
+    }
+    auto match = std::find_if(copies.begin(), copies.end(), [&note](const Copy& copy) {
+      return copy.note.start_tick == note.start_tick;
+    });
+    if (match == copies.end()) continue;
+    NoteEvent returned = note;
+    returned.note = match->note.note;
+    returned.duration = match->note.duration;
+    returned.velocity = match->note.velocity;
+    returned.is_syllabic_subdivision = match->note.is_syllabic_subdivision;
+    returned.bend_decisions = match->note.bend_decisions;
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+    if (returned.note != note.note) {
+      returned.recordPitchMove(TransformStepType::HookReturn, note.note, returned.note);
+    }
+#endif
+    match->note = returned;
+    match->answered = true;
+  }
+  for (auto& copy : copies) {
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+    if (!copy.answered) {
+      copy.note.recordPitchMove(TransformStepType::HookReturn, copy.note.note, copy.note.note);
+    }
+#endif
+    kept.push_back(copy.note);
+  }
+  notes = std::move(kept);
+  NoteTimeline::sortByStartTick(notes);
+
+  const Tick first_tick = copies.front().note.start_tick;
+  const Tick last_tick = copies.back().note.start_tick;
+  Tick run_end = 0;  // last onset of the chant run already asked
+  for (const auto& copy : copies) {
+    const Tick tick = copy.note.start_tick;
+    size_t idx = 0;
+    while (idx < notes.size() && notes[idx].start_tick != tick) ++idx;
+    if (idx >= notes.size()) continue;
+    const int bar = static_cast<int>((tick - answer_start) / TICKS_PER_BAR);
+    const bool first = tick == first_tick, last = tick == last_tick;
+    const int own = notes[idx].note;
+
+    if (notes[idx].is_syllabic_subdivision) {
+      // A chant run moves as one, or the bar is not the head's.
+      if (run_end != 0 && tick <= run_end) continue;
+      bool accepted = true;
+      for (size_t k = idx; k < notes.size() && notes[k].is_syllabic_subdivision &&
+                           notes[k].note == own && notes[k].start_tick <= last_tick;
+           ++k) {
+        run_end = notes[k].start_tick;
+        accepted = accepted && returnAccepts(notes, k, own,
+                                             SeamAsk{notes[k].start_tick == first_tick,
+                                                     notes[k].start_tick == last_tick, false},
+                                             harmony, max_leap);
+      }
+      if (accepted) continue;
+      if (!moveHeldRun(notes, idx, idx > 0 ? static_cast<int>(notes[idx - 1].note) : -1, max_leap,
+                       low, high, harmony, TransformStepType::HookReturn)) {
+        return bar;
+      }
+      continue;
+    }
+
+    const SeamAsk seam{first, last, (first || last) && copy.head_legal};
+    if (returnAccepts(notes, idx, own, seam, harmony, max_leap)) continue;
+    // Nearest scale pitch that both neighbours, the chord and the other tracks
+    // accept, the side of the neighbour the head did not have first.
+    const int toward = (last && !first && idx + 1 < notes.size()) ? notes[idx + 1].note
+                       : idx > 0                                  ? notes[idx - 1].note
+                                                                  : own;
+    int best = -1;
+    for (int distance = 1; distance <= 12 && best < 0; ++distance) {
+      const int near_side = toward >= own ? distance : -distance;
+      for (int delta : {near_side, -near_side}) {
+        const int candidate = own + delta;
+        if (candidate < low || candidate > high || !isScaleTone(candidate % 12)) continue;
+        if (!returnAccepts(notes, idx, candidate, SeamAsk{true, true, true}, harmony, max_leap)) {
+          continue;
+        }
+        best = candidate;
+        break;
+      }
+    }
+    if (best >= 0) {
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+      notes[idx].recordPitchMove(TransformStepType::HookReturn, static_cast<uint8_t>(own),
+                                 static_cast<uint8_t>(best));
+#endif
+      notes[idx].note = static_cast<uint8_t>(best);
+    } else if (!harmony.isConsonantWithOtherTracks(notes[idx].note, notes[idx].start_tick,
+                                                   notes[idx].duration, TrackRole::Vocal)) {
+      // Nothing the other tracks accept: the return is sung without this note.
+      notes.erase(notes.begin() + static_cast<std::ptrdiff_t>(idx));
+    } else {
+      return bar;
+    }
+  }
+
+  // The return keeps the head's onsets; a note sounding into the next is cut there.
+  for (size_t idx = 0; idx + 1 < notes.size(); ++idx) {
+    const Tick next = notes[idx + 1].start_tick;
+    if (next < answer_start || notes[idx].start_tick >= answer_start + kHeadTicks) continue;
+    if (notes[idx].start_tick + notes[idx].duration > next) {
+      notes[idx].duration = next - notes[idx].start_tick;
+    }
+  }
+  return -1;
+}
+
+}  // namespace
+
+void returnChorusHead(std::vector<NoteEvent>& notes, Tick section_start, uint8_t section_bars,
+                      const IHarmonyContext& harmony, const std::vector<NoteEvent>* locked_to,
+                      int max_leap, uint8_t low, uint8_t high) {
+  if (section_bars < kChorusHeadRestateMinBars || notes.empty()) return;
+  // The return begins a phrase: a midpoint that is not a whole number of
+  // hook-and-answer pairs from the chorus's start is mid-phrase and keeps what
+  // was composed.
+  if ((section_bars / 2) % (2 * kChorusHookBars) != 0) return;
+  NoteTimeline::sortByStartTick(notes);
+  const Tick offset = static_cast<Tick>(section_bars / 2) * TICKS_PER_BAR;
+
+  // What else the return may not take: a bar over another chord, a bar off the
+  // locked rhythm, a bar that alone holds the chorus's highest note, and (found
+  // below) a bar whose seam has no place.
+  bool holds_peak[kChorusHookBars];
+  markBarsHoldingThePeak(notes, section_start, section_bars, offset, holds_peak);
+  bool literal[kChorusHookBars];
+  for (uint8_t bar = 0; bar < kChorusHookBars; ++bar) {
+    const Tick head_bar = section_start + bar * TICKS_PER_BAR;
+    literal[bar] =
+        !holds_peak[bar] && barsShareChords(harmony, head_bar, head_bar + offset) &&
+        (locked_to == nullptr || barsShareOnsets(*locked_to, head_bar, head_bar + offset));
+  }
+  // A bar whose return finds no place at a seam keeps what was composed there,
+  // and the remaining bars are returned again against that neighbour.
+  for (uint8_t attempt = 0; attempt <= kChorusHookBars; ++attempt) {
+    std::vector<NoteEvent> returned = notes;
+    const int refused =
+        copyHeadBars(returned, section_start, offset, literal, harmony, max_leap, low, high);
+    if (refused < 0) {
+      notes = std::move(returned);
+      return;
+    }
+    literal[refused] = false;
+  }
+}
+
+void addRefrainReturnPickup(std::vector<NoteEvent>& notes, Tick section_start,
+                            const IHarmonyContext& harmony, uint8_t low, uint8_t high,
+                            int max_interval) {
+  NoteTimeline::sortByStartTick(notes);
+  const auto first = std::find_if(notes.begin(), notes.end(), [section_start](const NoteEvent& n) {
+    return n.start_tick >= section_start;
+  });
+  if (first == notes.end()) return;
+  const NoteEvent entry = *first;
+  // The pickup's two notes join whatever same-pitch run the entry opens.
+  int run_with_pickup = 2;
+  for (auto it = first; it != notes.end(); ++it) {
+    if (it->is_syllabic_subdivision) continue;
+    if (it->note != entry.note) break;
+    ++run_with_pickup;
+  }
+
+  const Tick start = entry.start_tick - TICK_EIGHTH;
+  const ChordTones tones = melody::vocalSnapTonesAt(harmony, start);
+  const ChordTones next_tones = melody::vocalSnapTonesAt(harmony, start + TICK_SIXTEENTH);
+  const int target_pitch = entry.note - 2;
+  int best_distance = 128;
+  int pickup_pitch = -1;
+  for (int pitch = low; pitch <= high; ++pitch) {
+    const int distance = std::abs(pitch - target_pitch);
+    const int pc = getPitchClass(pitch);
+    if (distance >= best_distance || std::abs(pitch - entry.note) > max_interval ||
+        (pitch == entry.note && run_with_pickup > kVocalMaxSamePitchRun) ||
+        !melody::isPitchClassInSet(tones, pc) || !melody::isPitchClassInSet(next_tones, pc) ||
+        !harmony.isConsonantWithOtherTracks(pitch, start, TICK_EIGHTH, TrackRole::Vocal)) {
+      continue;
+    }
+    best_distance = distance;
+    pickup_pitch = pitch;
+  }
+  if (pickup_pitch < 0) return;
+
+  for (Tick tick : {start, start + TICK_SIXTEENTH}) {
+    auto pickup = createNoteWithoutHarmony(tick, TICK_SIXTEENTH, pickup_pitch,
+                                           vel::scale(entry.velocity, 0.85f));
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+    pickup.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
+    pickup.prov_chord_degree = harmony.getChordDegreeAt(tick);
+    pickup.prov_lookup_tick = tick;
+    pickup.prov_original_pitch = pickup_pitch;
+#endif
+    notes.push_back(pickup);
+  }
+  NoteTimeline::sortByStartTick(notes);
 }
 
 int headLiftPitch(const std::vector<NoteEvent>& notes, size_t idx, uint8_t ceiling) {
