@@ -41,8 +41,7 @@ class PianoRollTest : public ::testing::Test {
 
 // Canon progression over two bars: bar 0 is I, bar 1 is V.
 ChordProgressionTracker canonTracker() {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.start_tick = 0;
   section.bars = 2;
   section.name = "Chorus";

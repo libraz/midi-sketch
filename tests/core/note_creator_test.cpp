@@ -23,8 +23,7 @@ class NoteCreatorTest : public ::testing::Test {
  protected:
   void SetUp() override {
     // Create a basic arrangement with one 8-bar Chorus
-    Section chorus;
-    chorus.type = SectionType::Chorus;
+    Section chorus(SectionType::Chorus);
     chorus.start_tick = 0;
     chorus.bars = 8;
     chorus.name = "Chorus";
@@ -138,8 +137,7 @@ TEST_F(NoteCreatorTest, CreateNoteNoCollision) {
 }
 
 TEST_F(NoteCreatorTest, GetMaxSafeEndUsesCurrentChordDegreeForTritoneContext) {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.start_tick = 0;
   section.bars = 1;
   section.name = "Chorus";
@@ -163,8 +161,7 @@ TEST_F(NoteCreatorTest, GetMaxSafeEndUsesCurrentChordDegreeForTritoneContext) {
 }
 
 TEST_F(NoteCreatorTest, MaxSafeEndPreservesRegisteredWideTonicMajorSeventhColour) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = 1;
   section.start_tick = 0;
@@ -632,8 +629,7 @@ TEST_F(NoteCreatorTest, PreserveContourPreference) {
 class VocalDoublingSpanTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    Section chorus;
-    chorus.type = SectionType::Chorus;
+    Section chorus(SectionType::Chorus);
     chorus.start_tick = 0;
     chorus.bars = 8;
     chorus.name = "Chorus";

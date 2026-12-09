@@ -231,8 +231,7 @@ TEST(MotifRiffCoherenceTest, LeadDnaRestatesTheFirstChorusInEveryChorusButTheLas
 
   std::vector<Section> sections;
   for (int idx = 0; idx < 3; ++idx) {
-    Section chorus;
-    chorus.type = SectionType::Chorus;
+    Section chorus(SectionType::Chorus);
     chorus.bars = 4;
     chorus.start_bar = static_cast<Tick>(idx) * 4;
     chorus.start_tick = chorus.start_bar * TICKS_PER_BAR;

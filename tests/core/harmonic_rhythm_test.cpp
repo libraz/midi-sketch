@@ -49,8 +49,7 @@ TEST(HarmonicRhythmTest, SlowAtAboveThreshold) {
 
 TEST(HarmonicRhythmInfoTest, ExplicitHarmonicRhythmUsesDense) {
   // Section with harmonic_rhythm=0.5 should use Dense regardless of type
-  Section section{};
-  section.type = SectionType::Intro;  // Intro normally maps to Slow
+  Section section(SectionType::Intro);  // Intro normally maps to Slow
   section.harmonic_rhythm = 0.5f;
 
   auto info = HarmonicRhythmInfo::forSection(section, Mood::StraightPop);
@@ -58,8 +57,7 @@ TEST(HarmonicRhythmInfoTest, ExplicitHarmonicRhythmUsesDense) {
 }
 
 TEST(HarmonicRhythmInfoTest, ExplicitDenseEnablesDoubleAtPhraseEnd) {
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.harmonic_rhythm = 0.5f;
 
   auto info = HarmonicRhythmInfo::forSection(section, Mood::StraightPop);
@@ -68,8 +66,7 @@ TEST(HarmonicRhythmInfoTest, ExplicitDenseEnablesDoubleAtPhraseEnd) {
 }
 
 TEST(HarmonicRhythmInfoTest, ExplicitNonDenseDisablesDoubleAtPhraseEnd) {
-  Section section{};
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.harmonic_rhythm = 1.0f;
 
   auto info = HarmonicRhythmInfo::forSection(section, Mood::StraightPop);
@@ -79,8 +76,7 @@ TEST(HarmonicRhythmInfoTest, ExplicitNonDenseDisablesDoubleAtPhraseEnd) {
 
 TEST(HarmonicRhythmInfoTest, FallbackIntroIsSlow) {
   // Section with harmonic_rhythm=0 (not set) falls back to type-based
-  Section section{};
-  section.type = SectionType::Intro;
+  Section section(SectionType::Intro);
   section.harmonic_rhythm = 0.0f;
 
   auto info = HarmonicRhythmInfo::forSection(section, Mood::StraightPop);
@@ -88,8 +84,7 @@ TEST(HarmonicRhythmInfoTest, FallbackIntroIsSlow) {
 }
 
 TEST(HarmonicRhythmInfoTest, FallbackAIsNormal) {
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.harmonic_rhythm = 0.0f;
 
   auto info = HarmonicRhythmInfo::forSection(section, Mood::StraightPop);
@@ -97,8 +92,7 @@ TEST(HarmonicRhythmInfoTest, FallbackAIsNormal) {
 }
 
 TEST(HarmonicRhythmInfoTest, FallbackChorusNonBalladIsDense) {
-  Section section{};
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.harmonic_rhythm = 0.0f;
 
   auto info = HarmonicRhythmInfo::forSection(section, Mood::StraightPop);
@@ -106,8 +100,7 @@ TEST(HarmonicRhythmInfoTest, FallbackChorusNonBalladIsDense) {
 }
 
 TEST(HarmonicRhythmInfoTest, FallbackChorusBalladIsNormal) {
-  Section section{};
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.harmonic_rhythm = 0.0f;
 
   auto info = HarmonicRhythmInfo::forSection(section, Mood::Ballad);

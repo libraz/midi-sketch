@@ -85,9 +85,7 @@ bool isChordToneAt(const NoteEvent& note, const IHarmonyContext& harmony) {
 
 // Helper to create a section
 Section makeSection(SectionType type, uint8_t bars, Tick start_tick) {
-  Section sec;
-  sec.type = type;
-  declareTypeEnergy(sec);
+  Section sec(type);
   sec.bars = bars;
   sec.start_tick = start_tick;
   return sec;
@@ -95,9 +93,7 @@ Section makeSection(SectionType type, uint8_t bars, Tick start_tick) {
 
 // Helper to create a Chorus section
 Section makeChorusSection(uint8_t bars, Tick start_tick) {
-  Section sec;
-  sec.type = SectionType::Chorus;
-  declareTypeEnergy(sec);
+  Section sec(SectionType::Chorus);
   sec.bars = bars;
   sec.start_tick = start_tick;
   sec.vocal_density = VocalDensity::Full;
@@ -840,8 +836,7 @@ TEST(AuxTest, MelodicHookUsesMinorThirdForMinorChord) {
   ctx.chord_degree = 5;  // vi = A minor in C major.
   ctx.section_end = TICKS_PER_BAR * 2;
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = ctx.section_start;
   section.bars = 2;
 

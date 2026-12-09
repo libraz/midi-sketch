@@ -19,8 +19,7 @@ namespace {
 
 // Helper to create a section with specific exit pattern
 Section makeSection(SectionType type, uint8_t bars, Tick start_tick, ExitPattern exit_pattern) {
-  Section section;
-  section.type = type;
+  Section section(type);
   section.name = "Test";
   section.bars = bars;
   section.start_bar = start_tick / TICKS_PER_BAR;

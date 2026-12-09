@@ -34,8 +34,7 @@ namespace {
 constexpr uint8_t kSectionBars = 4;
 
 Arrangement fixtureArrangement() {
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = kSectionBars;
   section.start_bar = 0;

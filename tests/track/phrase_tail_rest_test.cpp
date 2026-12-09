@@ -73,8 +73,7 @@ TEST(PhraseTailHelperTest, IsLastBar) {
 
 TEST(PhraseTailIterationTest, BarContextExposesPhraseTailRest) {
   // Build a simple 8-bar section with phrase_tail_rest=true
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.name = "Chorus";
   section.bars = 8;
   section.start_bar = 0;
@@ -112,8 +111,7 @@ TEST(PhraseTailIterationTest, BarContextExposesPhraseTailRest) {
 }
 
 TEST(PhraseTailIterationTest, DefaultPhraseTailRestIsFalse) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = 8;
   section.start_bar = 0;

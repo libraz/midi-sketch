@@ -106,8 +106,7 @@ TEST(CollisionDetectorQueriesTest, ARegisteredBorrowedMaj7OwnsItsSeventh) {
 // is refused by all of them even when the chord is a registered maj7, and the
 // wide spacing that excuses it is excused by all of them.
 TEST(CollisionDetectorQueriesTest, TheThreeQueriesAgreeOnALowBassMajorSeventh) {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.start_tick = 0;
   section.bars = 1;
   section.name = "Chorus";
@@ -141,8 +140,7 @@ TEST(CollisionDetectorQueriesTest, TheThreeQueriesAgreeOnALowBassMajorSeventh) {
 // A note that starts under one chord and rings into the next is judged against
 // the chord sounding where it meets the other note, by every query alike.
 TEST(CollisionDetectorQueriesTest, TheThreeQueriesJudgeACrossingNoteAgainstTheChordAtTheOverlap) {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.start_tick = 0;
   section.bars = 2;
   section.name = "Chorus";

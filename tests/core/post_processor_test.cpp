@@ -56,16 +56,12 @@ class ChorusDropTest : public ::testing::Test {
  protected:
   void SetUp() override {
     // Create B section followed by Chorus
-    Section b_section;
-    b_section.type = SectionType::B;
-    declareTypeEnergy(b_section);
+    Section b_section(SectionType::B);
     b_section.start_tick = 0;
     b_section.bars = 8;
     b_section.name = "B";
 
-    Section chorus;
-    chorus.type = SectionType::Chorus;
-    declareTypeEnergy(chorus);
+    Section chorus(SectionType::Chorus);
     chorus.start_tick = 8 * TICKS_PER_BAR;
     chorus.bars = 8;
     chorus.name = "Chorus";
@@ -152,9 +148,7 @@ TEST_F(ChorusDropTest, PipelineIncludesAuxInDropZone) {
 }
 
 TEST(PostProcessingPipelineTest, GradualBuildEntryDoesNotFadeLeadVocal) {
-  Section intro;
-  intro.type = SectionType::Intro;
-  declareTypeEnergy(intro);
+  Section intro(SectionType::Intro);
   intro.start_tick = 0;
   intro.bars = 2;
   intro.entry_pattern = EntryPattern::GradualBuild;
@@ -260,13 +254,11 @@ TEST_F(ChorusDropTest, DrumTrackRemainsUnaffected) {
 
 TEST_F(ChorusDropTest, OnlyAffectsBToChorusTransition) {
   // Create A -> B section (no Chorus following)
-  Section a_section;
-  a_section.type = SectionType::A;
+  Section a_section(SectionType::A);
   a_section.start_tick = 0;
   a_section.bars = 8;
 
-  Section b_section;
-  b_section.type = SectionType::B;
+  Section b_section(SectionType::B);
   b_section.start_tick = 8 * TICKS_PER_BAR;
   b_section.bars = 8;
 
@@ -299,8 +291,7 @@ TEST_F(ChorusDropTest, OnlyAffectsBToChorusTransition) {
 class RitDecrescendoTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    Section outro;
-    outro.type = SectionType::Outro;
+    Section outro(SectionType::Outro);
     outro.start_tick = 0;
     outro.bars = 8;
     outro.name = "Outro";
@@ -349,8 +340,7 @@ TEST_F(RitDecrescendoTest, VelocityDecrescendo) {
 }
 
 TEST_F(RitDecrescendoTest, OnlyAffectsOutroSection) {
-  Section a_section;
-  a_section.type = SectionType::A;
+  Section a_section(SectionType::A);
   a_section.start_tick = 0;
   a_section.bars = 8;
 
@@ -383,13 +373,12 @@ TEST_F(RitDecrescendoTest, OnlyAffectsOutroSection) {
 class EnhancedFinalHitTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    section_.type = SectionType::Outro;
     section_.start_tick = 0;
     section_.bars = 4;
     section_.exit_pattern = ExitPattern::FinalHit;
   }
 
-  Section section_;
+  Section section_{SectionType::Outro};
   /// Permissive harmony: nothing clashes, no chord change, no boundary. Each
   /// test states the one constraint it is about on top of that.
   test::StubHarmonyContext harmony_;
@@ -771,8 +760,7 @@ TEST(EnhancedFinalHitCorpusTest, NoSectionEndsOnAChordVoiceFromTheChordBefore) {
 TEST_F(EnhancedFinalHitTest, OnlyAppliesWhenExitPatternIsFinalHit) {
   // Should not modify tracks if exit_pattern is not FinalHit
 
-  Section other_section;
-  other_section.type = SectionType::Outro;
+  Section other_section(SectionType::Outro);
   other_section.start_tick = 0;
   other_section.bars = 4;
   other_section.exit_pattern = ExitPattern::None;
@@ -820,13 +808,12 @@ TEST_F(EnhancedFinalHitTest, AddsMissingKickOnFinalBeat) {
 class SustainPatternTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    section_.type = SectionType::B;
     section_.start_tick = 0;
     section_.bars = 4;
     section_.exit_pattern = ExitPattern::Sustain;
   }
 
-  Section section_;
+  Section section_{SectionType::B};
 };
 
 TEST_F(SustainPatternTest, ExtendsSingleNoteToSectionEnd) {
@@ -955,18 +942,15 @@ TEST_F(SustainPatternTest, HandlesNotesOutsideLastBar) {
 TEST(PostProcessorIntegrationTest, ChorusDropAndRitDecrescendoDoNotInterfere) {
   // Test that both effects can be applied to different sections without conflict
 
-  Section b_section;
-  b_section.type = SectionType::B;
+  Section b_section(SectionType::B);
   b_section.start_tick = 0;
   b_section.bars = 8;
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 8 * TICKS_PER_BAR;
   chorus.bars = 8;
 
-  Section outro;
-  outro.type = SectionType::Outro;
+  Section outro(SectionType::Outro);
   outro.start_tick = 16 * TICKS_PER_BAR;
   outro.bars = 4;
 
@@ -1250,8 +1234,7 @@ TEST(MicroTimingTest, VocalTimingVariesByPhrasePosition) {
 
   // Create 4-bar section
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1308,8 +1291,7 @@ TEST(MicroTimingTest, BassAlwaysLaysBack) {
   MidiTrack vocal, bass, drums;
 
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1407,8 +1389,7 @@ TEST(MicroTimingTest, DriveFeelAffectsVocalPhraseOffsets) {
   MidiTrack vocal, bass, drums;
 
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1430,8 +1411,7 @@ TEST(MicroTimingTest, ANotePlayedLateEndsByTheArrangementsEnd) {
   MidiTrack vocal, bass, drums;
 
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::Outro;
+  Section section(SectionType::Outro);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1479,8 +1459,7 @@ TEST(PostProcessorTest, HighPitchTimingDelay) {
   MidiTrack vocal, bass, drums;
 
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1510,8 +1489,7 @@ TEST(PostProcessorTest, LeapLandingTimingDelay) {
   MidiTrack vocal, bass, drums;
 
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1542,8 +1520,7 @@ TEST(PostProcessorTest, PostBreathSoftStart) {
   MidiTrack vocal, bass, drums;
 
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1579,8 +1556,7 @@ TEST(PostProcessorTest, HumanBodyTimingCombined) {
   MidiTrack vocal, bass, drums;
 
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1605,8 +1581,7 @@ TEST(PostProcessorTest, HumanBodyTimingCombined) {
 // ============================================================================
 
 TEST(PostProcessorTest, FixMotifHarmonyClashesUsesFinalAccompanimentState) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 1;
   Arrangement arrangement({section});
@@ -2017,8 +1992,7 @@ TEST(PostProcessorTest, RegressionIdolHyperSeed88888) {
 // blocked too, so the crossing has no consonant answer and is kept -- a crossing
 // is a warning, a moved note that clashes is deleted by the harmony sweep.
 TEST(PostProcessorTest, FixMotifVocalClashesKeepsACrossingTheOctaveShiftWouldTurnIntoAClash) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 1;
   Arrangement arrangement({section});
@@ -2406,20 +2380,18 @@ class PerSectionDropStyleTest : public ::testing::Test {
  protected:
   void SetUp() override {
     // Create B section with explicit drop_style followed by Chorus
-    b_section_.type = SectionType::B;
     b_section_.start_tick = 0;
     b_section_.bars = 8;
     b_section_.name = "B";
     b_section_.drop_style = ChorusDropStyle::None;  // Will be set per-test
 
-    chorus_.type = SectionType::Chorus;
     chorus_.start_tick = 8 * TICKS_PER_BAR;
     chorus_.bars = 8;
     chorus_.name = "Chorus";
   }
 
-  Section b_section_;
-  Section chorus_;
+  Section b_section_{SectionType::B};
+  Section chorus_{SectionType::Chorus};
 };
 
 TEST_F(PerSectionDropStyleTest, UsesSectionDropStyleWhenSet) {
@@ -2547,8 +2519,7 @@ TEST_F(PerSectionDropStyleTest, DrumHitAddsCrashAtChorusEntry) {
 
 TEST_F(PerSectionDropStyleTest, NoneDropStyleSkipsSection) {
   // Non-B section with explicit None drop_style should be skipped
-  Section interlude;
-  interlude.type = SectionType::Interlude;
+  Section interlude(SectionType::Interlude);
   interlude.start_tick = 0;
   interlude.bars = 4;
   interlude.drop_style = ChorusDropStyle::None;  // Explicit None
@@ -2571,8 +2542,7 @@ TEST_F(PerSectionDropStyleTest, NoneDropStyleSkipsSection) {
 
 TEST_F(PerSectionDropStyleTest, ExplicitDropStyleOnInterludeIsApplied) {
   // Interlude with explicit Dramatic drop_style should be processed
-  Section interlude;
-  interlude.type = SectionType::Interlude;
+  Section interlude(SectionType::Interlude);
   interlude.start_tick = 0;
   interlude.bars = 4;
   interlude.drop_style = ChorusDropStyle::Dramatic;  // Explicit Dramatic
@@ -2601,25 +2571,21 @@ TEST_F(PerSectionDropStyleTest, ExplicitDropStyleOnInterludeIsApplied) {
 
 TEST_F(PerSectionDropStyleTest, MultipleSectionsWithDifferentDropStyles) {
   // Test multiple B sections with different drop styles
-  Section b1;
-  b1.type = SectionType::B;
+  Section b1(SectionType::B);
   b1.start_tick = 0;
   b1.bars = 8;
   b1.drop_style = ChorusDropStyle::Subtle;
 
-  Section chorus1;
-  chorus1.type = SectionType::Chorus;
+  Section chorus1(SectionType::Chorus);
   chorus1.start_tick = 8 * TICKS_PER_BAR;
   chorus1.bars = 8;
 
-  Section b2;
-  b2.type = SectionType::B;
+  Section b2(SectionType::B);
   b2.start_tick = 16 * TICKS_PER_BAR;
   b2.bars = 8;
   b2.drop_style = ChorusDropStyle::Dramatic;
 
-  Section chorus2;
-  chorus2.type = SectionType::Chorus;
+  Section chorus2(SectionType::Chorus);
   chorus2.start_tick = 24 * TICKS_PER_BAR;
   chorus2.bars = 8;
 
@@ -3035,8 +3001,7 @@ class ArrangementHolesTest : public ::testing::Test {
 
 TEST_F(ArrangementHolesTest, ChorusMaxPeakMutesBackgroundFinalTwoBeats) {
   // 8-bar chorus with Max peak level
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 8;
   chorus.peak_level = PeakLevel::Max;
@@ -3069,8 +3034,7 @@ TEST_F(ArrangementHolesTest, ChorusMaxPeakMutesBackgroundFinalTwoBeats) {
 }
 
 TEST_F(ArrangementHolesTest, ChorusNonMaxPeakNotAffected) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 8;
   chorus.peak_level = PeakLevel::None;  // Not Max
@@ -3088,8 +3052,7 @@ TEST_F(ArrangementHolesTest, ChorusNonMaxPeakNotAffected) {
 }
 
 TEST_F(ArrangementHolesTest, BridgeMutesFirstTwoBeats) {
-  Section bridge;
-  bridge.type = SectionType::Bridge;
+  Section bridge(SectionType::Bridge);
   bridge.start_tick = 0;
   bridge.bars = 4;
   song_.setArrangement(Arrangement({bridge}));
@@ -3128,8 +3091,7 @@ TEST_F(ArrangementHolesTest, EmptySectionsDoNothing) {
 }
 
 TEST_F(ArrangementHolesTest, VocalNotAffected) {
-  Section bridge;
-  bridge.type = SectionType::Bridge;
+  Section bridge(SectionType::Bridge);
   bridge.start_tick = 0;
   bridge.bars = 4;
   song_.setArrangement(Arrangement({bridge}));
@@ -3142,8 +3104,7 @@ TEST_F(ArrangementHolesTest, VocalNotAffected) {
 }
 
 TEST_F(ArrangementHolesTest, DrumsNotAffected) {
-  Section bridge;
-  bridge.type = SectionType::Bridge;
+  Section bridge(SectionType::Bridge);
   bridge.start_tick = 0;
   bridge.bars = 4;
   song_.setArrangement(Arrangement({bridge}));
@@ -3452,8 +3413,7 @@ TEST(PostProcessorTest, FixMotifRepeatedPitchesRejectsCloseSecondsAgainstAux) {
 }
 
 TEST(PostProcessorTest, SectionVelocityHumanizationUsesSingleCappedPass) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 1;
 

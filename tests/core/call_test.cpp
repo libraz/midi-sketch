@@ -177,29 +177,25 @@ TEST_F(CallSystemTest, InsertCallSections_MixBreakHasVocalDensityNone) {
 TEST_F(CallSystemTest, InsertCallSections_PreservesExistingDensityPercent) {
   std::vector<Section> sections;
 
-  Section intro;
-  intro.type = SectionType::Intro;
+  Section intro(SectionType::Intro);
   intro.name = "intro";
   intro.bars = 4;
   intro.density_percent = 61;
   sections.push_back(intro);
 
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.name = "verse";
   verse.bars = 8;
   verse.density_percent = 73;
   sections.push_back(verse);
 
-  Section chorus_one;
-  chorus_one.type = SectionType::Chorus;
+  Section chorus_one(SectionType::Chorus);
   chorus_one.name = "chorus_one";
   chorus_one.bars = 8;
   chorus_one.density_percent = 97;
   sections.push_back(chorus_one);
 
-  Section chorus_two;
-  chorus_two.type = SectionType::Chorus;
+  Section chorus_two(SectionType::Chorus);
   chorus_two.name = "chorus_two";
   chorus_two.bars = 8;
   chorus_two.density_percent = 88;

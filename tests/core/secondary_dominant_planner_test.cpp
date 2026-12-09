@@ -232,15 +232,13 @@ TEST(SecondaryDominantPlannerTest, Dom7ChordTonesAtSecondaryDominant) {
 }
 
 TEST(SecondaryDominantPlannerTest, ChorusBoundaryTargetsNextSectionFirstChord) {
-  Section prechorus{};
-  prechorus.type = SectionType::B;
+  Section prechorus(SectionType::B);
   prechorus.name = "B";
   prechorus.bars = 4;
   prechorus.start_bar = 0;
   prechorus.start_tick = 0;
 
-  Section chorus{};
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.name = "CHORUS";
   chorus.bars = 4;
   chorus.start_bar = 4;
@@ -268,14 +266,12 @@ TEST(SecondaryDominantPlannerTest, ChorusBoundaryTargetsNextSectionFirstChord) {
 // in the new one, so the dominant has to be spelled a fifth above the chorus's
 // sounding first chord, whatever degree the chorus opens on.
 TEST(SecondaryDominantPlannerTest, KeyChangeChorusIsPreparedByTheDominantOfTheNewKey) {
-  Section prechorus{};
-  prechorus.type = SectionType::B;
+  Section prechorus(SectionType::B);
   prechorus.name = "B";
   prechorus.bars = 4;
   prechorus.start_tick = 0;
 
-  Section chorus{};
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.name = "CHORUS";
   chorus.bars = 4;
   chorus.start_bar = 4;
@@ -365,8 +361,7 @@ TEST(SecondaryDominantPlannerTest, GeneratedKeyChangeIsPreparedInTheNewKey) {
 }
 
 TEST(SecondaryDominantPlannerTest, BSectionUsesAdjacentTimelineEntriesForSecondaryDominants) {
-  Section prechorus{};
-  prechorus.type = SectionType::B;
+  Section prechorus(SectionType::B);
   prechorus.name = "B";
   prechorus.bars = 8;
   prechorus.start_tick = 0;

@@ -332,8 +332,7 @@ TEST(MelodyDesignerTest, ConsequentOpensOnItsAntecedentsRhythm) {
 /// One eight-bar A section over a single chord.
 void initSingleChord(HarmonyContext& harmony, int8_t degree) {
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.bars = 8;
   section.start_tick = 0;
   section.name = "A";
@@ -452,8 +451,7 @@ TEST(PhraseLandingTest, TheLandingNoteCarriesItsClose) {
 TEST(PhraseLandingTest, ASyllabicSplitLeavesTheCloseOnItsLastPiece) {
   MelodyDesigner designer;
   HarmonyContext harmony;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.bars = 8;
   section.start_tick = 0;
   harmony.initialize(Arrangement({section}), getChordProgression(0), Mood::StraightPop);
@@ -617,8 +615,7 @@ TEST(MelodyDesignerTest, SectionPhrasesLandOnTheirChord) {
 /// One eight-bar A section whose bars alternate two chords.
 void initChordPair(HarmonyContext& harmony, int8_t leaving, int8_t arriving) {
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.bars = 8;
   section.start_tick = 0;
   section.name = "A";
@@ -815,8 +812,7 @@ TEST(MelodyDesignerTest, GenerateMelodyPhraseContinuity) {
 TEST(MelodyDesignerTest, APhraseReachingPastTheCeilingDoesNotOpenPinnedToIt) {
   HarmonyContext harmony;
   std::vector<Section> sections;
-  Section a_section;
-  a_section.type = SectionType::A;
+  Section a_section(SectionType::A);
   a_section.bars = 8;
   a_section.start_tick = 0;
   a_section.name = "A";
@@ -1986,8 +1982,7 @@ TEST(MelodyDesignerTest, TernaryTemplateGeneratesNotes) {
   HarmonyContext harmony;
 
   std::vector<Section> sections;
-  Section b_section;
-  b_section.type = SectionType::B;
+  Section b_section(SectionType::B);
   b_section.bars = 8;
   b_section.start_tick = 0;
   b_section.name = "B";
@@ -2060,8 +2055,7 @@ TEST(MelodyDesignerTest, BinaryTemplateGeneratesNotes) {
   HarmonyContext harmony;
 
   std::vector<Section> sections;
-  Section a_section;
-  a_section.type = SectionType::A;
+  Section a_section(SectionType::A);
   a_section.bars = 8;
   a_section.start_tick = 0;
   a_section.name = "A";
@@ -2092,8 +2086,7 @@ TEST(MelodyDesignerTest, BalladMoodGeneratesNotes) {
   HarmonyContext harmony;
 
   std::vector<Section> sections;
-  Section a_section;
-  a_section.type = SectionType::A;
+  Section a_section(SectionType::A);
   a_section.bars = 8;
   a_section.start_tick = 0;
   a_section.name = "A";
@@ -2120,8 +2113,7 @@ TEST(MelodyDesignerTest, ChorusSectionGeneratesNotes) {
   HarmonyContext harmony;
 
   std::vector<Section> sections;
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 8;
   chorus.start_tick = 0;
   chorus.name = "CHORUS";
@@ -2146,8 +2138,7 @@ TEST(MelodyDesignerTest, EvaluatedWinnerDefinesCachedChorusHead) {
   MelodyDesigner designer;
   HarmonyContext harmony;
 
-  Section first;
-  first.type = SectionType::Chorus;
+  Section first(SectionType::Chorus);
   first.bars = 8;
   first.start_tick = 0;
   first.name = "CHORUS 1";
@@ -2548,8 +2539,7 @@ TEST(MelodyDesignerTest, BreathAfterHighLoadPhrase) {
   HarmonyContext harmony;
 
   std::vector<Section> sections;
-  Section a_section;
-  a_section.type = SectionType::A;
+  Section a_section(SectionType::A);
   a_section.bars = 8;
   a_section.start_tick = 0;
   a_section.name = "A";
@@ -2598,15 +2588,13 @@ TEST(MelodyDesignerTest, BreathBeforeChorusEntry) {
 
   // Create arrangement with B -> Chorus transition
   std::vector<Section> sections;
-  Section b_section;
-  b_section.type = SectionType::B;
+  Section b_section(SectionType::B);
   b_section.bars = 4;
   b_section.start_tick = 0;
   b_section.name = "B";
   sections.push_back(b_section);
 
-  Section chorus_section;
-  chorus_section.type = SectionType::Chorus;
+  Section chorus_section(SectionType::Chorus);
   chorus_section.bars = 8;
   chorus_section.start_tick = TICKS_PER_BAR * 4;
   chorus_section.name = "CHORUS";
@@ -2650,8 +2638,7 @@ TEST(MelodyDesignerTest, HighPitchPhraseAffectsBreath) {
   HarmonyContext harmony;
 
   std::vector<Section> sections;
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 8;
   chorus.start_tick = 0;
   chorus.name = "CHORUS";

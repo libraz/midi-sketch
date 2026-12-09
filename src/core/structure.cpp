@@ -110,13 +110,11 @@ void assignExitPatterns(std::vector<Section>& sections) {
 
 /// @brief A form-built section with its type's default densities; ticks are laid out later.
 Section makePatternSection(SectionType type, uint8_t bars) {
-  Section section;
-  section.type = type;
+  Section section(type);
   section.name = getSectionTypeName(type);
   section.bars = bars;
   section.vocal_density = getVocalDensityForType(type);
   section.backing_density = getBackingDensityForType(type);
-  declareTypeEnergy(section);
   if (type == SectionType::Intro) {
     section.entry_pattern = EntryPattern::Stagger;
   }
@@ -689,14 +687,12 @@ void insertCallSections(std::vector<Section>& sections, IntroChant intro_chant,
                         MixPattern mix_pattern, uint16_t bpm) {
   // 1. Insert Chant after Intro
   if (intro_chant != IntroChant::None) {
-    Section chant;
-    chant.type = SectionType::Chant;
+    Section chant(SectionType::Chant);
     chant.bars = calcIntroChantBars(intro_chant, bpm);
     chant.name = (intro_chant == IntroChant::Gachikoi) ? "Gachikoi" : "Shout";
     chant.vocal_density = getVocalDensityForType(SectionType::Chant);
     chant.backing_density = getBackingDensityForType(SectionType::Chant);
     chant.density_percent = getSectionProperties(SectionType::Chant).default_density_percent;
-    declareTypeEnergy(chant);
 
     // Find Intro and insert after it
     auto it = std::find_if(sections.begin(), sections.end(),
@@ -724,14 +720,12 @@ void insertCallSections(std::vector<Section>& sections, IntroChant intro_chant,
         existing.name = mix_name;
         existing.track_mask = existing.track_mask | TrackMask::SE;
       } else {
-        Section mix;
-        mix.type = SectionType::MixBreak;
+        Section mix(SectionType::MixBreak);
         mix.bars = mix_bars;
         mix.name = mix_name;
         mix.vocal_density = getVocalDensityForType(SectionType::MixBreak);
         mix.backing_density = getBackingDensityForType(SectionType::MixBreak);
         mix.density_percent = getSectionProperties(SectionType::MixBreak).default_density_percent;
-        declareTypeEnergy(mix);
         sections.insert(chorus_it, mix);
       }
     }
@@ -898,8 +892,7 @@ std::vector<Section> flowSections(const ProductionBlueprint& blueprint) {
   for (uint8_t i = 0; i < blueprint.section_count; ++i) {
     const SectionSlot& slot = blueprint.section_flow[i];
 
-    Section section;
-    section.type = slot.type;
+    Section section(slot.type);
     section.name = getSectionTypeName(slot.type);
     section.bars = slot.bars;
     section.start_bar = current_bar;

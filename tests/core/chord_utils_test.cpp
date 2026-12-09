@@ -479,8 +479,7 @@ TEST(ChordUtilsVoicingTest, VoicingClusterAnswersOnTheSamePredicate) {
 namespace {
 
 Arrangement singleSection() {
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = 4;
   section.start_bar = 0;

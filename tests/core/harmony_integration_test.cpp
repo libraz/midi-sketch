@@ -30,8 +30,7 @@ namespace {
 int getPitchClass(uint8_t note) { return note % 12; }
 
 TEST(HarmonyContextRegistrationTest, CompletedTrackReplacesProvisionalNoteRegistrations) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.bars = 1;
   Arrangement arrangement({section});
   HarmonyContext harmony;
@@ -1353,8 +1352,7 @@ TEST(HarmonyContextDenseRhythm, ExtraChangeNeverSplitsTheBarAStatementOpensOn) {
 
 TEST(HarmonyContextDenseRhythm, MidBarChordChangeInChorus) {
   // Create 8-bar Chorus section
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.name = "CHORUS";
   chorus.bars = 8;
   chorus.start_tick = 0;
@@ -1411,8 +1409,7 @@ TEST(HarmonyContextDenseRhythm, MidBarChordChangeInChorus) {
 
 TEST(HarmonyContextDenseRhythm, BalladDoesNotSplitMidBar) {
   // Ballad mood should NOT use Dense harmonic rhythm
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.name = "CHORUS";
   chorus.bars = 8;
   chorus.start_tick = 0;
@@ -1441,8 +1438,7 @@ TEST(HarmonyContextDenseRhythm, BalladDoesNotSplitMidBar) {
 
 TEST(HarmonyContextDenseRhythm, SlowSectionsNotAffected) {
   // Intro should use Slow harmonic rhythm (2 bars per chord)
-  Section intro;
-  intro.type = SectionType::Intro;
+  Section intro(SectionType::Intro);
   intro.name = "INTRO";
   intro.bars = 4;
   intro.start_tick = 0;

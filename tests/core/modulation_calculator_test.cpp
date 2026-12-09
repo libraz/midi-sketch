@@ -17,8 +17,7 @@ namespace {
 
 // Helper to create a section
 Section makeSection(SectionType type, uint8_t bars, Tick start_tick) {
-  Section s;
-  s.type = type;
+  Section s(type);
   s.bars = bars;
   s.start_tick = start_tick;
   return s;

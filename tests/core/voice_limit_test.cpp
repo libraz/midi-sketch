@@ -350,8 +350,7 @@ namespace {
 /// The song's final bars are rewritten to close on the tonic, so a bar under
 /// test that is the song's last would not keep the progression's chord.
 Section makeClosingSection(Tick start_bar) {
-  Section sec;
-  sec.type = SectionType::B;
+  Section sec(SectionType::B);
   sec.name = "B";
   sec.bars = 2;
   sec.start_bar = start_bar;
@@ -362,8 +361,7 @@ Section makeClosingSection(Tick start_bar) {
 
 /// @brief Build a 2-bar section at tick 0 with max_moving_voices=1.
 std::vector<Section> makeFrozenBarSections() {
-  Section sec;
-  sec.type = SectionType::A;
+  Section sec(SectionType::A);
   sec.name = "A";
   sec.bars = 2;
   sec.start_bar = 0;
@@ -503,8 +501,7 @@ namespace {
 /// inside it are now longer than the music that follows them.
 std::vector<NoteEvent> applyVoiceLimitToLongMotifNote(Song& song) {
   auto params = makeVoiceLimitParams();
-  Section sec;
-  sec.type = SectionType::A;
+  Section sec(SectionType::A);
   sec.name = "A";
   sec.bars = 3;
   sec.start_bar = 0;
@@ -681,8 +678,7 @@ namespace {
 std::vector<NoteEvent> applyVoiceLimitToChordBarWithMidBarChange(Song& song, uint8_t chord_pitch,
                                                                  Tick source_duration) {
   auto params = makeVoiceLimitParams();
-  Section sec;
-  sec.type = SectionType::A;
+  Section sec(SectionType::A);
   sec.name = "A";
   sec.bars = 2;
   sec.start_bar = 0;

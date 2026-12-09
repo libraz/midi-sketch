@@ -8,7 +8,14 @@
 #include <algorithm>
 #include <cstddef>
 
+#include "core/section_properties.h"
+
 namespace midisketch {
+
+Section::Section(SectionType section_type)
+    : type(section_type),
+      energy(getSectionProperties(section_type).energy),
+      base_velocity(getSectionProperties(section_type).base_velocity) {}
 
 std::optional<Section> findFirstSection(const std::vector<Section>& sections, SectionType type) {
   for (const auto& section : sections) {

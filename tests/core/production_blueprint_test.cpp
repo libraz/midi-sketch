@@ -774,7 +774,6 @@ TEST_F(ProductionBlueprintTest, SectionEnergyEnumValues) {
   EXPECT_EQ(static_cast<uint8_t>(SectionEnergy::Medium), 1);
   EXPECT_EQ(static_cast<uint8_t>(SectionEnergy::High), 2);
   EXPECT_EQ(static_cast<uint8_t>(SectionEnergy::Peak), 3);
-  EXPECT_EQ(static_cast<uint8_t>(SectionEnergy::Unset), 0xFF);
 }
 
 TEST_F(ProductionBlueprintTest, PeakLevelEnumValues) {

@@ -101,8 +101,7 @@ TEST(DissonanceTest, AnalyzeGeneratedSong) {
 }
 
 TEST(DissonanceTest, ExactHarmonyTimelinePreservesPlannedExtensions) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 1;
   chorus.name = "Chorus";
@@ -136,8 +135,7 @@ TEST(DissonanceTest, ExactHarmonyTimelinePreservesPlannedExtensions) {
 }
 
 TEST(DissonanceTest, RegisteredWideBassMajorSeventhIsNotReportedAsClash) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 1;
   chorus.name = "Chorus";
@@ -168,8 +166,7 @@ TEST(DissonanceTest, RegisteredWideBassMajorSeventhIsNotReportedAsClash) {
 // report and generation both refuse it unless the chord owns the pair and the
 // two are 23 semitones or more apart.
 TEST(DissonanceTest, LowBassMajorSeventhIsJudgedAsGenerationJudgesIt) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 1;
   chorus.name = "Chorus";
@@ -214,8 +211,7 @@ TEST(DissonanceTest, LowBassMajorSeventhIsJudgedAsGenerationJudgesIt) {
 // Two bass notes a major seventh apart: the lower one is the bass the register
 // rule reads, whichever of the two sounds first.
 TEST(DissonanceTest, TheLowerOfTwoBassNotesIsTheOneTheRegisterRuleReads) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 1;
   chorus.name = "Chorus";
@@ -249,8 +245,7 @@ TEST(DissonanceTest, TheLowerOfTwoBassNotesIsTheOneTheRegisterRuleReads) {
 }
 
 TEST(DissonanceTest, RegisteredSecondaryDominantTritoneIsNotReportedAsClash) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 1;
   chorus.name = "Chorus";
@@ -280,8 +275,7 @@ TEST(DissonanceTest, RegisteredSecondaryDominantTritoneIsNotReportedAsClash) {
 // A secondary dominant owns the tritone between its own third and seventh and
 // no other; generation and the report give the same verdict on both.
 TEST(DissonanceTest, SecondaryDominantTritoneIsJudgedAsGenerationJudgesIt) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 1;
   verse.name = "Verse";
@@ -325,8 +319,7 @@ TEST(DissonanceTest, SecondaryDominantTritoneIsJudgedAsGenerationJudgesIt) {
 }
 
 TEST(DissonanceTest, OneTrackSustainingIntoItsOwnNextNoteIsReported) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 1;
   verse.name = "Verse";
@@ -359,8 +352,7 @@ TEST(DissonanceTest, OneTrackSustainingIntoItsOwnNextNoteIsReported) {
 }
 
 TEST(DissonanceTest, BriefVocalPassingToneUsesGenerationCollisionPolicy) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 1;
   verse.name = "Verse";
@@ -380,8 +372,7 @@ TEST(DissonanceTest, BriefVocalPassingToneUsesGenerationCollisionPolicy) {
 }
 
 TEST(DissonanceTest, PreparedSuspensionResolvingDownIsNotReportedAsClash) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 2;
   verse.name = "Verse";
@@ -406,8 +397,7 @@ TEST(DissonanceTest, PreparedSuspensionResolvingDownIsNotReportedAsClash) {
 }
 
 TEST(DissonanceTest, ExactHarmonyTimelinePreservesChordReplacement) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 1;
   chorus.name = "Chorus";
@@ -458,8 +448,7 @@ constexpr Tick kSecondaryBeatTick = TICKS_PER_BEAT * 2;
 // other pitch class reaches the analyzer as a non-chord tone.
 DissonanceReport analyzeVocalAgainstChordVoice(Tick tick, uint8_t vocal_pitch,
                                                uint8_t chord_pitch) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 1;
   verse.name = "Verse";
@@ -495,8 +484,7 @@ const DissonanceIssue* findVocalNonChordTone(const DissonanceReport& report) {
 // be tones of the chord the timeline states.
 DissonanceReport analyzeVocalAgainstExtendedChordVoice(uint8_t vocal_pitch, uint8_t chord_pitch,
                                                        ChordExtension extension) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 1;
   verse.name = "Verse";
@@ -638,8 +626,7 @@ TEST(DissonanceTest, MajorNinthAgainstChordVoiceDoesNotRaiseNonChordTone) {
 // A chorus, because a verse substitutes ii for IV before the timeline is read.
 DissonanceReport analyzeMotifOverChord(int8_t degree, ChordExtension extension, Tick tick,
                                        uint8_t motif_pitch, uint8_t chord_pitch = 0) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 2;
   chorus.name = "Chorus";
@@ -703,8 +690,7 @@ TEST(DissonanceTest, ChordNamesSpellTheChordWhoseTonesAreReported) {
 // A bass the time feel pushes a few ticks ahead of the chord it was written for
 // is that chord's root, not a non-chord tone of the chord it leaves.
 TEST(DissonanceTest, PushedBassIsJudgedAgainstTheChordItArrivesFor) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 4;
   verse.name = "Verse";
@@ -1325,8 +1311,7 @@ TEST(DissonanceTest, ContextDependentIntervalsAreJudgedOnlyAgainstAKnownChord) {
   // A tritone and a major 7th are chord tones under some harmonies and clashes
   // under others. With a chord timeline they are still reported; from a bare
   // external file, where no chord exists, they are not.
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 1;
   verse.name = "Verse";
@@ -1632,8 +1617,7 @@ TEST(DissonanceContextTest, Beat1ElevatesSeverity) {
   // Beat strength raises the severity of a context-dependent clash. That only
   // applies where the harmony is known, so this goes through the chord timeline
   // rather than the bare external-file path.
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 1;
   verse.name = "Verse";
@@ -1672,15 +1656,13 @@ TEST(DissonanceContextTest, SectionStartElevatesSeverityFurther) {
   // A close-range tritone is Medium on its own. Beat 1 of an ordinary bar leaves
   // Medium alone, while beat 1 of a section's first bar raises it to High.
   // Planting the identical clash at both positions isolates that extra step.
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.name = "A";
   verse.bars = 8;
   verse.start_bar = 0;
   verse.start_tick = 0;
 
-  Section bridge;
-  bridge.type = SectionType::B;
+  Section bridge(SectionType::B);
   bridge.name = "B";
   bridge.bars = 8;
   bridge.start_bar = 8;
@@ -1999,8 +1981,7 @@ TEST(DissonanceTest, SustainedOverChordChangeTreatsEveryPitchedTrackAlike) {
   // would report zero for the two tracks most able to hold a note into the next
   // chord. This asserts the symmetry rather than a corpus count, so it does not
   // drift when generation changes.
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 2;
   verse.name = "Verse";
@@ -2048,8 +2029,7 @@ TEST(DissonanceTest, SustainedOverChordChangeTreatsEveryPitchedTrackAlike) {
 }
 
 TEST(DissonanceTest, SustainedOverChordChangeIgnoresOverhangsUnderThePassingToneThreshold) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 2;
   verse.name = "Verse";

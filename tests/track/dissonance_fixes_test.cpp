@@ -34,8 +34,7 @@ namespace {
 
 // Helper to create a section
 Section makeSection(SectionType type, uint8_t bars, Tick start_tick) {
-  Section s;
-  s.type = type;
+  Section s(type);
   s.bars = bars;
   s.start_tick = start_tick;
   s.start_bar = static_cast<uint16_t>(start_tick / TICKS_PER_BAR);
@@ -92,7 +91,7 @@ class MotifCounterChordAwareTest : public ::testing::Test {
     ctx_.section_type = SectionType::A;
   }
 
-  Section section_;
+  Section section_{SectionType::A};
   const ChordProgression* progression_;
   HarmonyContext harmony_;
   MidiTrack vocal_track_;
@@ -178,7 +177,7 @@ class SuspensionResolutionTest : public ::testing::Test {
     harmony_.initialize(arr, *progression_, Mood::StraightPop);
   }
 
-  Section section_;
+  Section section_{SectionType::Chorus};
   const ChordProgression* progression_;
   HarmonyContext harmony_;
 };

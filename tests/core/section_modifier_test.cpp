@@ -51,7 +51,7 @@ TEST(SectionModifierTest, ModifierPropertiesTransitional) {
 // ============================================================================
 
 TEST(SectionModifierTest, GetModifiedVelocityNoModifier) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::None;
   section.modifier_intensity = 100;
 
@@ -62,7 +62,7 @@ TEST(SectionModifierTest, GetModifiedVelocityNoModifier) {
 }
 
 TEST(SectionModifierTest, GetModifiedVelocityOchisabi) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 100;
 
@@ -75,7 +75,7 @@ TEST(SectionModifierTest, GetModifiedVelocityOchisabi) {
 }
 
 TEST(SectionModifierTest, GetModifiedVelocityClimactic) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::Climactic;
   section.modifier_intensity = 100;
 
@@ -88,7 +88,7 @@ TEST(SectionModifierTest, GetModifiedVelocityClimactic) {
 }
 
 TEST(SectionModifierTest, GetModifiedVelocityTransitional) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::Transitional;
   section.modifier_intensity = 100;
 
@@ -98,7 +98,7 @@ TEST(SectionModifierTest, GetModifiedVelocityTransitional) {
 }
 
 TEST(SectionModifierTest, GetModifiedVelocityWithHalfIntensity) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 50;  // 50% intensity
 
@@ -108,7 +108,7 @@ TEST(SectionModifierTest, GetModifiedVelocityWithHalfIntensity) {
 }
 
 TEST(SectionModifierTest, GetModifiedVelocityWithZeroIntensity) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 0;  // 0% intensity = no effect
 
@@ -117,7 +117,7 @@ TEST(SectionModifierTest, GetModifiedVelocityWithZeroIntensity) {
 }
 
 TEST(SectionModifierTest, GetModifiedVelocityClampedToMinimum) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 100;
 
@@ -127,7 +127,7 @@ TEST(SectionModifierTest, GetModifiedVelocityClampedToMinimum) {
 }
 
 TEST(SectionModifierTest, GetModifiedVelocityClampedToMaximum) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::Climactic;
   section.modifier_intensity = 100;
 
@@ -141,7 +141,7 @@ TEST(SectionModifierTest, GetModifiedVelocityClampedToMaximum) {
 // ============================================================================
 
 TEST(SectionModifierTest, GetModifiedDensityNoModifier) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::None;
   section.modifier_intensity = 100;
 
@@ -150,7 +150,7 @@ TEST(SectionModifierTest, GetModifiedDensityNoModifier) {
 }
 
 TEST(SectionModifierTest, GetModifiedDensityOchisabi) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 100;
 
@@ -163,7 +163,7 @@ TEST(SectionModifierTest, GetModifiedDensityOchisabi) {
 }
 
 TEST(SectionModifierTest, GetModifiedDensityClimactic) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::Climactic;
   section.modifier_intensity = 100;
 
@@ -176,7 +176,7 @@ TEST(SectionModifierTest, GetModifiedDensityClimactic) {
 }
 
 TEST(SectionModifierTest, GetModifiedDensityClampedToMinimum) {
-  Section section;
+  Section section(SectionType::A);
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 100;
 
@@ -190,7 +190,7 @@ TEST(SectionModifierTest, GetModifiedDensityClampedToMinimum) {
 // ============================================================================
 
 TEST(SectionModifierTest, GetEffectiveDrumRoleNoModifier) {
-  Section section;
+  Section section(SectionType::A);
   section.drum_role = DrumRole::Full;
   section.modifier = SectionModifier::None;
   section.modifier_intensity = 100;
@@ -199,7 +199,7 @@ TEST(SectionModifierTest, GetEffectiveDrumRoleNoModifier) {
 }
 
 TEST(SectionModifierTest, GetEffectiveDrumRoleOchisabiHighIntensity) {
-  Section section;
+  Section section(SectionType::A);
   section.drum_role = DrumRole::Full;
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 100;
@@ -209,7 +209,7 @@ TEST(SectionModifierTest, GetEffectiveDrumRoleOchisabiHighIntensity) {
 }
 
 TEST(SectionModifierTest, GetEffectiveDrumRoleOchisabiLowIntensity) {
-  Section section;
+  Section section(SectionType::A);
   section.drum_role = DrumRole::Full;
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 40;  // < 50%
@@ -219,7 +219,7 @@ TEST(SectionModifierTest, GetEffectiveDrumRoleOchisabiLowIntensity) {
 }
 
 TEST(SectionModifierTest, GetEffectiveDrumRoleTransitional) {
-  Section section;
+  Section section(SectionType::A);
   section.drum_role = DrumRole::Full;
   section.modifier = SectionModifier::Transitional;
   section.modifier_intensity = 100;
@@ -228,7 +228,7 @@ TEST(SectionModifierTest, GetEffectiveDrumRoleTransitional) {
 }
 
 TEST(SectionModifierTest, GetEffectiveDrumRoleClimactic) {
-  Section section;
+  Section section(SectionType::A);
   section.drum_role = DrumRole::Minimal;
   section.modifier = SectionModifier::Climactic;
   section.modifier_intensity = 100;
@@ -242,7 +242,7 @@ TEST(SectionModifierTest, GetEffectiveDrumRoleClimactic) {
 // ============================================================================
 
 TEST(SectionModifierTest, GetEffectiveBackingDensityNoModifier) {
-  Section section;
+  Section section(SectionType::A);
   section.backing_density = BackingDensity::Normal;
   section.modifier = SectionModifier::None;
   section.modifier_intensity = 100;
@@ -251,7 +251,7 @@ TEST(SectionModifierTest, GetEffectiveBackingDensityNoModifier) {
 }
 
 TEST(SectionModifierTest, GetEffectiveBackingDensityOchisabi) {
-  Section section;
+  Section section(SectionType::A);
   section.backing_density = BackingDensity::Normal;
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 100;
@@ -260,7 +260,7 @@ TEST(SectionModifierTest, GetEffectiveBackingDensityOchisabi) {
 }
 
 TEST(SectionModifierTest, GetEffectiveBackingDensityClimactic) {
-  Section section;
+  Section section(SectionType::A);
   section.backing_density = BackingDensity::Normal;
   section.modifier = SectionModifier::Climactic;
   section.modifier_intensity = 100;
@@ -269,7 +269,7 @@ TEST(SectionModifierTest, GetEffectiveBackingDensityClimactic) {
 }
 
 TEST(SectionModifierTest, GetEffectiveBackingDensityLowIntensity) {
-  Section section;
+  Section section(SectionType::A);
   section.backing_density = BackingDensity::Thick;
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 40;  // < 50%
@@ -283,8 +283,7 @@ TEST(SectionModifierTest, GetEffectiveBackingDensityLowIntensity) {
 // ============================================================================
 
 TEST(SectionModifierTest, OchisabiFullEffect) {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.bars = 8;
   section.base_velocity = 80;
   section.density_percent = 100;
@@ -301,8 +300,7 @@ TEST(SectionModifierTest, OchisabiFullEffect) {
 }
 
 TEST(SectionModifierTest, ClimacticFullEffect) {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.bars = 16;
   section.base_velocity = 90;
   section.density_percent = 100;

@@ -58,8 +58,7 @@ TEST(VelocityClampTest, SectionDynamicsNeverSilencesANoteAcrossSweep) {
     for (int e = 0; e < 4; ++e) {
       for (SectionModifier modifier : kModifiers) {
         for (uint8_t note_velocity = 1; note_velocity <= 4; ++note_velocity) {
-          Section section;
-          section.type = SectionType::Outro;
+          Section section(SectionType::Outro);
           section.start_tick = 0;
           section.bars = 1;
           section.energy = static_cast<SectionEnergy>(e);

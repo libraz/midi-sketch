@@ -7,13 +7,22 @@
 
 #include <gtest/gtest.h>
 
+#include "core/section_properties.h"
+
 namespace midisketch {
 namespace {
 
+TEST(SectionConstructionTest, ASectionIsDeclaredWithItsTypesEnergyAndBaseVelocity) {
+  for (size_t type = 0; type < kSectionProperties.size(); ++type) {
+    const Section section(static_cast<SectionType>(type));
+    EXPECT_EQ(section.energy, kSectionProperties[type].energy) << "type " << type;
+    EXPECT_EQ(section.base_velocity, kSectionProperties[type].base_velocity) << "type " << type;
+  }
+}
+
 // Helper to create a section
 Section makeSection(SectionType type, uint8_t bars, Tick start_tick) {
-  Section s;
-  s.type = type;
+  Section s(type);
   s.bars = bars;
   s.start_tick = start_tick;
   return s;

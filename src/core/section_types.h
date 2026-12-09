@@ -309,11 +309,10 @@ struct KickPatternCache {
 
 /// @brief Energy level per section for A/B differentiation beyond TrackMask.
 enum class SectionEnergy : uint8_t {
-  Low = 0,      ///< Quiet (Intro, Interlude)
-  Medium = 1,   ///< Moderate (A melody)
-  High = 2,     ///< High (B melody, Bridge)
-  Peak = 3,     ///< Maximum (Chorus climax)
-  Unset = 0xFF  ///< No explicit section energy; derive from SectionType
+  Low = 0,     ///< Quiet (Intro, Interlude)
+  Medium = 1,  ///< Moderate (A melody)
+  High = 2,    ///< High (B melody, Bridge)
+  Peak = 3     ///< Maximum (Chorus climax)
 };
 
 // ============================================================================
@@ -510,7 +509,10 @@ inline ModifierProperties getModifierProperties(SectionModifier modifier) {
 
 /// @brief Represents a section in the song structure.
 struct Section {
-  SectionType type = SectionType::A;                ///< Section type
+  /// @brief A section of @p section_type, declared with that type's energy and base velocity.
+  explicit Section(SectionType section_type);
+
+  SectionType type;                                 ///< Section type
   std::string name;                                 ///< Display name (INTRO / A / B / CHORUS)
   uint8_t bars = 0;                                 ///< Number of bars
   Tick start_bar = 0;                               ///< Start position in bars
@@ -538,7 +540,7 @@ struct Section {
 
   /// @brief Section energy level (from ProductionBlueprint).
   /// Controls velocity and density beyond what TrackMask provides.
-  SectionEnergy energy = SectionEnergy::Unset;
+  SectionEnergy energy;
 
   /// @brief Peak level for intensity control (from ProductionBlueprint).
   /// Used for Chorus climax differentiation.
@@ -549,8 +551,8 @@ struct Section {
   DrumRole drum_role = DrumRole::Full;
 
   /// @brief Base velocity for this section (from ProductionBlueprint).
-  /// Range: 60-100, default 80.
-  uint8_t base_velocity = 80;
+  /// Range: 60-100.
+  uint8_t base_velocity;
 
   /// @brief Density percent for this section (from ProductionBlueprint).
   /// Range: 50-100, affects note density in all tracks.

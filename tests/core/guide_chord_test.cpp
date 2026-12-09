@@ -250,8 +250,7 @@ TEST(GuideChordTest, SecondaryDominantReflected) {
 
   // Create a simple arrangement
   std::vector<Section> sections;
-  Section s;
-  s.type = SectionType::A;
+  Section s(SectionType::A);
   s.start_tick = 0;
   s.bars = 4;
   s.peak_level = PeakLevel::None;
@@ -280,8 +279,7 @@ TEST(GuideChordTest, HarmonyContextPhantomDelegation) {
 
   // Create arrangement for initialization
   std::vector<Section> sections;
-  Section s;
-  s.type = SectionType::A;
+  Section s(SectionType::A);
   s.start_tick = 0;
   s.bars = 2;
   s.peak_level = PeakLevel::None;

@@ -170,8 +170,7 @@ TEST(ConstraintPipelineTest, ClampToPhrase_PhraseEndBeforeStart) {
 class ChordBoundaryClampTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    Section chorus;
-    chorus.type = SectionType::Chorus;
+    Section chorus(SectionType::Chorus);
     chorus.start_tick = 0;
     chorus.bars = 8;
     chorus.name = "Chorus";

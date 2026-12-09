@@ -35,8 +35,7 @@ namespace {
 
 /// @brief Build a one-bar section carrying neutral dynamics controls.
 Section neutralSection(SectionType type, Tick start_tick) {
-  Section section;
-  section.type = type;
+  Section section(type);
   section.bars = 1;
   section.start_tick = start_tick;
   section.energy = SectionEnergy::Peak;

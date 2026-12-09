@@ -131,8 +131,7 @@ TEST(BassDensityAdjustmentTest, PreservesHintedSyncopatedTresilloAndSlapPopOffbe
     track.addNote(NoteEventBuilder::create(TICK_EIGHTH, TICK_EIGHTH, 55, 80));
     track.addNote(NoteEventBuilder::create(TICK_QUARTER, TICK_EIGHTH, 48, 100));
 
-    Section section;
-    section.type = SectionType::A;
+    Section section(SectionType::A);
     section.start_tick = 0;
     section.bars = 1;
     section.density_percent = 60;
@@ -161,8 +160,7 @@ TEST(BassDensityAdjustmentTest, PreservesOffbeatsOfAnUnhintedGeneratedPattern) {
   track.addNote(NoteEventBuilder::create(0, TICK_EIGHTH, 48, 100));
   track.addNote(NoteEventBuilder::create(TICK_EIGHTH, TICK_EIGHTH, 55, 80));
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 1;
   section.density_percent = 60;
@@ -181,8 +179,7 @@ TEST(BassDensityAdjustmentTest, GeneratedPatternOverridesTheStyleHint) {
   track.addNote(NoteEventBuilder::create(0, TICK_EIGHTH, 48, 100));
   track.addNote(NoteEventBuilder::create(TICK_EIGHTH, TICK_EIGHTH, 55, 80));
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 1;
   section.density_percent = 60;
@@ -201,8 +198,7 @@ TEST(BassDensityAdjustmentTest, ReadsTheRecordCoveringThisSection) {
   track.addNote(NoteEventBuilder::create(TICKS_PER_BAR, TICK_EIGHTH, 48, 100));
   track.addNote(NoteEventBuilder::create(TICKS_PER_BAR + TICK_EIGHTH, TICK_EIGHTH, 55, 80));
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = TICKS_PER_BAR;
   section.bars = 1;
   section.density_percent = 60;
@@ -221,8 +217,7 @@ TEST(BassDensityAdjustmentTest, LowDensityStillThinsUnhintedOffbeats) {
   track.addNote(NoteEventBuilder::create(0, TICK_EIGHTH, 48, 100));
   track.addNote(NoteEventBuilder::create(TICK_EIGHTH, TICK_EIGHTH, 55, 80));
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 1;
   section.density_percent = 60;
@@ -746,8 +741,7 @@ TEST_F(ChordFunctionApproachTest, BusyVocalDoesNotThinTheVerseBass) {
   GeneratorParams params;
   params.mood = Mood::EnergeticDance;
 
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.peak_level = PeakLevel::None;
   verse.backing_density = BackingDensity::Normal;
 
@@ -769,8 +763,7 @@ TEST_F(ChordFunctionApproachTest, HighVocalDensityDoesNotCollapsePeakChorusToWho
   GeneratorParams params;
   params.mood = Mood::EnergeticDance;
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.peak_level = PeakLevel::Max;
   chorus.backing_density = BackingDensity::Thick;
 
@@ -796,8 +789,7 @@ TEST_F(ChordFunctionApproachTest, AStyleHintNamesTheFigureNotTheSectionsWeight) 
   params.mood = Mood::EnergeticDance;
   params.riff_policy = RiffPolicy::Free;
 
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.peak_level = PeakLevel::None;
   verse.bass_style_hint = static_cast<uint8_t>(BassPattern::Driving) + 1;
 

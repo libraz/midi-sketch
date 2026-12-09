@@ -26,8 +26,7 @@ using namespace midisketch;
 class ChordProgressionTrackerTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    Section chorus;
-    chorus.type = SectionType::Chorus;
+    Section chorus(SectionType::Chorus);
     chorus.start_tick = 0;
     chorus.bars = 8;
     chorus.name = "Chorus";
@@ -140,8 +139,7 @@ TEST_F(ChordProgressionTrackerTest, ChordDegreeAt_BeyondEnd) {
 }
 
 TEST(ChordProgressionTrackerStandaloneTest, VerseReharmonizationIsInSharedTimeline) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 4;
   verse.name = "A";
@@ -159,8 +157,7 @@ TEST(ChordProgressionTrackerStandaloneTest, VerseReharmonizationIsInSharedTimeli
 }
 
 TEST(ChordProgressionTrackerStandaloneTest, BSectionSubdivisionIsInSharedTimeline) {
-  Section prechorus;
-  prechorus.type = SectionType::B;
+  Section prechorus(SectionType::B);
   prechorus.start_tick = 0;
   prechorus.bars = 2;
   prechorus.name = "B";
@@ -478,8 +475,7 @@ TEST_F(ChordProgressionTrackerTest, NextChordEntry_SameDegreeNotSkipped) {
   // BUT more importantly: if we construct a case with consecutive same degrees...
 
   // Create a progression with consecutive same degrees: I-I-IV-V
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.start_tick = 0;
   section.bars = 4;
   section.name = "Test";

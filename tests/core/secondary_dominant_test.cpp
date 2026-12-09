@@ -18,8 +18,7 @@ namespace {
 
 // Helper: build a single-section tracker over the canon progression (I-V-vi-IV).
 ChordProgressionTracker makeCanonTracker(Arrangement& arr_out, ChordProgression& prog_out) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 8;
   chorus.name = "Chorus";

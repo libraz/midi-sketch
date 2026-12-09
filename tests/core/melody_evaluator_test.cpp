@@ -292,8 +292,7 @@ TEST(MelodyEvaluatorIntegrationTest, GenerateSectionWithEvaluationProducesNotes)
 
   // Create a simple arrangement
   std::vector<Section> sections;
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 8;
   chorus.start_tick = 0;
   chorus.name = "CHORUS";
@@ -320,8 +319,7 @@ TEST(MelodyEvaluatorIntegrationTest, EvaluationSelectsBestCandidate) {
   HarmonyContext harmony;
 
   std::vector<Section> sections;
-  Section a;
-  a.type = SectionType::A;
+  Section a(SectionType::A);
   a.bars = 8;
   a.start_tick = 0;
   a.name = "A";
@@ -350,8 +348,7 @@ TEST(MelodyEvaluatorIntegrationTest, DifferentStylesProduceDifferentMelodies) {
   HarmonyContext harmony;
 
   std::vector<Section> sections;
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 8;
   chorus.start_tick = 0;
   chorus.name = "CHORUS";
@@ -445,8 +442,7 @@ TEST(MelodyEvaluatorTest, EvaluateIncludesRhythmIntervalCorrelation) {
   // Verify that evaluate() populates rhythm_interval_correlation
   HarmonyContext harmony;
   std::vector<Section> sections;
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 8;
   chorus.start_tick = 0;
   chorus.name = "CHORUS";
@@ -577,8 +573,7 @@ TEST(MelodyEvaluatorTest, EvaluateIncludesCatchiness) {
   // Verify that evaluate() populates catchiness
   HarmonyContext harmony;
   std::vector<Section> sections;
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 8;
   chorus.start_tick = 0;
   chorus.name = "CHORUS";

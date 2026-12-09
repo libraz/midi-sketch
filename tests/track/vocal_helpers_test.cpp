@@ -2106,13 +2106,11 @@ TEST(ReturnChorusHeadTest, EveryCombinationReturnsWholeBarsOrKeepsThem) {
 /// at C5. The stub keeps five tones of the set it is given, so C to G are chord
 /// tones in the callers below and A and B are not.
 std::vector<NoteEvent> verseOverChorusPeak(std::vector<Section>& sections) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.bars = 2;
   verse.start_bar = 0;
   verse.start_tick = 0;
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 2;
   chorus.start_bar = 2;
   chorus.start_tick = 2 * TICKS_PER_BAR;
@@ -2180,13 +2178,11 @@ TEST(NonChorusCapTest, AShiftedPhraseDoesNotLandOnThePitchBeforeIt) {
   harmony.setAllPitchesSafe(true);
   harmony.setChordTones({0, 2, 4, 5, 7, 9, 11});
 
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.bars = 2;
   verse.start_bar = 0;
   verse.start_tick = 0;
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 2;
   chorus.start_bar = 2;
   chorus.start_tick = 2 * TICKS_PER_BAR;
@@ -2211,13 +2207,11 @@ TEST(NonChorusCapTest, AShiftedPhraseDoesNotLandOnThePitchBeforeIt) {
 
 /// A two-bar verse ahead of a two-bar chorus.
 std::vector<Section> verseThenChorus() {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.bars = 2;
   verse.start_bar = 0;
   verse.start_tick = 0;
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 2;
   chorus.start_bar = 2;
   chorus.start_tick = 2 * TICKS_PER_BAR;
@@ -2362,8 +2356,7 @@ TEST(NonChorusCapTest, AVerseIsHeldUnderTheChorusItLeadsIntoNotTheSongsHighest) 
   const SectionType types[] = {SectionType::A, SectionType::Chorus, SectionType::A,
                                SectionType::Chorus};
   for (uint8_t idx = 0; idx < 4; ++idx) {
-    Section section;
-    section.type = types[idx];
+    Section section(types[idx]);
     section.bars = 1;
     section.start_bar = idx;
     section.start_tick = idx * TICKS_PER_BAR;
@@ -2443,8 +2436,7 @@ TEST(RestateChorusHeadTest, LeadDnaStampsTheMidpointLikeTheHead) {
   harmony.setChordDegree(0);
   harmony.setChordTones({0, 4, 7});
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 8;
 
@@ -2479,8 +2471,7 @@ TEST(RhythmSyncLeadTest, AStampedSectionStaysUnderTheHookItLeadsInto) {
   std::vector<Section> sections;
   const SectionType types[] = {SectionType::A, SectionType::B, SectionType::Chorus};
   for (uint8_t idx = 0; idx < 3; ++idx) {
-    Section section;
-    section.type = types[idx];
+    Section section(types[idx]);
     section.start_bar = static_cast<uint8_t>(4 * idx);
     section.start_tick = 4 * idx * TICKS_PER_BAR;
     section.bars = 4;
@@ -2544,8 +2535,7 @@ TEST(RhythmSyncLeadTest, AStampedFigureKeepsTheOrderOfItsDegrees) {
   const SectionType types[] = {SectionType::A, SectionType::B, SectionType::Chorus, SectionType::B,
                                SectionType::Chorus};
   for (uint8_t idx = 0; idx < 5; ++idx) {
-    Section section;
-    section.type = types[idx];
+    Section section(types[idx]);
     section.start_bar = static_cast<uint8_t>(4 * idx);
     section.start_tick = 4 * idx * TICKS_PER_BAR;
     section.bars = 4;
@@ -2613,8 +2603,7 @@ TEST(RhythmSyncLeadTest, APhraseBelowItsWindowKeepsItsContour) {
   harmony.setChordDegree(0);
   harmony.setChordTones({0, 4, 7});
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 4;
 
@@ -2661,8 +2650,7 @@ TEST(RhythmSyncLeadTest, APhraseEndMovedIntoTheWindowStillLandsOnItsClose) {
   harmony.setChordDegree(0);
   harmony.setChordTones({0, 4, 7});
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 4;
 
@@ -2710,8 +2698,7 @@ TEST(RhythmSyncLeadTest, AHeldPitchMovedIntoTheWindowStaysOnePitchAcrossChords) 
   ChordPerBeat harmony;
   harmony.setAllPitchesSafe(true);
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 4;
 
@@ -2856,8 +2843,7 @@ NoteEvent decidedNote(Tick start, Tick duration, uint8_t pitch, BendDecision dec
 }
 
 HarmonyContext fourBarsOfFourChordPop() {
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = 4;
   HarmonyContext harmony;
@@ -2999,8 +2985,7 @@ TEST(VocalCeilingTest, TheTopUnderAHookIsTheHighestScaleToneBelowItsPeak) {
   std::vector<Section> built;
   const SectionType types[] = {SectionType::B, SectionType::Chorus};
   for (uint8_t idx = 0; idx < 2; ++idx) {
-    Section section;
-    section.type = types[idx];
+    Section section(types[idx]);
     section.start_bar = static_cast<uint8_t>(2 * idx);
     section.start_tick = 2 * idx * TICKS_PER_BAR;
     section.bars = 2;

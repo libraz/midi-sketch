@@ -93,14 +93,6 @@ inline const SectionProperties& getSectionProperties(SectionType type) {
   return kSectionProperties[static_cast<size_t>(type)];
 }
 
-/// @brief Declare a section with its type's energy and base velocity.
-/// @param section Section whose type is already set
-inline void declareTypeEnergy(Section& section) {
-  const SectionProperties& properties = getSectionProperties(section.type);
-  section.energy = properties.energy;
-  section.base_velocity = properties.base_velocity;
-}
-
 /// @brief Get the canonical name of a SectionType (the enumerator name, e.g. "MixBreak").
 /// @param type Section type to name
 /// @return Static name string; empty for an out-of-range value

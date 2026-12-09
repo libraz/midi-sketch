@@ -20,9 +20,6 @@ uint8_t getFillStartBeat(SectionEnergy energy) {
     case SectionEnergy::High:
     case SectionEnergy::Peak:
       return 0;  // Full bar fill
-    case SectionEnergy::Unset:
-      // Not dressed: the caller holds a section the form builder did not make.
-      return 2;
   }
   return 2;  // Default: beat 3
 }

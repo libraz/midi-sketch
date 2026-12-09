@@ -67,26 +67,23 @@ TEST(HarmonicRhythmSubdivisionTest, MixBreakHasSubdivisionOne) {
 // ============================================================================
 
 TEST(HarmonicRhythmSubdivisionTest, ExplicitHalfBarSetsSubdivisionTwo) {
-  Section section{};
-  section.type = SectionType::A;   // A normally has subdivision=1
-  section.harmonic_rhythm = 0.5f;  // Explicit half-bar
+  Section section(SectionType::A);  // A normally has subdivision=1
+  section.harmonic_rhythm = 0.5f;   // Explicit half-bar
 
   auto info = HarmonicRhythmInfo::forSection(section, Mood::StraightPop);
   EXPECT_EQ(info.subdivision, 2);
 }
 
 TEST(HarmonicRhythmSubdivisionTest, ExplicitOneBarKeepsSubdivisionOne) {
-  Section section{};
-  section.type = SectionType::B;   // B normally has subdivision=2
-  section.harmonic_rhythm = 1.0f;  // Explicit one bar
+  Section section(SectionType::B);  // B normally has subdivision=2
+  section.harmonic_rhythm = 1.0f;   // Explicit one bar
 
   auto info = HarmonicRhythmInfo::forSection(section, Mood::StraightPop);
   EXPECT_EQ(info.subdivision, 1);
 }
 
 TEST(HarmonicRhythmSubdivisionTest, ExplicitTwoBarKeepsSubdivisionOne) {
-  Section section{};
-  section.type = SectionType::B;
+  Section section(SectionType::B);
   section.harmonic_rhythm = 2.0f;  // Explicit slow
 
   auto info = HarmonicRhythmInfo::forSection(section, Mood::StraightPop);

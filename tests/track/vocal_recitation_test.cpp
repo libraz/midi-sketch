@@ -355,8 +355,7 @@ TEST(VocalHookChantTest, ChantSurvivesTheSamePitchRunGuards) {
 // the run so much as hidden the note inside that track's voice; the break goes
 // elsewhere or the run stays.
 TEST(VocalRunBreakTest, ABreakNeverLandsOnAPitchAnotherTrackIsSounding) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 2;
   section.name = "A";
@@ -397,8 +396,7 @@ TEST(VocalRunBreakTest, ABreakNeverLandsOnAPitchAnotherTrackIsSounding) {
 }
 
 TEST(VocalRunBreakTest, ABreakKeepsTheLeapToTheNoteBeforeItInsideTheBudget) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 2;
   section.name = "A";
@@ -434,8 +432,7 @@ TEST(VocalRunBreakTest, ABreakStaysUnderTheChorusTheVerseLeadsInto) {
   std::vector<Section> built;
   const SectionType types[] = {SectionType::A, SectionType::Chorus, SectionType::Chorus};
   for (uint8_t idx = 0; idx < 3; ++idx) {
-    Section section;
-    section.type = types[idx];
+    Section section(types[idx]);
     section.start_bar = static_cast<uint8_t>(2 * idx);
     section.start_tick = 2 * idx * TICKS_PER_BAR;
     section.bars = 2;
@@ -477,8 +474,7 @@ TEST(VocalRunBreakTest, ABreakAsksTheCeilingOfThePitchItWouldWrite) {
   std::vector<Section> built;
   const SectionType types[] = {SectionType::A, SectionType::Chorus};
   for (uint8_t idx = 0; idx < 2; ++idx) {
-    Section section;
-    section.type = types[idx];
+    Section section(types[idx]);
     section.start_bar = static_cast<uint8_t>(2 * idx);
     section.start_tick = 2 * idx * TICKS_PER_BAR;
     section.bars = 2;

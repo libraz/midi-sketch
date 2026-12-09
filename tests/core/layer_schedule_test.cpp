@@ -181,15 +181,13 @@ TEST(IsTrackActiveAtBarTest, BaseMaskUsedBeforeFirstLayerEvent) {
 // ============================================================================
 
 TEST(SectionLayerScheduleTest, EmptyByDefault) {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.bars = 8;
   EXPECT_FALSE(section.hasLayerSchedule());
 }
 
 TEST(SectionLayerScheduleTest, HasScheduleWhenEventsPresent) {
-  Section section;
-  section.type = SectionType::Intro;
+  Section section(SectionType::Intro);
   section.bars = 8;
   section.layer_events.emplace_back(0, TrackMask::Drums, TrackMask::None);
   EXPECT_TRUE(section.hasLayerSchedule());
@@ -221,8 +219,7 @@ TEST(TrackMaskOperatorTest, ComplementAndMask) {
 // ============================================================================
 
 TEST(GenerateDefaultLayerEventsTest, IntroWith8Bars) {
-  Section section;
-  section.type = SectionType::Intro;
+  Section section(SectionType::Intro);
   section.bars = 8;
   section.start_tick = 0;
 
@@ -245,8 +242,7 @@ TEST(GenerateDefaultLayerEventsTest, IntroWith8Bars) {
 }
 
 TEST(GenerateDefaultLayerEventsTest, IntroWith4Bars) {
-  Section section;
-  section.type = SectionType::Intro;
+  Section section(SectionType::Intro);
   section.bars = 4;
   section.start_tick = 0;
 
@@ -270,8 +266,7 @@ TEST(GenerateDefaultLayerEventsTest, IntroWith4Bars) {
 
 TEST(GenerateDefaultLayerEventsTest, IntroScheduleMatchesStaggeredEntryConfig) {
   for (uint8_t bars : {static_cast<uint8_t>(4), static_cast<uint8_t>(8)}) {
-    Section section;
-    section.type = SectionType::Intro;
+    Section section(SectionType::Intro);
     section.bars = bars;
 
     const auto events = generateDefaultLayerEvents(section, 0, 1);
@@ -294,8 +289,7 @@ TEST(GenerateDefaultLayerEventsTest, IntroScheduleMatchesStaggeredEntryConfig) {
 }
 
 TEST(GenerateDefaultLayerEventsTest, ShortSectionReturnsEmpty) {
-  Section section;
-  section.type = SectionType::Intro;
+  Section section(SectionType::Intro);
   section.bars = 2;
   section.start_tick = 0;
 
@@ -304,8 +298,7 @@ TEST(GenerateDefaultLayerEventsTest, ShortSectionReturnsEmpty) {
 }
 
 TEST(GenerateDefaultLayerEventsTest, ShortSectionWith1BarReturnsEmpty) {
-  Section section;
-  section.type = SectionType::Intro;
+  Section section(SectionType::Intro);
   section.bars = 1;
   section.start_tick = 0;
 
@@ -314,8 +307,7 @@ TEST(GenerateDefaultLayerEventsTest, ShortSectionWith1BarReturnsEmpty) {
 }
 
 TEST(GenerateDefaultLayerEventsTest, ChorusReturnsEmpty) {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.bars = 8;
   section.start_tick = 0;
 
@@ -325,8 +317,7 @@ TEST(GenerateDefaultLayerEventsTest, ChorusReturnsEmpty) {
 }
 
 TEST(GenerateDefaultLayerEventsTest, BPreChorusReturnsEmpty) {
-  Section section;
-  section.type = SectionType::B;
+  Section section(SectionType::B);
   section.bars = 8;
   section.start_tick = 0;
 
@@ -336,8 +327,7 @@ TEST(GenerateDefaultLayerEventsTest, BPreChorusReturnsEmpty) {
 }
 
 TEST(GenerateDefaultLayerEventsTest, OutroHasWindDown) {
-  Section section;
-  section.type = SectionType::Outro;
+  Section section(SectionType::Outro);
   section.bars = 8;
   section.start_tick = 0;
 
@@ -362,8 +352,7 @@ TEST(GenerateDefaultLayerEventsTest, OutroHasWindDown) {
 }
 
 TEST(GenerateDefaultLayerEventsTest, OutroTracksDecrease) {
-  Section section;
-  section.type = SectionType::Outro;
+  Section section(SectionType::Outro);
   section.bars = 8;
   section.start_tick = 0;
 
@@ -386,8 +375,7 @@ TEST(GenerateDefaultLayerEventsTest, OutroTracksDecrease) {
 }
 
 TEST(GenerateDefaultLayerEventsTest, FirstVerseHasGradualBuild) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.bars = 8;
   section.start_tick = 0;
 
@@ -415,8 +403,7 @@ TEST(GenerateDefaultLayerEventsTest, FirstVerseHasGradualBuild) {
 }
 
 TEST(GenerateDefaultLayerEventsTest, FirstVerseHeuristicUsesOnlyEarlySectionIndex) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.bars = 8;
   section.start_tick = 0;
 
@@ -426,8 +413,7 @@ TEST(GenerateDefaultLayerEventsTest, FirstVerseHeuristicUsesOnlyEarlySectionInde
 }
 
 TEST(GenerateDefaultLayerEventsTest, LaterVerseNoLayerEvents) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.bars = 8;
   section.start_tick = 0;
 
@@ -469,8 +455,7 @@ TEST(ApplyDefaultLayerScheduleTest, DoesNotOverrideExistingEvents) {
 }
 
 TEST(ApplyDefaultLayerScheduleTest, ImmediateIntroDoesNotForceStagger) {
-  std::vector<Section> sections(1);
-  sections[0].type = SectionType::Intro;
+  std::vector<Section> sections{Section(SectionType::Intro)};
   sections[0].bars = 4;
   sections[0].entry_pattern = EntryPattern::Immediate;
 
@@ -481,8 +466,7 @@ TEST(ApplyDefaultLayerScheduleTest, ImmediateIntroDoesNotForceStagger) {
 }
 
 TEST(ApplyDefaultLayerScheduleTest, ImmediateFirstVerseDoesNotForceGradualBuild) {
-  std::vector<Section> sections(1);
-  sections[0].type = SectionType::A;
+  std::vector<Section> sections{Section(SectionType::A)};
   sections[0].bars = 8;
   sections[0].entry_pattern = EntryPattern::Immediate;
 
@@ -492,8 +476,7 @@ TEST(ApplyDefaultLayerScheduleTest, ImmediateFirstVerseDoesNotForceGradualBuild)
 }
 
 TEST(ApplyDefaultLayerScheduleTest, FirstVersePreservesBlueprintTrackMask) {
-  std::vector<Section> sections(1);
-  sections[0].type = SectionType::A;
+  std::vector<Section> sections{Section(SectionType::A)};
   sections[0].bars = 8;
   sections[0].entry_pattern = EntryPattern::GradualBuild;
   sections[0].track_mask = TrackMask::Vocal | TrackMask::Chord;
@@ -577,8 +560,7 @@ TEST(ApplyDefaultLayerScheduleTest, BlueprintInterludeKeepsItsMask) {
 // ============================================================================
 
 TEST(IntroLayerScheduleTest, DrumsActiveFromBar0) {
-  Section intro;
-  intro.type = SectionType::Intro;
+  Section intro(SectionType::Intro);
   intro.bars = 8;
   intro.start_tick = 0;
   intro.layer_events = generateDefaultLayerEvents(intro, 0, 5);
@@ -591,8 +573,7 @@ TEST(IntroLayerScheduleTest, DrumsActiveFromBar0) {
 }
 
 TEST(IntroLayerScheduleTest, BassNotActiveAtBar0) {
-  Section intro;
-  intro.type = SectionType::Intro;
+  Section intro(SectionType::Intro);
   intro.bars = 8;
   intro.start_tick = 0;
   intro.layer_events = generateDefaultLayerEvents(intro, 0, 5);
@@ -605,8 +586,7 @@ TEST(IntroLayerScheduleTest, BassNotActiveAtBar0) {
 }
 
 TEST(IntroLayerScheduleTest, ChordNotActiveUntilBar4) {
-  Section intro;
-  intro.type = SectionType::Intro;
+  Section intro(SectionType::Intro);
   intro.bars = 8;
   intro.start_tick = 0;
   intro.layer_events = generateDefaultLayerEvents(intro, 0, 5);
@@ -621,8 +601,7 @@ TEST(IntroLayerScheduleTest, ChordNotActiveUntilBar4) {
 }
 
 TEST(IntroLayerScheduleTest, AllTracksActiveAtEnd) {
-  Section intro;
-  intro.type = SectionType::Intro;
+  Section intro(SectionType::Intro);
   intro.bars = 8;
   intro.start_tick = 0;
   intro.layer_events = generateDefaultLayerEvents(intro, 0, 5);
@@ -737,8 +716,7 @@ TEST_F(LayerScheduleGeneratorTest, AllExistingTestsStillPassBasicGeneration) {
 // ============================================================================
 
 TEST(OutroLayerScheduleTest, OutroRemovesTracksAtEnd) {
-  Section outro;
-  outro.type = SectionType::Outro;
+  Section outro(SectionType::Outro);
   outro.bars = 8;
   outro.start_tick = 0;
   outro.layer_events = generateDefaultLayerEvents(outro, 4, 5);
@@ -760,8 +738,7 @@ TEST(OutroLayerScheduleTest, OutroRemovesTracksAtEnd) {
 TEST(OutroLayerScheduleTest, TheEndingBarKeepsTheRhythmSectionAndTheChord) {
   // One bar of outro before it is enough for an ending bar.
   for (uint8_t bars : {uint8_t{2}, uint8_t{8}}) {
-    Section outro;
-    outro.type = SectionType::Outro;
+    Section outro(SectionType::Outro);
     outro.bars = bars;
     outro.start_tick = 0;
     outro.layer_events = generateDefaultLayerEvents(outro, 4, 5);

@@ -156,9 +156,6 @@ float getSectionEnergyMultiplier(SectionEnergy energy) {
     case SectionEnergy::Peak:
       absolute = velocity::kEnergyPeakMultiplier;
       break;
-    case SectionEnergy::Unset:
-      // Not dressed: the caller holds a section the form builder did not make.
-      return 1.0f;
   }
   return absolute / velocity::kEnergyReferenceMultiplier;
 }

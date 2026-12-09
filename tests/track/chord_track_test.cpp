@@ -312,8 +312,7 @@ TEST_F(ChordTrackTest, PassingDiminishedDoesNotOverrideBHalfBarTimeline) {
   params_.seed = 424242;
   params_.humanize = false;
 
-  Section prechorus{};
-  prechorus.type = SectionType::B;
+  Section prechorus(SectionType::B);
   prechorus.name = "B";
   prechorus.bars = 4;
   prechorus.start_tick = 0;
@@ -1224,8 +1223,7 @@ TEST_F(ChordTrackTest, SecondaryDominantIntegration_ConsistentWithSeed) {
 TEST_F(ChordTrackTest, WithContextRendersRegisteredMidBarSecondaryDominant) {
   params_.chord_extension.enable_7th = false;
 
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = 4;
   section.start_bar = 0;
@@ -1267,8 +1265,7 @@ TEST_F(ChordTrackTest, SectionFinalBarSecondaryDominantIsVoiced) {
   // rendered even though every other surface kept reporting it.
   params_.chord_extension.enable_7th = true;
 
-  Section section{};
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.name = "Chorus";
   section.bars = 4;
   section.start_bar = 0;
@@ -1318,8 +1315,7 @@ TEST_F(ChordTrackTest, SectionFinalBarSecondaryDominantIsVoiced) {
 TEST_F(ChordTrackTest, ChordOnsetsSoundAtLeastThreeDistinctTones) {
   params_.chord_extension.enable_7th = true;
 
-  Section section{};
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.name = "Chorus";
   section.bars = 16;
   section.start_bar = 0;
@@ -1502,8 +1498,7 @@ TEST_F(ChordTrackTest, ChordOnsetsHaveNoStepClusters) {
   params_.chord_extension.enable_9th = true;
   params_.structure = StructurePattern::FullPop;
 
-  Section section{};
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.name = "Chorus";
   section.bars = 8;
   section.start_bar = 0;
@@ -1555,8 +1550,7 @@ TEST_F(ChordTrackTest, ChordOnsetsHaveNoStepClusters) {
 }
 
 TEST_F(ChordTrackTest, TheClusterCleanupKeepsASeventhVoicedUnderItsRoot) {
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = 1;
   section.start_bar = 0;
@@ -1598,8 +1592,7 @@ TEST_F(ChordTrackTest, TheClusterCleanupKeepsASeventhVoicedUnderItsRoot) {
 }
 
 TEST_F(ChordTrackTest, TheClusterCleanupStillRemovesAHalfStep) {
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = 1;
   section.start_bar = 0;
@@ -1674,8 +1667,7 @@ TEST_F(ChordTrackTest, RootlessVoicingKeepsTheSuspendedQuality) {
 TEST_F(ChordTrackTest, HarmonicSubdivisionUsesPlannedSecondHalfExtension) {
   params_.chord_extension.enable_7th = false;
 
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = 4;
   section.start_bar = 0;
@@ -1716,8 +1708,7 @@ TEST_F(ChordTrackTest, HarmonicSubdivisionPreservesRhythmInsideEachHalf) {
   params_.paradigm = GenerationParadigm::RhythmSync;
   params_.humanize = false;
 
-  Section section{};
-  section.type = SectionType::B;
+  Section section(SectionType::B);
   section.name = "B";
   section.bars = 1;
   section.start_tick = 0;
@@ -2607,8 +2598,7 @@ TEST_F(ChordTrackTest, RegisterAddAddsUpperOctaveLayer) {
 }
 
 TEST_F(ChordTrackTest, NonRhythmSyncEighthCompingIsThinned) {
-  Section mix;
-  mix.type = SectionType::MixBreak;
+  Section mix(SectionType::MixBreak);
   mix.name = "Mix";
   mix.start_tick = 0;
   mix.bars = 1;
@@ -2744,8 +2734,7 @@ TEST_F(ChordTrackTest, NoChordNoteDoublesTheVocalOrRepeatsAnOnsetPitch) {
 }
 
 TEST_F(ChordTrackTest, TheMinimumVoiceFillDoesNotDoubleTheVocal) {
-  Section section{};
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.name = "Chorus";
   section.bars = 2;
   section.start_bar = 0;

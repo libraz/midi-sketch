@@ -300,8 +300,7 @@ TEST(HarmonyCoordinatorTest, MustAvoid_Drums) {
 }
 
 TEST(CoordinatorTest, ExternalInitializePlansChordExtensionsIntoHarmony) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 4;
   chorus.name = "Chorus";
@@ -330,8 +329,7 @@ TEST(CoordinatorTest, ChorusColourObeysTheConfiguredProbabilityAndFamilies) {
   // A section rule may bias which colour a chorus reaches for, but it cannot
   // force one: a zero seventh probability means no seventh anywhere, chorus
   // included, and a ninth never appears when only sevenths were asked for.
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 8;
   chorus.name = "Chorus";
@@ -371,13 +369,11 @@ TEST(CoordinatorTest, ChorusSecondStatementRestatesTheFirstOnesHarmony) {
   // An eight-bar chorus over a four-chord loop states the loop twice; the hook
   // restated in bars 4-5 has to meet the chords it met in bars 0-1, whatever
   // the planners decided by chance. Bars 6-7 carry the cadence and stay free.
-  Section verse;
-  verse.type = SectionType::B;
+  Section verse(SectionType::B);
   verse.start_tick = 0;
   verse.bars = 4;
   verse.name = "B";
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 4 * TICKS_PER_BAR;
   chorus.bars = 8;
   chorus.name = "Chorus";
@@ -422,8 +418,7 @@ TEST(CoordinatorTest, ChorusSecondStatementRestatesTheFirstOnesHarmony) {
 }
 
 TEST(CoordinatorTest, GenerateAllTracksMarksPriorityTargetsGenerated) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 2;
   verse.name = "Verse";

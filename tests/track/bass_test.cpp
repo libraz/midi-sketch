@@ -870,8 +870,7 @@ TEST_F(BassTest, PedalToneConsistentPitchAcrossChordChanges) {
 TEST(BassPatternSelectionTest, PedalVetoCountsOnlyAGeneratedArpeggio) {
   // A section mask names Arpeggio by default; the veto that replaces a tonic
   // pedal under an arpeggio must not fire for an arpeggio the song never writes.
-  Section intro;
-  intro.type = SectionType::Intro;
+  Section intro(SectionType::Intro);
   intro.bars = 4;
   intro.start_tick = 0;
   intro.track_mask = TrackMask::All;
@@ -1892,8 +1891,7 @@ TEST(BassPatternSelectionTest, VocalPathStaysInsideTheGenreRow) {
       const BassPatternChoice& row = genreRowFor(mood, type);
       for (float density : {0.1f, 0.5f, 0.9f}) {
         for (uint32_t seed = 1; seed <= 12; ++seed) {
-          Section section;
-          section.type = type;
+          Section section(type);
           section.peak_level = PeakLevel::None;
           section.backing_density = BackingDensity::Normal;
           std::mt19937 rng(seed);
@@ -1913,8 +1911,7 @@ TEST(BassPatternSelectionTest, VocalPathStaysInsideTheGenreRow) {
 TEST(BassPatternSelectionTest, BalladInterludeIsNotDriven) {
   GeneratorParams params;
   params.mood = Mood::Ballad;
-  Section interlude;
-  interlude.type = SectionType::Interlude;
+  Section interlude(SectionType::Interlude);
   interlude.backing_density = BackingDensity::Normal;
   for (uint32_t seed = 1; seed <= 24; ++seed) {
     std::mt19937 rng(seed);
@@ -1926,8 +1923,7 @@ TEST(BassPatternSelectionTest, DrumsOffTakesTheDensestCandidateOfTheGenreRow) {
   GeneratorParams params;
   params.mood = Mood::StraightPop;
   params.drums_enabled = false;
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.backing_density = BackingDensity::Normal;
   for (float density : {0.1f, 0.5f, 0.9f}) {
     std::mt19937 rng(3);
@@ -1943,8 +1939,7 @@ TEST(BassPatternSelectionTest, DrumlessBalladKeepsASustainedBass) {
   size_t checked = 0;
   for (SectionType type : {SectionType::Intro, SectionType::A, SectionType::B, SectionType::Chorus,
                            SectionType::Outro}) {
-    Section section;
-    section.type = type;
+    Section section(type);
     section.backing_density = BackingDensity::Normal;
     const BassPatternChoice& row = genreRowFor(params.mood, type);
     for (float density : {0.1f, 0.5f, 0.9f}) {
@@ -2009,8 +2004,7 @@ TEST(BassPatternSelectionTest, HeldRiffReturnsPerSectionRoleFromItsOwnRow) {
         BassRiffCache cache;
         std::map<BassSection, BassPattern> held;
         for (size_t idx = 0; idx < std::size(form); ++idx) {
-          Section section{};
-          section.type = form[idx].type;
+          Section section(form[idx].type);
           section.bars = 8;
           section.backing_density = BackingDensity::Normal;
           section.track_mask = TrackMask::Bass | TrackMask::Drums;
@@ -2052,9 +2046,8 @@ TEST(BassPatternSelectionTest, ArpeggioPedalVetoAgreesBetweenVocalAndNoVocalSele
   params.riff_policy = RiffPolicy::Free;
 
   auto pedal_seen = [&](SectionType type, bool with_vocal) {
-    Section section{};
+    Section section(type);
     section.bars = 4;
-    section.type = type;
     section.backing_density = BackingDensity::Normal;
     section.track_mask = TrackMask::Bass | TrackMask::Arpeggio;
     bool seen = false;

@@ -89,8 +89,7 @@ class TestableTrack : public TrackBase {
 TEST(ShouldSkipSectionTest, SkipsWhenTrackNotInMask) {
   TestableTrack vocal_gen(TrackRole::Vocal);
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.track_mask = TrackMask::Bass | TrackMask::Drums;  // No Vocal
 
   EXPECT_TRUE(vocal_gen.shouldSkipSection(section));
@@ -99,16 +98,14 @@ TEST(ShouldSkipSectionTest, SkipsWhenTrackNotInMask) {
 TEST(ShouldSkipSectionTest, DoesNotSkipWhenTrackInMask) {
   TestableTrack bass_gen(TrackRole::Bass);
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.track_mask = TrackMask::Basic;  // Includes Bass
 
   EXPECT_FALSE(bass_gen.shouldSkipSection(section));
 }
 
 TEST(ShouldSkipSectionTest, AllMaskNeverSkips) {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.track_mask = TrackMask::All;
 
   for (size_t idx = 0; idx < kTrackCount; ++idx) {
@@ -120,8 +117,7 @@ TEST(ShouldSkipSectionTest, AllMaskNeverSkips) {
 }
 
 TEST(ShouldSkipSectionTest, NoneMaskAlwaysSkips) {
-  Section section;
-  section.type = SectionType::Interlude;
+  Section section(SectionType::Interlude);
   section.track_mask = TrackMask::None;
 
   for (size_t idx = 0; idx < kTrackCount; ++idx) {
@@ -133,8 +129,7 @@ TEST(ShouldSkipSectionTest, NoneMaskAlwaysSkips) {
 }
 
 TEST(ShouldSkipSectionTest, MinimalMaskOnlyDrums) {
-  Section section;
-  section.type = SectionType::Intro;
+  Section section(SectionType::Intro);
   section.track_mask = TrackMask::Minimal;  // Drums only
 
   TestableTrack drums_gen(TrackRole::Drums);
@@ -148,8 +143,7 @@ TEST(ShouldSkipSectionTest, MinimalMaskOnlyDrums) {
 }
 
 TEST(ArrangementHoleTest, TrimsLeadInAndRemovesNotesStartedInsideHole) {
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 1;
   chorus.peak_level = PeakLevel::Max;

@@ -26,8 +26,7 @@ class ChordBoundaryAnalysisTest : public ::testing::Test {
   void SetUp() override {
     // 8-bar Chorus with Canon progression I-V-vi-IV
     // Each chord lasts 1 bar (1920 ticks)
-    Section chorus;
-    chorus.type = SectionType::Chorus;
+    Section chorus(SectionType::Chorus);
     chorus.start_tick = 0;
     chorus.bars = 8;
     chorus.name = "Chorus";
@@ -117,8 +116,7 @@ TEST_F(ChordBoundaryAnalysisTest, SafeDurationCalculated) {
 class ChordBoundaryPolicyTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    Section chorus;
-    chorus.type = SectionType::Chorus;
+    Section chorus(SectionType::Chorus);
     chorus.start_tick = 0;
     chorus.bars = 8;
     chorus.name = "Chorus";

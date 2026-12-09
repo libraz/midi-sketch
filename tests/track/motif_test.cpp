@@ -144,8 +144,7 @@ TEST(MotifSectionBoundaryTest, ClipsFinalCycleNotesToShortSection) {
   params.seed = 42;
   params.composition_style = CompositionStyle::BackgroundMotif;
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.bars = 1;
   section.start_tick = 0;
   section.track_mask = TrackMask::Motif;
@@ -189,8 +188,7 @@ std::pair<MotifSignature, MotifSignature> generateFreeMotifInTwoSections(MotifRe
   params.motif.repeat_scope = scope;
   params.motif.octave_layering_chorus = false;
 
-  Section first;
-  first.type = SectionType::A;
+  Section first(SectionType::A);
   first.name = "A1";
   first.bars = 2;
   first.start_tick = 0;
@@ -275,8 +273,7 @@ TEST(MotifSectionBoundaryTest, LowConfiguredVocalDoesNotPullTheMotifBelowItsFloo
     params.seed = seed;
     params.composition_style = CompositionStyle::BackgroundMotif;
 
-    Section section;
-    section.type = SectionType::A;
+    Section section(SectionType::A);
     section.bars = 8;
     section.start_tick = 0;
     section.track_mask = TrackMask::Motif;
@@ -3041,8 +3038,7 @@ bool chordContains(const ChordTones& tones, int pitch_class) {
 
 /// @brief One bar of I in C so a test can name the chord tones it expects.
 HarmonyCoordinator singleBarHarmony(Song& song) {
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = 1;
   section.start_bar = 0;
@@ -3100,8 +3096,7 @@ TEST(MotifOnsetVoicesTest, TheFirstVoiceOfAnOnsetIsNeverMoved) {
 
 /// @brief A few bars of one progression, so a note can be held across its changes.
 HarmonyCoordinator crossingHarmony(Song& song, uint8_t chord_id, uint8_t bars) {
-  Section section{};
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.name = "A";
   section.bars = bars;
   section.start_bar = 0;

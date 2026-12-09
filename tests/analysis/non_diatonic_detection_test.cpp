@@ -29,8 +29,7 @@ struct TwoChordFixture {
   ChordProgressionTracker timeline;
 
   TwoChordFixture(int8_t first_degree, int8_t second_degree, uint8_t pitch, Tick start_tick) {
-    Section verse;
-    verse.type = SectionType::A;
+    Section verse(SectionType::A);
     verse.start_tick = 0;
     verse.bars = 2;
     verse.name = "Verse";

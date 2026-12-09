@@ -953,8 +953,7 @@ TEST(MidiWriterSmf1Test, CallNotesFollowTheOutputKeyLikeEveryOtherPitchedTrack) 
 
 // Four verse bars of AeolianPop (vi - bVI - bVII - I), one vocal note per bar.
 Song makeAeolianPopVerse(HarmonyContext& harmony) {
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 4;
   verse.name = "Verse";

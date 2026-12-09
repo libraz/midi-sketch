@@ -148,8 +148,7 @@ TEST_F(DropSectionTest, DropSectionTypeExists) {
 
 // Test Drop section has correct vocal density (None - instrumental)
 TEST_F(DropSectionTest, DropSectionVocalDensityNone) {
-  Section drop_section;
-  drop_section.type = SectionType::Drop;
+  Section drop_section(SectionType::Drop);
   drop_section.bars = 8;
   drop_section.start_bar = 0;
   drop_section.start_tick = 0;
@@ -163,8 +162,7 @@ TEST_F(DropSectionTest, DropSectionVocalDensityNone) {
 // Test Drop section layer events (minimal then re-entry)
 TEST_F(DropSectionTest, DropSectionLayerEvents) {
   // Create a Drop section with enough bars to trigger layer scheduling
-  Section drop_section;
-  drop_section.type = SectionType::Drop;
+  Section drop_section(SectionType::Drop);
   drop_section.bars = 8;
   drop_section.start_bar = 0;
   drop_section.start_tick = 0;

@@ -171,8 +171,7 @@ TEST(VocalAnalysisTest, SectionDensityCalculation) {
   MidiTrack track = createTestVocalTrack();
   VocalAnalysis va = analyzeVocal(track);
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.bars = 4;
   section.start_tick = 0;
 
@@ -185,8 +184,7 @@ TEST(VocalAnalysisTest, EmptySectionReturnsZeroDensity) {
   MidiTrack track = createTestVocalTrack();
   VocalAnalysis va = analyzeVocal(track);
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.bars = 4;
   section.start_tick = TICKS_PER_BAR * 100;  // Way beyond the track
 

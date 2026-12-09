@@ -26,26 +26,22 @@ std::vector<Section> createTestSections() {
   std::vector<Section> sections;
 
   // Intro(4) -> A(8) -> B(8) -> Chorus(8)
-  Section intro;
-  intro.type = SectionType::Intro;
+  Section intro(SectionType::Intro);
   intro.bars = 4;
   intro.start_tick = 0;
   sections.push_back(intro);
 
-  Section a;
-  a.type = SectionType::A;
+  Section a(SectionType::A);
   a.bars = 8;
   a.start_tick = 4 * TICKS_PER_BAR;
   sections.push_back(a);
 
-  Section b;
-  b.type = SectionType::B;
+  Section b(SectionType::B);
   b.bars = 8;
   b.start_tick = 12 * TICKS_PER_BAR;
   sections.push_back(b);
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 8;
   chorus.start_tick = 20 * TICKS_PER_BAR;
   sections.push_back(chorus);
@@ -54,8 +50,7 @@ std::vector<Section> createTestSections() {
 }
 
 Section createChorusSection(Tick start_tick = 0, uint8_t bars = 1) {
-  Section chorus{};
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.name = "Chorus";
   chorus.bars = bars;
   chorus.start_tick = start_tick;
@@ -152,14 +147,12 @@ TEST(SETest, InsertPPPHNoTransition) {
 
   // Create sections without B→Chorus transition
   std::vector<Section> sections;
-  Section a;
-  a.type = SectionType::A;
+  Section a(SectionType::A);
   a.bars = 8;
   a.start_tick = 0;
   sections.push_back(a);
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 8;
   chorus.start_tick = 8 * TICKS_PER_BAR;
   sections.push_back(chorus);
@@ -227,8 +220,7 @@ TEST(SETest, InsertMIXNoIntro) {
 
   // Create sections without Intro
   std::vector<Section> sections;
-  Section a;
-  a.type = SectionType::A;
+  Section a(SectionType::A);
   a.bars = 8;
   a.start_tick = 0;
   sections.push_back(a);
@@ -253,14 +245,12 @@ TEST(SETest, InsertMIXRespectsTrackMask) {
 TEST(SETest, MixBreakChantStaysInsideSectionForOddBarCounts) {
   for (uint8_t bars : {7, 9, 11}) {
     for (MixPattern pattern : {MixPattern::Tiger, MixPattern::Standard}) {
-      Section mix;
-      mix.type = SectionType::MixBreak;
+      Section mix(SectionType::MixBreak);
       mix.name = "MixBreak";
       mix.bars = bars;
       mix.start_tick = 0;
       mix.track_mask = TrackMask::SE;
-      Section chorus;
-      chorus.type = SectionType::Chorus;
+      Section chorus(SectionType::Chorus);
       chorus.name = "Chorus";
       chorus.bars = 4;
       chorus.start_bar = bars;
@@ -338,29 +328,25 @@ TEST(SEIntegrationTest, GenerateSETrackCallsPPPHAndMIX) {
   Song song;
   std::vector<Section> sections;
 
-  Section intro;
-  intro.type = SectionType::Intro;
+  Section intro(SectionType::Intro);
   intro.bars = 4;
   intro.start_tick = 0;
   intro.name = "INTRO";
   sections.push_back(intro);
 
-  Section a;
-  a.type = SectionType::A;
+  Section a(SectionType::A);
   a.bars = 8;
   a.start_tick = 4 * TICKS_PER_BAR;
   a.name = "A";
   sections.push_back(a);
 
-  Section b;
-  b.type = SectionType::B;
+  Section b(SectionType::B);
   b.bars = 8;
   b.start_tick = 12 * TICKS_PER_BAR;
   b.name = "B";
   sections.push_back(b);
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.bars = 8;
   chorus.start_tick = 20 * TICKS_PER_BAR;
   chorus.name = "CHORUS";

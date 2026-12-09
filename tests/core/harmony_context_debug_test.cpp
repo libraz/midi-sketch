@@ -11,8 +11,7 @@ using namespace midisketch;
 
 TEST(HarmonyContextDebug, ChordAtBar7) {
   // Create arrangement with 8-bar Chorus starting at bar 0
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.name = "CHORUS";
   chorus.bars = 8;
   chorus.start_bar = 0;

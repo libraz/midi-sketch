@@ -191,8 +191,7 @@ TEST(VelocityTest, AllTransitionDynamicsSingleSection) {
 
   std::vector<MidiTrack*> tracks = {&track};
 
-  Section s;
-  s.type = SectionType::A;
+  Section s(SectionType::A);
   s.start_tick = 0;
   s.bars = 8;
   std::vector<Section> sections = {s};
@@ -211,12 +210,11 @@ TEST(VelocityTest, AllTransitionDynamicsMultipleSections) {
 
   std::vector<MidiTrack*> tracks = {&track};
 
-  Section s1, s2;
-  s1.type = SectionType::B;
+  Section s1(SectionType::B);
+  Section s2(SectionType::Chorus);
   s1.start_tick = 0;
   s1.bars = 8;
 
-  s2.type = SectionType::Chorus;
   s2.start_tick = 8 * TICKS_PER_BAR;
   s2.bars = 8;
 
@@ -231,11 +229,10 @@ TEST(VelocityTest, AllTransitionDynamicsMultipleSections) {
 TEST(VelocityTest, AllTransitionDynamicsNullTrack) {
   std::vector<MidiTrack*> tracks = {nullptr};
 
-  Section s1, s2;
-  s1.type = SectionType::A;
+  Section s1(SectionType::A);
+  Section s2(SectionType::B);
   s1.start_tick = 0;
   s1.bars = 8;
-  s2.type = SectionType::B;
   s2.start_tick = 8 * TICKS_PER_BAR;
   s2.bars = 8;
 
@@ -284,8 +281,7 @@ TEST(VelocityTest, GetPeakVelocityMultiplier) {
 }
 
 TEST(VelocityTest, GetEffectiveSectionEnergy) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
 
   // Explicit Medium must not be mistaken for an unset value.
   section.energy = SectionEnergy::Medium;
@@ -300,8 +296,7 @@ TEST(VelocityTest, GetEffectiveSectionEnergy) {
 }
 
 TEST(VelocityTest, SectionVelocityScaleIsNeutralAtDefaults) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.energy = SectionEnergy::Peak;
   section.peak_level = PeakLevel::None;
   section.base_velocity = 80;
@@ -312,8 +307,7 @@ TEST(VelocityTest, SectionVelocityScaleIsNeutralAtDefaults) {
 }
 
 TEST(VelocityTest, SectionVelocityScaleBlendsCorrelatedBaseAndEnergy) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.energy = SectionEnergy::Medium;
   section.peak_level = PeakLevel::None;
   section.base_velocity = 76;
@@ -332,8 +326,7 @@ TEST(VelocityTest, SectionVelocityScaleIsMonotonicAroundNeutralBaseAndAcrossEner
   const SectionEnergy energies[] = {SectionEnergy::Low, SectionEnergy::Medium, SectionEnergy::High,
                                     SectionEnergy::Peak};
   for (SectionEnergy energy : energies) {
-    Section section;
-    section.type = SectionType::A;
+    Section section(SectionType::A);
     section.energy = energy;
     section.peak_level = PeakLevel::None;
     section.modifier = SectionModifier::None;
@@ -350,8 +343,7 @@ TEST(VelocityTest, SectionVelocityScaleIsMonotonicAroundNeutralBaseAndAcrossEner
   }
 
   for (uint8_t base_velocity : {79, 80, 81}) {
-    Section section;
-    section.type = SectionType::A;
+    Section section(SectionType::A);
     section.base_velocity = base_velocity;
     section.peak_level = PeakLevel::None;
     section.modifier = SectionModifier::None;
@@ -372,8 +364,7 @@ TEST(VelocityTest, SectionVelocityScaleIsMonotonicAroundNeutralBaseAndAcrossEner
 }
 
 TEST(VelocityTest, SectionVelocityScaleRisesWithEnergy) {
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.peak_level = PeakLevel::None;
   section.base_velocity = 80;
 
@@ -392,8 +383,7 @@ TEST(VelocityTest, SectionVelocityScaleRisesWithEnergy) {
 }
 
 TEST(VelocityTest, SectionVelocityScaleRisesWithPeakLevel) {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.energy = SectionEnergy::Peak;
   section.base_velocity = 80;
 
@@ -409,8 +399,7 @@ TEST(VelocityTest, SectionVelocityScaleRisesWithPeakLevel) {
 }
 
 TEST(VelocityTest, SectionVelocityScaleFollowsModifier) {
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.energy = SectionEnergy::Peak;
   section.base_velocity = 80;
   section.modifier_intensity = 100;
@@ -431,8 +420,7 @@ TEST(VelocityTest, SectionVelocityScaleFollowsModifier) {
 }
 
 TEST(VelocityTest, SectionDynamicsScalesProductionNotes) {
-  Section quiet;
-  quiet.type = SectionType::A;
+  Section quiet(SectionType::A);
   quiet.energy = SectionEnergy::Peak;
   quiet.start_tick = 0;
   quiet.bars = 1;
@@ -522,8 +510,7 @@ TEST(VelocityTest, BarVelocityMultiplierBSectionCrescendo) {
 TEST(VelocityTest, ApplyBarVelocityCurveChorusCrescendo) {
   // Create a track with notes at bar 0 and bar 3 within a Chorus section
   MidiTrack track;
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.start_tick = 0;
   section.bars = 4;
 
@@ -541,8 +528,7 @@ TEST(VelocityTest, ApplyBarVelocityCurveChorusCrescendo) {
 TEST(VelocityTest, ApplyBarVelocityCurveModifiesVelocities) {
   // Verify that the function actually modifies velocities (not a no-op)
   MidiTrack track;
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.start_tick = 0;
   section.bars = 8;
 
@@ -558,8 +544,7 @@ TEST(VelocityTest, ApplyBarVelocityCurveModifiesVelocities) {
 
 TEST(VelocityTest, ApplyBarVelocityCurveIgnoresNotesOutsideSection) {
   MidiTrack track;
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.start_tick = 4 * TICKS_PER_BAR;  // Section starts at bar 4
   section.bars = 4;
 
@@ -575,8 +560,7 @@ TEST(VelocityTest, ApplyBarVelocityCurveIgnoresNotesOutsideSection) {
 
 TEST(VelocityTest, ApplyBarVelocityCurveEmptyTrack) {
   MidiTrack track;
-  Section section;
-  section.type = SectionType::Chorus;
+  Section section(SectionType::Chorus);
   section.start_tick = 0;
   section.bars = 4;
 
@@ -588,14 +572,12 @@ TEST(VelocityTest, ApplyBarVelocityCurveEmptyTrack) {
 TEST(VelocityTest, EnergyLiftSectionEntryAvoidsPhraseHeadDip) {
   MidiTrack track;
 
-  Section pre_chorus;
-  pre_chorus.type = SectionType::B;
+  Section pre_chorus(SectionType::B);
   pre_chorus.start_tick = 0;
   pre_chorus.bars = 4;
   pre_chorus.energy = SectionEnergy::Low;
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 4 * TICKS_PER_BAR;
   chorus.bars = 4;
   chorus.energy = SectionEnergy::High;
@@ -884,8 +866,7 @@ TEST(VelocityTest, ApplyPhraseEndDecay_ReducesEndVelocity) {
   MidiTrack track;
   std::vector<Section> sections;
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;  // One 4-bar phrase
   sections.push_back(section);
@@ -921,8 +902,7 @@ TEST(VelocityTest, ApplyPhraseEndDecay_MultiplePhrases) {
   MidiTrack track;
   std::vector<Section> sections;
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 8;  // Two 4-bar phrases
   sections.push_back(section);
@@ -945,8 +925,7 @@ TEST(VelocityTest, ApplyPhraseEndDecay_EmptyTrack) {
   MidiTrack track;
   std::vector<Section> sections;
 
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1007,8 +986,7 @@ TEST(VelocityTest, ApplyPhraseEndDecay_DurationStretch) {
   MidiTrack track;
   std::vector<Section> sections;
 
-  Section section;
-  section.type = SectionType::A;  // Base stretch 1.05
+  Section section(SectionType::A);  // Base stretch 1.05
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1032,8 +1010,7 @@ TEST(VelocityTest, ApplyPhraseEndDecay_BridgeSectionStrongerStretch) {
   MidiTrack track;
   std::vector<Section> sections;
 
-  Section section;
-  section.type = SectionType::Bridge;  // Stronger stretch (1.08)
+  Section section(SectionType::Bridge);  // Stronger stretch (1.08)
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1052,8 +1029,7 @@ TEST(VelocityTest, ApplyPhraseEndDecay_StretchStaysInsidePhrase) {
   // The phrase end is a barline the next chord usually starts on, so a note
   // that already reaches it is not carried past it.
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::Bridge;
+  Section section(SectionType::Bridge);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1258,8 +1234,7 @@ TEST(VelocityTest, GetSyncopationWeight_DriveFeelModulation) {
 
 TEST(VelocityTest, ApplyPhraseEndDecay_DriveFeelAffectsStretch) {
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);
@@ -1284,8 +1259,7 @@ TEST(VelocityTest, ApplyPhraseEndDecay_DriveFeelAffectsStretch) {
 
 TEST(VelocityTest, ApplyPhraseEndDecay_DefaultDriveFeelMatchesNeutral) {
   std::vector<Section> sections;
-  Section section;
-  section.type = SectionType::A;
+  Section section(SectionType::A);
   section.start_tick = 0;
   section.bars = 4;
   sections.push_back(section);

@@ -2215,62 +2215,6 @@ TEST(StructureFitTest, OnePhraseOverThePatternRepeatsItsLastChorus) {
   EXPECT_GT(checked, 0) << "the grid never built a pattern plus one phrase and one section";
 }
 
-// Every section a song is laid out from declares its energy, whichever way the
-// list was built: a blueprint flow, a pattern, a sized or explicit form, the call
-// sections, the energy curves and the RhythmLock options.
-TEST(SectionEnergyDeclarationTest, EverySectionOfEveryFormDeclaresItsEnergy) {
-  struct Calls {
-    bool enabled;
-    IntroChant chant;
-    MixPattern mix;
-  };
-  const Calls kCalls[] = {{false, IntroChant::None, MixPattern::None},
-                          {true, IntroChant::Gachikoi, MixPattern::Tiger},
-                          {true, IntroChant::Shouting, MixPattern::Standard}};
-  const EnergyCurve kCurves[] = {EnergyCurve::GradualBuild, EnergyCurve::FrontLoaded,
-                                 EnergyCurve::WavePattern, EnergyCurve::SteadyState};
-  int forms = 0;
-  int undeclared = 0;
-  for (int bp = -1; bp < static_cast<int>(getProductionBlueprintCount()); ++bp) {
-    for (uint8_t form = 0; form < STRUCTURE_COUNT; ++form) {
-      for (uint16_t seconds : {0, 90, 180, 300}) {
-        for (bool form_explicit : {false, true}) {
-          for (const Calls& calls : kCalls) {
-            for (EnergyCurve curve : kCurves) {
-              for (uint8_t intro_bars : {0, 8}) {
-                StructureRequest request;
-                request.pattern = static_cast<StructurePattern>(form);
-                request.form_explicit = form_explicit;
-                request.target_duration_seconds = seconds;
-                request.intro_bars = intro_bars;
-                request.short_refrain_return = intro_bars == 0;
-                request.bpm = 150;
-                request.call_enabled = calls.enabled;
-                request.intro_chant = calls.chant;
-                request.mix_pattern = calls.mix;
-                request.energy_curve = curve;
-                request.blueprint =
-                    bp < 0 ? nullptr : &getProductionBlueprint(static_cast<uint8_t>(bp));
-                std::vector<std::string> warnings;
-                ++forms;
-                for (const Section& section : planSongStructure(request, warnings)) {
-                  if (section.energy != SectionEnergy::Unset) continue;
-                  if (++undeclared > 5) continue;
-                  ADD_FAILURE() << "blueprint " << bp << " form " << static_cast<int>(form)
-                                << " seconds " << seconds << " curve " << static_cast<int>(curve)
-                                << ": " << section.name << " is undeclared";
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-  EXPECT_GT(forms, 0);
-  EXPECT_EQ(undeclared, 0);
-}
-
 // A form-built section is declared the way the blueprint flows declare its type
 // most often, with a base velocity inside the range they pair with that energy.
 TEST(SectionEnergyDeclarationTest, ATypeIsDeclaredAsTheFlowsMostOftenDeclareIt) {

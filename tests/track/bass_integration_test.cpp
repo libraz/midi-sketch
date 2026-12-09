@@ -448,16 +448,14 @@ TEST_F(BassWithVocalTest, DominantPreparationPreservesSelectedDensePattern) {
   Song song;
   std::vector<Section> sections;
 
-  Section pre_chorus;
-  pre_chorus.type = SectionType::B;
+  Section pre_chorus(SectionType::B);
   pre_chorus.start_tick = 0;
   pre_chorus.bars = 2;
   pre_chorus.track_mask = TrackMask::Bass;
   pre_chorus.bass_style_hint = static_cast<uint8_t>(BassPattern::Driving) + 1;
   sections.push_back(pre_chorus);
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 2 * TICKS_PER_BAR;
   chorus.bars = 2;
   chorus.track_mask = TrackMask::Bass;
@@ -490,14 +488,12 @@ TEST_F(BassWithVocalTest, DominantPreparationPreservesSelectedDensePattern) {
 
 TEST_F(BassWithVocalTest, BoundarySecondaryDominantUsesTimelineRoot) {
   Song song;
-  Section pre_chorus;
-  pre_chorus.type = SectionType::B;
+  Section pre_chorus(SectionType::B);
   pre_chorus.start_tick = 0;
   pre_chorus.bars = 2;
   pre_chorus.track_mask = TrackMask::Bass;
 
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 2 * TICKS_PER_BAR;
   chorus.bars = 2;
   chorus.track_mask = TrackMask::Bass;
@@ -535,8 +531,7 @@ TEST_F(BassWithVocalTest, BoundarySecondaryDominantUsesTimelineRoot) {
 
 TEST_F(BassWithVocalTest, RootFifthUsesFifthWhenOnlyBeatOnePrecheckWouldClash) {
   Song song;
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 2;
   verse.track_mask = TrackMask::Bass;
@@ -569,8 +564,7 @@ TEST_F(BassWithVocalTest, RootFifthUsesFifthWhenOnlyBeatOnePrecheckWouldClash) {
 
 TEST_F(BassWithVocalTest, KickSyncDoesNotCreateOffGridPartialAdjustment) {
   Song song;
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 2;
   verse.track_mask = TrackMask::Bass;
@@ -602,8 +596,7 @@ TEST_F(BassWithVocalTest, KickSyncDoesNotCreateOffGridPartialAdjustment) {
 
 TEST_F(BassWithVocalTest, KickSyncNeverStacksTwoBassNotesOnOneOnset) {
   Song song;
-  Section chorus;
-  chorus.type = SectionType::Chorus;
+  Section chorus(SectionType::Chorus);
   chorus.start_tick = 0;
   chorus.bars = 2;
   chorus.track_mask = TrackMask::Bass;
@@ -638,8 +631,7 @@ TEST_F(BassWithVocalTest, KickSyncNeverStacksTwoBassNotesOnOneOnset) {
 
 TEST_F(BassWithVocalTest, SameRootSectionEndDoesNotEmitApproachEighth) {
   Song song;
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 1;
   verse.track_mask = TrackMask::Bass;
@@ -666,8 +658,7 @@ TEST_F(BassWithVocalTest, SameRootSectionEndDoesNotEmitApproachEighth) {
 
 TEST_F(BassWithVocalTest, SameRootMicrovariationDoesNotCreateApproachTone) {
   Song song;
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = 0;
   verse.bars = 4;
   verse.track_mask = TrackMask::Bass;
@@ -702,8 +693,7 @@ TEST_F(BassWithVocalTest, SameRootMicrovariationDoesNotCreateApproachTone) {
 
 TEST_F(BassWithVocalTest, FinishedVocalNoteDoesNotSteerBassMotion) {
   Song song;
-  Section verse;
-  verse.type = SectionType::A;
+  Section verse(SectionType::A);
   verse.start_tick = TICKS_PER_BAR;
   verse.bars = 8;
   verse.track_mask = TrackMask::Bass;
@@ -746,16 +736,14 @@ TEST_F(BassWithVocalTest, ArticulationUsesPatternForEachSection) {
   Song song;
   std::vector<Section> sections;
 
-  Section first;
-  first.type = SectionType::A;
+  Section first(SectionType::A);
   first.start_tick = 0;
   first.bars = 1;
   first.track_mask = TrackMask::Bass;
   first.bass_style_hint = static_cast<uint8_t>(BassPattern::WholeNote) + 1;
   sections.push_back(first);
 
-  Section second;
-  second.type = SectionType::Chorus;
+  Section second(SectionType::Chorus);
   second.start_tick = TICKS_PER_BAR;
   second.bars = 1;
   second.track_mask = TrackMask::Bass;

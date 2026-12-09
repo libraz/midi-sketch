@@ -97,8 +97,7 @@ TEST_F(StaggeredEntryGeneratorTest, StaggeredEntryRemovesEarlyNotes) {
   // Configure for staggered entry (need to use blueprint that sets EntryPattern::Stagger)
   // For now, test the config generation directly
 
-  Section intro_section;
-  intro_section.type = SectionType::Intro;
+  Section intro_section(SectionType::Intro);
   intro_section.bars = 8;
   intro_section.start_tick = 0;
   intro_section.entry_pattern = EntryPattern::Stagger;
