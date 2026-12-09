@@ -19,6 +19,7 @@
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
 #include "core/song.h"
+#include "core/structure.h"
 #include "core/timing_constants.h"
 #include "core/timing_offset_calculator.h"
 #include "core/types.h"
@@ -4630,6 +4631,130 @@ TEST(FillGeneratorContentTest, SimpleCrashIncludesCrashCymbal) {
 
   EXPECT_TRUE(has_kick);
   EXPECT_TRUE(has_crash) << "SimpleCrash fill should include an actual crash cymbal";
+}
+
+// =============================================================================
+// A section's rolls belong to that section
+// =============================================================================
+
+/// Sections laid end to end from bar 0, every one with the kit.
+std::vector<Section> laidOut(std::vector<Section> sections) {
+  Tick tick = 0;
+  uint16_t bar = 0;
+  for (auto& section : sections) {
+    section.start_tick = tick;
+    section.start_bar = bar;
+    section.track_mask = TrackMask::All;
+    tick += section.bars * TICKS_PER_BAR;
+    bar = static_cast<uint16_t>(bar + section.bars);
+  }
+  return sections;
+}
+
+Section formSection(SectionType type, uint8_t bars) {
+  Section section{};
+  section.type = type;
+  section.bars = bars;
+  return section;
+}
+
+/// Kit onsets before @p before, for each production blueprint and a few seeds.
+std::vector<std::vector<std::tuple<Tick, uint8_t, uint8_t>>> kitBefore(
+    const std::vector<Section>& sections, Tick before) {
+  std::vector<std::vector<std::tuple<Tick, uint8_t, uint8_t>>> runs;
+  for (uint8_t id = 0; id < getProductionBlueprintCount(); ++id) {
+    for (uint32_t seed = 1; seed <= 4; ++seed) {
+      Song song;
+      song.setArrangement(Arrangement(sections));
+      DrumGenerationParams params{Mood::StraightPop,
+                                  120,
+                                  id,
+                                  CompositionStyle::MelodyLead,
+                                  getProductionBlueprint(id).paradigm,
+                                  {}};
+      std::mt19937 rng(seed);
+      MidiTrack track;
+      generateDrumsTrackImpl(track, song, params, rng);
+      std::vector<std::tuple<Tick, uint8_t, uint8_t>> notes;
+      for (const auto& note : track.notes()) {
+        if (note.start_tick < before) notes.emplace_back(note.start_tick, note.note, note.velocity);
+      }
+      std::sort(notes.begin(), notes.end());
+      runs.push_back(std::move(notes));
+    }
+  }
+  return runs;
+}
+
+// A section added before the outro changes what the kit plays from the
+// section that leads into it onward, and nothing before that.
+TEST(DrumSectionRollTest, ASectionAddedLaterLeavesTheEarlierKitAlone) {
+  const std::vector<Section> form =
+      laidOut({formSection(SectionType::Intro, 4), formSection(SectionType::A, 8),
+               formSection(SectionType::B, 8), formSection(SectionType::Chorus, 8),
+               formSection(SectionType::A, 8), formSection(SectionType::B, 8),
+               formSection(SectionType::Chorus, 8), formSection(SectionType::Outro, 4)});
+  std::vector<Section> longer = form;
+  longer.insert(longer.end() - 1, formSection(SectionType::Bridge, 8));
+  longer = laidOut(longer);
+
+  // The inserted section's lead-in is the last chorus; it answers its new neighbour.
+  const Tick lead_in = form[form.size() - 2].start_tick;
+  const auto shorter_kit = kitBefore(form, lead_in);
+  const auto longer_kit = kitBefore(longer, lead_in);
+  ASSERT_EQ(shorter_kit.size(), longer_kit.size());
+  for (size_t run = 0; run < shorter_kit.size(); ++run) {
+    ASSERT_FALSE(shorter_kit[run].empty());
+    EXPECT_EQ(shorter_kit[run], longer_kit[run])
+        << "blueprint " << run / 4 << " seed " << run % 4 + 1
+        << ": the kit before the lead-in changed because a later section was added";
+  }
+}
+
+// The fit repeats a last chorus as a section of its own; the kit before the
+// chorus run it repeats is the same at either length.
+TEST(DrumSectionRollTest, ARepeatedLastChorusLeavesTheEarlierKitAlone) {
+  int pairs = 0;
+  for (int id = 0; id <= static_cast<int>(StructurePattern::DoubleVerse); ++id) {
+    std::vector<std::vector<Section>> built;
+    for (uint16_t seconds = 60; seconds <= 300; seconds += 2) {
+      StructureRequest request;
+      request.pattern = static_cast<StructurePattern>(id);
+      request.form_explicit = true;
+      request.target_duration_seconds = seconds;
+      request.bpm = 120;
+      std::vector<std::string> warnings;
+      built.push_back(planSongStructure(request, warnings));
+    }
+    for (size_t i = 0; i + 1 < built.size(); ++i) {
+      const auto& form = built[i];
+      const auto& longer = built[i + 1];
+      if (longer.size() != form.size() + 1) continue;
+      size_t last = form.size();
+      for (size_t k = form.size(); k-- > 0;) {
+        if (form[k].type == SectionType::Chorus) {
+          last = k;
+          break;
+        }
+      }
+      if (last == form.size() || last == 0 || longer[last + 1].type != SectionType::Chorus) {
+        continue;
+      }
+      bool same_before = true;
+      for (size_t k = 0; k <= last; ++k) {
+        same_before =
+            same_before && form[k].type == longer[k].type && form[k].bars == longer[k].bars;
+      }
+      if (!same_before) continue;
+      ++pairs;
+      const Tick lead_in = form[last - 1].start_tick;
+      EXPECT_EQ(kitBefore(form, lead_in), kitBefore(longer, lead_in))
+          << "pattern " << id
+          << ": the kit before the last chorus's lead-in changed with the repeat";
+      break;
+    }
+  }
+  EXPECT_GT(pairs, 0) << "no request was one repeated chorus longer than its neighbour";
 }
 
 }  // namespace

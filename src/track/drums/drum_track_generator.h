@@ -81,6 +81,7 @@ struct DrumSectionContext {
   HiHatLevel hh_level = HiHatLevel::Eighth;
   bool is_background_motif = false;
   bool has_drums = false;         ///< Whether the section plays drums at all
+  uint32_t writing_seed = 0;      ///< Seeds the rolls made while the section is written
   PercussionConfig percussion{};  ///< Auxiliary percussion layers for the section
 };
 
@@ -105,12 +106,14 @@ DrumSectionContext computeSectionContext(const Section& section, const DrumGener
 /// @param params Generation parameters
 /// @param blueprint The blueprint the caller is running
 /// @param style Base drum style
-/// @param rng Random number generator
+/// @param section_seeds One seed per section; a section's settings and the seed
+///        its writing starts from both come from its own entry
 /// @return One context per section, aligned with @p sections
 std::vector<DrumSectionContext> resolveSectionContexts(const std::vector<Section>& sections,
                                                        const DrumGenerationParams& params,
                                                        const ProductionBlueprint& blueprint,
-                                                       DrumStyle style, std::mt19937& rng);
+                                                       DrumStyle style,
+                                                       const std::vector<uint32_t>& section_seeds);
 
 /// @brief Unified drum track generation implementation.
 ///
