@@ -710,6 +710,20 @@ struct Section {
   }
 };
 
+/// @brief Whether the layer schedule takes @p role's notes out of @p bar_offset.
+///
+/// The one reading of the schedule for every pass that removes by it or counts
+/// what remains. The vocal keeps its own phrases to the schedule and sings
+/// pickups over it, the SE is outside it, and the RhythmSync motif is the axis
+/// the vocal is written against, so none of them is ever silenced here.
+inline bool layerScheduleSilences(const Section& section, uint8_t bar_offset, TrackRole role,
+                                  GenerationParadigm paradigm) {
+  if (!section.hasLayerSchedule()) return false;
+  if (role == TrackRole::Vocal || role == TrackRole::SE) return false;
+  if (role == TrackRole::Motif && paradigm == GenerationParadigm::RhythmSync) return false;
+  return !hasTrack(section.activeTracksAtBar(bar_offset), trackRoleToMask(role));
+}
+
 /// @brief Whether @p section closes the song on one held strike in its last bar.
 ///
 /// An outro with at least one bar before that one. The rhythm section and the

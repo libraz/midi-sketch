@@ -1753,10 +1753,11 @@ namespace {
 /// @brief Check if a note should be removed based on layer schedule.
 /// @param note Note to check
 /// @param section Section the schedule belongs to
-/// @param track_mask Track mask for the current track
-/// @return true if the note should be removed (track inactive at this bar)
-bool shouldRemoveNoteForLayerSchedule(const NoteEvent& note, const Section& section,
-                                      TrackMask track_mask) {
+/// @param role Track the note belongs to
+/// @param paradigm Generation paradigm
+/// @return true if the note should be removed (track silenced at this bar)
+bool shouldRemoveNoteForLayerSchedule(const NoteEvent& note, const Section& section, TrackRole role,
+                                      GenerationParadigm paradigm) {
   // Only process notes within this section
   if (note.start_tick < section.start_tick || note.start_tick >= section.endTick()) {
     return false;
@@ -1764,7 +1765,7 @@ bool shouldRemoveNoteForLayerSchedule(const NoteEvent& note, const Section& sect
 
   // Calculate which bar this note falls in (0-based)
   uint8_t bar_offset = static_cast<uint8_t>(tickToBar(note.start_tick - section.start_tick));
-  return !hasTrack(section.activeTracksAtBar(bar_offset), track_mask);
+  return layerScheduleSilences(section, bar_offset, role, paradigm);
 }
 
 void deduplicatePitchOnsets(MidiTrack& track) {
@@ -1819,40 +1820,19 @@ void trimBassBoundaryOverhangs(MidiTrack& bass, const IHarmonyContext& harmony) 
 void Generator::applyLayerSchedule() {
   const auto& sections = song_.arrangement().sections();
 
-  // Map TrackMask bits to MidiTrack pointers
-  struct TrackMapping {
-    TrackMask mask;
-    MidiTrack* track;
-  };
-  // The vocal is not here: its generator keeps a section's own phrases to the
-  // schedule, and a pickup is sung over the section before the one it enters.
-  TrackMapping track_map[] = {
-      {TrackMask::Chord, &song_.chord()},   {TrackMask::Bass, &song_.bass()},
-      {TrackMask::Motif, &song_.motif()},   {TrackMask::Arpeggio, &song_.arpeggio()},
-      {TrackMask::Aux, &song_.aux()},       {TrackMask::Drums, &song_.drums()},
-      {TrackMask::Guitar, &song_.guitar()},
-  };
-
   for (const auto& section : sections) {
     if (!section.hasLayerSchedule()) {
       continue;
     }
 
-    // For each track, check bar-by-bar activity and remove inactive notes
-    for (auto& mapping : track_map) {
-      // In RhythmSync paradigm, protect the coordinate axis track (Motif)
-      // from layer schedule removal. Motif must remain present for
-      // Vocal-Motif rhythm alignment to be audible in the output.
-      if (params_.paradigm == GenerationParadigm::RhythmSync && mapping.mask == TrackMask::Motif) {
-        continue;
-      }
-
-      auto& notes = mapping.track->notes();
-
+    // Which tracks the schedule removes is layerScheduleSilences' answer.
+    for (uint8_t idx = 0; idx < kTrackCount; ++idx) {
+      const auto role = static_cast<TrackRole>(idx);
+      auto& notes = song_.track(role).notes();
       notes.erase(std::remove_if(notes.begin(), notes.end(),
                                  [&](const NoteEvent& note) {
-                                   return shouldRemoveNoteForLayerSchedule(note, section,
-                                                                           mapping.mask);
+                                   return shouldRemoveNoteForLayerSchedule(note, section, role,
+                                                                           params_.paradigm);
                                  }),
                   notes.end());
     }

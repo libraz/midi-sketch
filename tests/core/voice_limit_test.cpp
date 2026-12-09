@@ -806,5 +806,109 @@ TEST(VoiceLimitRequantizeTest, ALockedRiffIsNeverFrozenAndTheLimitBindsElsewhere
   EXPECT_GT(chord_bar1, 0u);
 }
 
+namespace {
+
+/// @brief Notes of a track inside one bar, sorted by onset then pitch.
+std::vector<std::pair<Tick, uint8_t>> notesInBar(const MidiTrack& track, int bar) {
+  std::vector<std::pair<Tick, uint8_t>> out;
+  for (const auto& note : track.notes()) {
+    if (note.start_tick >= bar * TICKS_PER_BAR && note.start_tick < (bar + 1) * TICKS_PER_BAR) {
+      out.emplace_back(note.start_tick, note.note);
+    }
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+/// @brief Add one note per onset (offsets in sixteenths) to a bar of a track.
+void addBar(MidiTrack& track, int bar, std::initializer_list<int> sixteenths, uint8_t pitch) {
+  for (int step : sixteenths) {
+    track.addNote(NoteEventTestHelper::create(bar * TICKS_PER_BAR + step * TICK_SIXTEENTH,
+                                              TICK_SIXTEENTH, pitch, 80));
+  }
+}
+
+}  // namespace
+
+TEST(VoiceLimitRequantizeTest, AScheduledEntryIsNeitherFrozenNorCountedWhileMuted) {
+  // The aux is scheduled out of bars 0-1 and enters at bar 2. Its notes there
+  // are removed after the limit runs, so they are not voices: in bar 1 they
+  // must not take the budget from the chord, and at bar 2 the entry is the
+  // schedule's change, not motion to freeze into a copy of a muted bar.
+  auto params = makeVoiceLimitParams();
+  Section sec(SectionType::A);
+  sec.name = "A";
+  sec.bars = 3;
+  sec.start_bar = 0;
+  sec.start_tick = 0;
+  sec.max_moving_voices = 2;
+  sec.layer_events = {LayerEvent(0, TrackMask::All & ~TrackMask::Aux, TrackMask::None),
+                      LayerEvent(2, TrackMask::Aux, TrackMask::None)};
+  std::vector<Section> sections{sec, makeClosingSection(3)};
+  Arrangement arrangement(sections);
+
+  HarmonyCoordinator harmony;
+  harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
+  Coordinator coord;
+  coord.initialize(params, arrangement, &harmony);
+
+  Song song;
+  // Vocal moves every bar; the chord's rhythm changes at bar 1 only, the
+  // guitar's at bar 2 only; the aux has a rhythm of its own in every bar.
+  addBar(song.vocal(), 0, {0, 4}, 72);
+  addBar(song.vocal(), 1, {0, 8}, 74);
+  addBar(song.vocal(), 2, {0, 12}, 76);
+  addBar(song.chord(), 0, {0}, 64);
+  addBar(song.chord(), 1, {0, 8}, 64);
+  addBar(song.chord(), 2, {0, 8}, 64);
+  addBar(song.guitar(), 0, {0}, 67);
+  addBar(song.guitar(), 1, {0}, 67);
+  addBar(song.guitar(), 2, {0, 4}, 67);
+  addBar(song.aux(), 0, {2}, 79);
+  addBar(song.aux(), 1, {2, 6}, 79);
+  addBar(song.aux(), 2, {2, 6, 10}, 79);
+  const auto chord_bar1 = notesInBar(song.chord(), 1);
+  const auto aux_bar2 = notesInBar(song.aux(), 2);
+
+  coord.applyVoiceLimit(song, sections);
+
+  EXPECT_EQ(notesInBar(song.chord(), 1), chord_bar1)
+      << "the chord was frozen for a budget taken by an aux the schedule mutes";
+  EXPECT_EQ(notesInBar(song.aux(), 2), aux_bar2)
+      << "the aux's entry bar was replaced by a copy of a bar the schedule mutes";
+}
+
+TEST(LayerScheduleSilencesTest, NamesExactlyTheRolesTheScheduleRemoves) {
+  Section sec(SectionType::A);
+  sec.bars = 2;
+  // Bar 0 states the full mask (the vocal alone); bar 1 adds every track.
+  sec.layer_events = {LayerEvent(0, TrackMask::Vocal, TrackMask::None),
+                      LayerEvent(1, TrackMask::All, TrackMask::None)};
+  const GenerationParadigm paradigms[] = {GenerationParadigm::Traditional,
+                                          GenerationParadigm::RhythmSync,
+                                          GenerationParadigm::MelodyDriven};
+  for (GenerationParadigm paradigm : paradigms) {
+    for (uint8_t idx = 0; idx < kTrackCount; ++idx) {
+      const auto role = static_cast<TrackRole>(idx);
+      // The vocal keeps its own phrases to the schedule and sings pickups over
+      // it, the SE is outside the schedule, and the RhythmSync motif is the
+      // axis the vocal is written against: none of them is removed.
+      const bool removed =
+          role != TrackRole::Vocal && role != TrackRole::SE &&
+          !(role == TrackRole::Motif && paradigm == GenerationParadigm::RhythmSync);
+      EXPECT_EQ(layerScheduleSilences(sec, 0, role, paradigm), removed)
+          << "role " << static_cast<int>(idx) << " paradigm " << static_cast<int>(paradigm);
+      EXPECT_FALSE(layerScheduleSilences(sec, 1, role, paradigm))
+          << "role " << static_cast<int>(idx) << " is silenced in a bar that adds every track";
+    }
+  }
+  Section unscheduled(SectionType::A);
+  unscheduled.bars = 2;
+  unscheduled.track_mask = TrackMask::None;
+  EXPECT_FALSE(
+      layerScheduleSilences(unscheduled, 0, TrackRole::Chord, GenerationParadigm::Traditional))
+      << "a section without a schedule silences nothing";
+}
+
 }  // namespace test
 }  // namespace midisketch

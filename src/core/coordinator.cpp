@@ -1315,6 +1315,11 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
       for (size_t pri = 0; pri < kVoiceLimitTrackCount; ++pri) {
         TrackRole role = kVoiceLimitPriority[pri];
         if (role == TrackRole::Motif && motif_is_replayed) continue;
+        // Notes the schedule removes are not voices, and its entries and exits are not motion.
+        if (layerScheduleSilences(section, bar_idx - 1, role, paradigm_) ||
+            layerScheduleSilences(section, bar_idx, role, paradigm_)) {
+          continue;
+        }
         const auto& notes = song.track(role).notes();
         if (isTrackMoving(notes, prev_bar_start, curr_bar_start)) {
           moving_tracks.push_back(role);
