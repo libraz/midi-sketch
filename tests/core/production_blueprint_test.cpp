@@ -2985,5 +2985,26 @@ TEST_F(ProductionBlueprintTest, IdolStandardCarriesTheRiffIntoTheFirstPrechorus)
   }
 }
 
+TEST(BackingLayersTest, AVersePhraseTailAuxIsNotABackingLayer) {
+  AuxProfile tail;
+  tail.verse_function = AuxFunction::PhraseTail;
+  AuxProfile counter;
+  counter.verse_function = AuxFunction::MotifCounter;
+  const TrackMask without_aux =
+      TrackMask::Vocal | TrackMask::Drums | TrackMask::Chord | TrackMask::Bass | TrackMask::Motif;
+  const TrackMask with_aux = without_aux | TrackMask::Aux;
+  ASSERT_NE(trackMaskToBackingDensity(with_aux), trackMaskToBackingDensity(without_aux));
+  for (const SectionType type : {SectionType::A, SectionType::B, SectionType::Bridge}) {
+    EXPECT_EQ(trackMaskToBackingDensity(backingLayers(with_aux, type, tail)),
+              trackMaskToBackingDensity(without_aux))
+        << "type " << static_cast<int>(type);
+    EXPECT_EQ(trackMaskToBackingDensity(backingLayers(with_aux, type, counter)),
+              trackMaskToBackingDensity(with_aux))
+        << "type " << static_cast<int>(type);
+  }
+  // The verse function says nothing about a chorus.
+  EXPECT_EQ(backingLayers(with_aux, SectionType::Chorus, tail), with_aux);
+}
+
 }  // namespace
 }  // namespace midisketch

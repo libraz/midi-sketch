@@ -454,6 +454,12 @@ const ProductionBlueprint& getProductionBlueprint(uint8_t id);
  */
 uint8_t getProductionBlueprintCount();
 
+/// @brief The tracks of @p mask that layer the backing of a section of @p type.
+///
+/// An aux that plays phrase tails in A, B and Bridge adds a few notes at phrase
+/// ends and is not a backing layer, so it is left out; any other aux counts.
+TrackMask backingLayers(TrackMask mask, SectionType type, const AuxProfile& aux);
+
 /// @name Rules every section flow keeps
 ///
 /// - Once the bass or the kit has entered it plays in every slot up to the

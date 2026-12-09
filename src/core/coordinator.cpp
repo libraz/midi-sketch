@@ -290,7 +290,8 @@ void Coordinator::deriveSectionDensities(const Song& song) {
   for (auto& section : sections) {
     if (!from_slot(section.type)) continue;
     section.vocal_density = trackMaskToVocalDensity(section.track_mask & generated);
-    section.backing_density = trackMaskToBackingDensity(section.track_mask & generated);
+    section.backing_density = trackMaskToBackingDensity(
+        backingLayers(section.track_mask & generated, section.type, blueprint_->aux_profile));
   }
   arrangement_ = Arrangement(sections);
 }

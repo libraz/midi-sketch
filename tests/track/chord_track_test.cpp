@@ -3025,5 +3025,41 @@ TEST_F(ChordTrackTest, OneVoiceEndingEarlyDoesNotEndTheChord) {
   }
 }
 
+TEST(ChordBackingDensityTest, AStoryPopVerseCompPlaysTheRhythmSelectedForIt) {
+  // StoryPop's verse aux plays phrase tails, which is not a backing layer, so
+  // its A sections stay at their selected rhythm. Outside RhythmSync an A never
+  // selects Eighth, so no comp onset falls on an off-beat eighth; a denser
+  // class would promote a Quarter selection to the pushed Comping eighths.
+  ASSERT_EQ(getProductionBlueprint(2).aux_profile.verse_function, AuxFunction::PhraseTail);
+  size_t quarter_bars = 0;
+  for (uint32_t seed = 1; seed <= 12; ++seed) {
+    GeneratorParams params;
+    params.blueprint_id = 2;
+    params.seed = seed;
+    Generator gen;
+    gen.generate(params);
+    const Song& song = gen.getSong();
+    const auto& notes = song.chord().notes();
+    for (const auto& section : song.arrangement().sections()) {
+      if (section.type != SectionType::A) continue;
+      ASSERT_TRUE(hasTrack(section.track_mask, TrackMask::Aux)) << "seed " << seed;
+      std::map<Tick, std::set<Tick>> bar_onsets;
+      for (const auto& note : notes) {
+        if (note.start_tick < section.start_tick || note.start_tick >= section.endTick()) continue;
+        const Tick offset = note.start_tick - section.start_tick;
+        EXPECT_NE(offset % TICKS_PER_BEAT, TICKS_PER_BEAT / 2)
+            << "seed " << seed << " A at bar " << section.start_bar << ": pushed onset at "
+            << offset;
+        bar_onsets[offset / TICKS_PER_BAR].insert(offset);
+      }
+      for (const auto& [bar, onsets] : bar_onsets) {
+        if (onsets.size() >= 4) ++quarter_bars;
+      }
+    }
+  }
+  // A Quarter selection must be among them, or the assertion above saw no comp to promote.
+  EXPECT_GT(quarter_bars, 0u);
+}
+
 }  // namespace
 }  // namespace midisketch

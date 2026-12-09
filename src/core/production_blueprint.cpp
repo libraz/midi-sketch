@@ -2082,6 +2082,13 @@ const ProductionBlueprint& getProductionBlueprint(uint8_t id) {
 
 uint8_t getProductionBlueprintCount() { return BLUEPRINT_COUNT; }
 
+TrackMask backingLayers(TrackMask mask, SectionType type, const AuxProfile& aux) {
+  const bool verse =
+      type == SectionType::A || type == SectionType::B || type == SectionType::Bridge;
+  if (verse && aux.verse_function == AuxFunction::PhraseTail) return mask & ~TrackMask::Aux;
+  return mask;
+}
+
 bool slotHasKit(const SectionSlot& slot) {
   return hasTrack(slot.enabled_tracks, TrackMask::Drums) && slot.drum_role != DrumRole::FXOnly;
 }
