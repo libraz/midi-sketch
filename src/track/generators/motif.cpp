@@ -1045,10 +1045,10 @@ bool isMotifAvoidNoteAt(int pitch, const IHarmonyCoordinator& harmony, Tick tick
          chordToneHelperAt(harmony, tick).contradictsAlteration(pitch % 12);
 }
 
-/// @brief Whether a motif pitch may sound over the chord at a tick.
-///
-/// A tone of the sounding chord, or a tone of the key that the chord neither
-/// avoids nor has altered away.
+}  // namespace
+
+namespace motif_detail {
+
 bool chordAcceptsMotifPitch(uint8_t pitch, const IHarmonyCoordinator& harmony, Tick tick) {
   const auto tones = harmony.getChordTonesAt(tick);
   if (std::find(tones.begin(), tones.end(), pitch % 12) != tones.end()) {
@@ -1057,32 +1057,43 @@ bool chordAcceptsMotifPitch(uint8_t pitch, const IHarmonyCoordinator& harmony, T
   return isDiatonic(pitch) && !isMotifAvoidNoteAt(pitch, harmony, tick);
 }
 
-/// @brief The pitch to ask for when the motif's own pitch clashes with another track.
-///
-/// The collision search ranks by safety, so its way out of a clash can be the
-/// very pitch the avoid-note screen rejected -- a major seventh over IV, which
-/// the bass voiced after the motif can then no longer put its root under -- or,
-/// in a range the vocal has pinched, a pitch outside the key. The way out is
-/// chosen here under the screen every other motif pitch passes, over every safe
-/// pitch of the range; when the chord rejects them all the onset has no pitch.
-/// @return A safe pitch the chord accepts, or nothing when the range holds none
-std::optional<uint8_t> resolveClashOffAvoidNotes(const IHarmonyCoordinator& harmony, uint8_t pitch,
-                                                 Tick tick, Tick duration, uint8_t range_low,
-                                                 uint8_t range_high,
-                                                 const MotifGenerationState& state) {
+std::optional<MotifResolution> resolveClashOffAvoidNotes(const IHarmonyCoordinator& harmony,
+                                                         uint8_t pitch, Tick tick, Tick duration,
+                                                         Tick sounding, uint8_t range_low,
+                                                         uint8_t range_high, uint8_t prev_pitch,
+                                                         int consecutive_same) {
   if (harmony.isConsonantWithOtherTracks(pitch, tick, duration, TrackRole::Motif)) {
-    return pitch;
+    return MotifResolution{pitch, duration};
   }
+  const Tick change = harmony.getNextChordChangeTick(tick);
+  const bool crosses = change > tick && change < tick + duration;
+  const Tick held = crosses ? change - tick : duration;
+  const Tick beyond = crosses && tick + sounding > change ? tick + sounding - change : 0;
+  if (crosses && held >= beyond &&
+      harmony.isConsonantWithOtherTracks(pitch, tick, held, TrackRole::Motif)) {
+    return MotifResolution{pitch, held};
+  }
+
+  std::optional<uint8_t> onset_choice;
   for (const auto& candidate : getSafePitchCandidates(
            harmony, pitch, tick, duration, TrackRole::Motif, range_low, range_high,
            PitchPreference::PreserveContour, static_cast<size_t>(range_high - range_low) + 1,
-           state.motif_prev_pitch, state.motif_consecutive_same)) {
-    if (chordAcceptsMotifPitch(candidate.pitch, harmony, tick)) {
-      return candidate.pitch;
+           prev_pitch, consecutive_same)) {
+    if (!chordAcceptsMotifPitch(candidate.pitch, harmony, tick)) continue;
+    if (beyond < kPassingToneOverlap || chordAcceptsMotifPitch(candidate.pitch, harmony, change)) {
+      return MotifResolution{candidate.pitch, duration};
     }
+    if (!onset_choice) onset_choice = candidate.pitch;
   }
+  if (onset_choice) return MotifResolution{*onset_choice, duration};
   return std::nullopt;
 }
+
+}  // namespace motif_detail
+
+namespace {
+
+using motif_detail::chordAcceptsMotifPitch;
 
 /// @brief Re-seat a cached riff pitch the chord at the replay position rejects.
 ///
@@ -1178,17 +1189,19 @@ void replayCachedNotesLocked(MidiTrack& track, const Section& section, const Loc
           desired, absolute_tick, entry.duration, TrackRole::Motif);
       bool is_chord_tone_at_replay = isChordToneAtTick(desired, harmony, absolute_tick);
 
+      Tick duration = entry.duration;
       if (!cached_pitch_safe) {
-        const auto resolved =
-            resolveClashOffAvoidNotes(*harmony, desired, absolute_tick, entry.duration,
-                                      motif_range_low, eff_range_high, state);
+        const auto resolved = motif_detail::resolveClashOffAvoidNotes(
+            *harmony, desired, absolute_tick, entry.duration, entry.duration, motif_range_low,
+            eff_range_high, state.motif_prev_pitch, state.motif_consecutive_same);
         if (!resolved) continue;
-        desired = *resolved;
+        desired = resolved->pitch;
+        duration = resolved->duration;
       }
 
       NoteOptions opts;
       opts.start = absolute_tick;
-      opts.duration = entry.duration;
+      opts.duration = duration;
       opts.desired_pitch = desired;
       opts.original_pitch = entry.pitch;  // A replay move is a move off the cached pitch
       opts.velocity = entry.velocity;
@@ -1576,13 +1589,14 @@ bool emitMotifNoteStandard(MidiTrack& track, IHarmonyCoordinator& harmony, const
   opts.prev_pitch = state.motif_prev_pitch;
   opts.consecutive_same_count = state.motif_consecutive_same;
 
-  const auto resolved =
-      resolveClashOffAvoidNotes(harmony, final_pitch, absolute_tick, check_duration,
-                                motif_range_low, motif_range_high, state);
+  const auto resolved = motif_detail::resolveClashOffAvoidNotes(
+      harmony, final_pitch, absolute_tick, check_duration, note.duration, motif_range_low,
+      motif_range_high, state.motif_prev_pitch, state.motif_consecutive_same);
   if (!resolved) {
     return false;
   }
-  opts.desired_pitch = *resolved;
+  opts.desired_pitch = resolved->pitch;
+  opts.duration = resolved->duration;
 
   auto motif_note = createNoteAndAdd(track, harmony, opts);
 

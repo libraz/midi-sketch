@@ -18,6 +18,7 @@
 #include "core/generator.h"
 #include "core/harmony_coordinator.h"
 #include "core/motif_types.h"
+#include "core/note_creator.h"
 #include "core/note_source.h"
 #include "core/pitch_utils.h"
 #include "core/preset_data.h"
@@ -3091,6 +3092,108 @@ TEST(MotifOnsetVoicesTest, TheFirstVoiceOfAnOnsetIsNeverMoved) {
   // The lead is placed first and has nothing to clear, so the riff's own pitch
   // survives even when it is not a chord tone.
   EXPECT_EQ(clearOfOnsetVoices(harmony, 62, 0, {}, MOTIF_LOW, MOTIF_HIGH), 62);
+}
+
+// =============================================================================
+// A Note Across A Chord Change
+// =============================================================================
+
+/// @brief A few bars of one progression, so a note can be held across its changes.
+HarmonyCoordinator crossingHarmony(Song& song, uint8_t chord_id, uint8_t bars) {
+  Section section{};
+  section.type = SectionType::A;
+  section.name = "A";
+  section.bars = bars;
+  section.start_bar = 0;
+  section.start_tick = 0;
+  section.track_mask = TrackMask::Motif;
+  song.setArrangement(Arrangement({section}));
+
+  HarmonyCoordinator harmony;
+  harmony.initialize(song.arrangement(), getChordProgression(chord_id), Mood::StraightPop);
+  return harmony;
+}
+
+constexpr uint8_t kCrossingLow = 60;
+constexpr uint8_t kCrossingHigh = 84;
+
+TEST(MotifChordCrossingTest, ANoteClearUntilTheChangeKeepsItsPitchAndEndsThere) {
+  Song song;
+  HarmonyCoordinator harmony = crossingHarmony(song, 0, 2);
+  ASSERT_EQ(harmony.getNextChordChangeTick(TICKS_PER_BEAT * 2), TICKS_PER_BAR)
+      << "the test needs the chord to change on the bar line";
+
+  // Held from beat 3 for two and a half beats: two of them under the first chord.
+  const Tick onset = TICKS_PER_BEAT * 2;
+  const Tick written = TICKS_PER_BEAT * 5 / 2;
+  int checked = 0;
+  for (uint8_t pitch = kCrossingLow; pitch + 1 <= kCrossingHigh; ++pitch) {
+    if (!motif_detail::chordAcceptsMotifPitch(pitch, harmony, onset)) continue;
+    Song fresh;
+    HarmonyCoordinator h = crossingHarmony(fresh, 0, 2);
+    // Another track enters on the change a semitone above.
+    h.registerNote(TICKS_PER_BAR, TICKS_PER_BEAT * 2, static_cast<uint8_t>(pitch + 1),
+                   TrackRole::Aux);
+    if (h.isConsonantWithOtherTracks(pitch, onset, written, TrackRole::Motif)) continue;
+    ASSERT_TRUE(
+        h.isConsonantWithOtherTracks(pitch, onset, TICKS_PER_BAR - onset, TrackRole::Motif));
+    ++checked;
+
+    const auto resolved = motif_detail::resolveClashOffAvoidNotes(
+        h, pitch, onset, written, written, kCrossingLow, kCrossingHigh, 0, 0);
+    ASSERT_TRUE(resolved.has_value());
+    EXPECT_EQ(resolved->pitch, pitch)
+        << "pitch " << int(pitch) << " was re-chosen for a clash only past the chord change";
+    EXPECT_EQ(resolved->duration, TICKS_PER_BAR - onset)
+        << "pitch " << int(pitch) << " was kept but not ended at the change";
+  }
+  EXPECT_GT(checked, 0) << "no pitch clashed only after the change";
+}
+
+TEST(MotifChordCrossingTest, ANoteHeldMostlyUnderTheNextChordIsChosenForIt) {
+  constexpr uint8_t kBars = 4;
+  int replaced = 0;
+  for (uint8_t chord_id = 0; chord_id < CHORD_COUNT; ++chord_id) {
+    for (uint8_t bar = 1; bar < kBars; ++bar) {
+      // An eighth under one chord and a dotted half under the next.
+      const Tick change = bar * TICKS_PER_BAR;
+      const Tick onset = change - TICKS_PER_BEAT / 2;
+      const Tick written = TICKS_PER_BEAT * 7 / 2;
+      for (uint8_t pitch = kCrossingLow; pitch <= kCrossingHigh; ++pitch) {
+        for (int step : {-2, -1, 1, 2}) {
+          Song song;
+          HarmonyCoordinator h = crossingHarmony(song, chord_id, kBars);
+          if (h.getNextChordChangeTick(onset) != change) continue;
+          h.registerNote(change, TICKS_PER_BEAT * 2, static_cast<uint8_t>(pitch + step),
+                         TrackRole::Aux);
+          if (h.isConsonantWithOtherTracks(pitch, onset, written, TrackRole::Motif)) continue;
+          const auto resolved = motif_detail::resolveClashOffAvoidNotes(
+              h, pitch, onset, written, written, kCrossingLow, kCrossingHigh, 0, 0);
+          if (!resolved) continue;
+          EXPECT_EQ(resolved->duration, written)
+              << "pitch " << int(pitch) << " was cut to its pickup under the first chord";
+          if (resolved->pitch == pitch) continue;
+          // Where no safe candidate is accepted by both chords, the first
+          // chord's choice stands and the boundary clip owns its tail.
+          bool both_accept_one = false;
+          for (const auto& candidate : getSafePitchCandidates(
+                   h, pitch, onset, written, TrackRole::Motif, kCrossingLow, kCrossingHigh,
+                   PitchPreference::PreserveContour, kCrossingHigh - kCrossingLow + 1, 0, 0)) {
+            both_accept_one = both_accept_one ||
+                              (motif_detail::chordAcceptsMotifPitch(candidate.pitch, h, onset) &&
+                               motif_detail::chordAcceptsMotifPitch(candidate.pitch, h, change));
+          }
+          if (!both_accept_one) continue;
+          ++replaced;
+          EXPECT_TRUE(motif_detail::chordAcceptsMotifPitch(resolved->pitch, h, change))
+              << "progression " << int(chord_id) << " bar " << int(bar) << ": pitch " << int(pitch)
+              << " against " << int(pitch + step) << " became " << int(resolved->pitch)
+              << ", which the chord it is mostly heard under rejects";
+        }
+      }
+    }
+  }
+  EXPECT_GT(replaced, 0) << "no note held across a change was replaced";
 }
 
 // =============================================================================

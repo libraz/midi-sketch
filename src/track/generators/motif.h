@@ -9,6 +9,7 @@
 #ifndef MIDISKETCH_TRACK_GENERATORS_MOTIF_H
 #define MIDISKETCH_TRACK_GENERATORS_MOTIF_H
 
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -66,6 +67,50 @@ class MotifGenerator : public TrackBase {
 /// @param rng Random number generator
 /// @returns Vector of NoteEvents for one motif cycle
 std::vector<NoteEvent> generateMotifPattern(const GeneratorParams& params, std::mt19937& rng);
+
+class IHarmonyCoordinator;
+
+namespace motif_detail {
+
+/// @brief Whether a motif pitch may sound over the chord at a tick.
+///
+/// A tone of the sounding chord, or a tone of the key that the chord neither
+/// avoids nor has altered away.
+bool chordAcceptsMotifPitch(uint8_t pitch, const IHarmonyCoordinator& harmony, Tick tick);
+
+/// @brief A motif pitch and how long it may sound.
+struct MotifResolution {
+  uint8_t pitch = 0;
+  Tick duration = 0;
+};
+
+/// @brief The pitch to ask for when the motif's own pitch clashes with another track.
+///
+/// The collision search ranks by safety, so its way out of a clash can be the
+/// very pitch the avoid-note screen rejected -- a major seventh over IV, which
+/// the bass voiced after the motif can then no longer put its root under -- or,
+/// in a range the vocal has pinched, a pitch outside the key. The way out is
+/// chosen here under the screen every other motif pitch passes, over every safe
+/// pitch of the range.
+///
+/// A note that crosses a chord change is decided once, by where it sounds. When
+/// the chord at its onset holds at least half of it and the pitch is clear until
+/// the change, the pitch stays and the note ends at the change. Otherwise the
+/// replacement has to be accepted by every chord it sounds under for longer than
+/// a passing tone; when none is, the onset chord's choice stands and its tail is
+/// left to the chord-boundary clip.
+///
+/// @param duration Span the clash is asked over
+/// @param sounding Length the note is written to sound, at most @p duration
+/// @return A safe pitch and its length, or nothing when the range holds no pitch
+///         the onset chord accepts
+std::optional<MotifResolution> resolveClashOffAvoidNotes(const IHarmonyCoordinator& harmony,
+                                                         uint8_t pitch, Tick tick, Tick duration,
+                                                         Tick sounding, uint8_t range_low,
+                                                         uint8_t range_high, uint8_t prev_pitch,
+                                                         int consecutive_same);
+
+}  // namespace motif_detail
 
 }  // namespace midisketch
 
