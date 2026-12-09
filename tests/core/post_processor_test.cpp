@@ -491,6 +491,46 @@ TEST_F(EnhancedFinalHitTest, TheFinalSustainStopsWhereTheChordItSpellsStops) {
       << "the note should still be lengthened, just not past the chord it states";
 }
 
+TEST_F(EnhancedFinalHitTest, AnExtendedVoiceStopsWhereItsPitchIsStruckAgain) {
+  // The last bar restates its chord on every beat. A voice stretched to the
+  // section end is still sounding under each later strike of its own pitch,
+  // and one channel sounds a pitch once: the output would hold the first
+  // strike for the bar and never strike the final beat.
+  MidiTrack chord_track;
+  const Tick section_end = 4 * TICKS_PER_BAR;
+  const Tick last_bar_start = section_end - TICKS_PER_BAR;
+  const Tick final_beat_start = section_end - TICKS_PER_BEAT;
+  for (Tick beat = last_bar_start; beat < section_end; beat += TICKS_PER_BEAT) {
+    for (uint8_t pitch : {uint8_t{60}, uint8_t{64}, uint8_t{67}}) {
+      chord_track.addNote(NoteEventBuilder::create(beat, TICKS_PER_BEAT / 2, pitch, 80));
+    }
+  }
+  // A voice the bar does not strike again is free to ring through.
+  const uint8_t held_pitch = 72;
+  chord_track.addNote(NoteEventBuilder::create(last_bar_start, TICKS_PER_BEAT / 2, held_pitch, 80));
+
+  PostProcessor::applyEnhancedFinalHit(nullptr, nullptr, &chord_track, section_, harmony_,
+                                       kWrittenGrid);
+
+  for (const auto& note : chord_track.notes()) {
+    const Tick end = note.start_tick + note.duration;
+    if (note.start_tick >= final_beat_start || note.note == held_pitch) {
+      EXPECT_EQ(end, section_end) << "pitch " << static_cast<int>(note.note) << " struck at "
+                                  << note.start_tick << " has nothing after it to stop for";
+    } else {
+      EXPECT_LE(end, note.start_tick + TICKS_PER_BEAT)
+          << "pitch " << static_cast<int>(note.note) << " struck at " << note.start_tick
+          << " rings to " << end << ", past the next strike of its own pitch";
+    }
+  }
+
+  size_t strikes = 0;
+  for (const auto& event : chord_track.toMidiEvents(0)) {
+    if ((event.status & 0xF0) == 0x90) ++strikes;
+  }
+  EXPECT_EQ(strikes, chord_track.notes().size()) << "every strike the bar holds reaches the output";
+}
+
 TEST_F(EnhancedFinalHitTest, BoostsBassVelocity) {
   // Bass notes on final beat should have velocity 110+
 

@@ -661,13 +661,24 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
       return std::min(proposed_end, note.start_tick + info.safe_duration);
     };
 
+    // One channel sounds a pitch once: a voice still ringing when the track
+    // strikes its pitch again absorbs that strike, the final hit included.
+    const auto clipAtOwnRestrike = [&chord_notes](const NoteEvent& note, Tick proposed_end) {
+      for (const auto& other : chord_notes) {
+        if (other.note == note.note && other.start_tick > note.start_tick) {
+          proposed_end = std::min(proposed_end, other.start_tick);
+        }
+      }
+      return proposed_end;
+    };
+
     // The chord track is not on the rhythm grid: its final beat is the written one.
     for (auto& note : chord_notes) {
       if (note.start_tick >= final_beat_start && note.start_tick < section_end) {
         // Extend duration, but check for clashes against every registered track first
         Tick safe_end =
             harmony.getMaxSafeEnd(note.start_tick, note.note, TrackRole::Chord, section_end);
-        safe_end = clipAtChordBoundary(note, safe_end);
+        safe_end = clipAtOwnRestrike(note, clipAtChordBoundary(note, safe_end));
         safe_end =
             clampExtensionBeforeVocalUnison(&harmony, TrackRole::Chord, note.note, note.start_tick,
                                             note.start_tick + note.duration, safe_end);
@@ -696,7 +707,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
         // Extend to section end, but check for clashes first
         Tick safe_end =
             harmony.getMaxSafeEnd(note.start_tick, note.note, TrackRole::Chord, section_end);
-        safe_end = clipAtChordBoundary(note, safe_end);
+        safe_end = clipAtOwnRestrike(note, clipAtChordBoundary(note, safe_end));
         safe_end =
             clampExtensionBeforeVocalUnison(&harmony, TrackRole::Chord, note.note, note.start_tick,
                                             note.start_tick + note.duration, safe_end);
