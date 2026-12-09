@@ -90,14 +90,13 @@ const Section* findFirstMotifSection(const Song& song, SectionType type) {
   return nullptr;
 }
 
-TEST(MotifPhraseTailTest, TheLastBarKeepsItsSilenceAfterVoiceLimiting) {
+TEST(MotifPhraseTailTest, TheLastBarKeepsItsSilenceInTheFinishedSong) {
   struct Config {
     uint8_t style;
     uint8_t blueprint;
     uint32_t seed;
   };
-  // RhythmSync blueprints, where the riff is what the other parts follow and
-  // the voice limit reaches it most often.
+  // RhythmSync blueprints, where the riff is what the other parts follow.
   constexpr Config kConfigs[] = {{0, 1, 3}, {0, 1, 7}, {0, 1, 12}, {0, 5, 2}, {0, 7, 4}, {0, 9, 1}};
 
   size_t tail_bars = 0;
@@ -130,9 +129,8 @@ TEST(MotifPhraseTailTest, TheLastBarKeepsItsSilenceAfterVoiceLimiting) {
 
   ASSERT_GT(tail_bars, 0u) << "no section in this corpus asks its phrases to breathe";
   // The riff writer leaves this part of the bar empty on purpose. Whatever a
-  // later pass does with the bar -- including replacing it with the one before,
-  // which was not a phrase ending and is full -- the silence is the phrase's
-  // ending and has to survive.
+  // later pass does with the bar, the silence is the phrase's ending and has to
+  // survive.
   EXPECT_EQ(notes_in_the_silence, 0u)
       << "the riff sounds in " << notes_in_the_silence << " place(s) the phrase tail emptied, "
       << "across " << tail_bars << " phrase-ending bars";
@@ -175,8 +173,8 @@ TEST(MotifSectionBoundaryTest, ClipsFinalCycleNotesToShortSection) {
 using MotifSignature = std::set<std::pair<Tick, uint8_t>>;
 
 /// Generate a Free-policy motif over two 2-bar sections and return the onsets each plays,
-/// relative to its own start. Voice-limited sections skip per-cycle variation and the
-/// stub harmony is the same everywhere, so the notes reflect the pattern alone.
+/// relative to its own start. The stub harmony is the same everywhere, so the notes
+/// reflect the pattern alone.
 std::pair<MotifSignature, MotifSignature> generateFreeMotifInTwoSections(MotifRepeatScope scope,
                                                                          SectionType second_type,
                                                                          uint32_t seed) {

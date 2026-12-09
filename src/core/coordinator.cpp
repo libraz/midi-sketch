@@ -20,7 +20,6 @@
 #include "core/preset_data.h"
 #include "core/rng_util.h"
 #include "core/secondary_dominant_planner.h"
-#include "core/section_utils.h"
 #include "core/song.h"
 #include "core/structure.h"
 #include "core/timing_constants.h"
@@ -1208,11 +1207,6 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
   };
   std::vector<FrozenBar> frozen_bars;
 
-  // A Motif bar that a later section replays, or that replays an earlier one, is
-  // left out of the limit the way the drums are: it repeats by design, and a copy
-  // written over it here would make what is heard differ from what is replayed.
-  const bool motif_riff_locked = isRiffLocked();
-
   // Pass 1: Determine freeze decisions and copy notes from previous bars.
   // Re-quantization is deferred so that isTrackMoving() comparisons in
   // subsequent bars see the original (un-quantized) copied pitches.
@@ -1223,13 +1217,6 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
 
     Tick section_start = section.start_tick;
     uint8_t max_voices = section.max_moving_voices;
-    // An Evolving final chorus replays the first chorus, so neither end may differ from it.
-    const ChorusOccurrence motif_chorus =
-        classifyChorusOccurrence(sections, section_idx, TrackMask::Motif);
-    const bool motif_is_replayed =
-        motif_riff_locked ||
-        (riff_policy_ == RiffPolicy::Evolving &&
-         (motif_chorus == ChorusOccurrence::First || motif_chorus == ChorusOccurrence::Final));
 
     // Process each bar after the first
     for (uint8_t bar_idx = 1; bar_idx < section.bars; ++bar_idx) {
@@ -1240,7 +1227,6 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
       std::vector<TrackRole> moving_tracks;
       for (size_t pri = 0; pri < kVoiceLimitTrackCount; ++pri) {
         TrackRole role = kVoiceLimitPriority[pri];
-        if (role == TrackRole::Motif && motif_is_replayed) continue;
         // Notes the schedule removes are not voices, and its entries and exits are not motion.
         if (layerScheduleSilences(section, bar_idx - 1, role, paradigm_) ||
             layerScheduleSilences(section, bar_idx, role, paradigm_)) {
@@ -1371,17 +1357,16 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
       // Vocal ceiling: accompaniment tracks must not be re-quantized above the
       // concurrent vocal. The freeze copies a prior bar's notes into this bar
       // (a different chord/register), and snapToNearestChordToneInRange below is
-      // bounded only by the track's static range (e.g. MOTIF_HIGH), so a copied
+      // bounded only by the track's static range, so a copied
       // note can be snapped to a chord tone above the (lower) vocal in this bar,
       // burying the melody (see scripts/check_pitch_crossing.py). The ceiling is
       // applied per-note below (not per-bar) so it mirrors the per-overlap
       // crossing criterion exactly.
-      // Guitar belongs here for the same reason as the other four: the crossing
+      // Guitar belongs here for the same reason as the other three: the crossing
       // criterion this ceiling mirrors counts guitar notes above the vocal, and
       // the guitar's own range reaches well into the vocal register.
-      bool is_accompaniment = (fb.role == TrackRole::Motif || fb.role == TrackRole::Chord ||
-                               fb.role == TrackRole::Arpeggio || fb.role == TrackRole::Aux ||
-                               fb.role == TrackRole::Guitar);
+      bool is_accompaniment = (fb.role == TrackRole::Chord || fb.role == TrackRole::Arpeggio ||
+                               fb.role == TrackRole::Aux || fb.role == TrackRole::Guitar);
 
       auto& notes = song.track(fb.role).notes();
 
@@ -1841,9 +1826,9 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
     // note for note, but a note running past the bar was fitted to whatever
     // followed the *source* bar. The note before the bar has the mirror
     // problem, having been fitted to the content the freeze just discarded. A
-    // riff note written to end on an onset a bar and a half away then sounds
-    // over one half a bar away, which is how a single-line motif ends up
-    // playing over itself. Only lengths change here, so a frozen bar keeps the
+    // note written to end on an onset a bar and a half away then sounds over
+    // one half a bar away, which is how a single-line part ends up playing
+    // over itself. Only lengths change here, so a frozen bar keeps the
     // rhythm it was copied for.
     //
     // Deferred to the end because a neighbouring bar can be frozen too, and its
@@ -1884,8 +1869,8 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
       // Ask it the way the note's own track asks: the generator states one
       // boundary policy and every note it writes is created under that policy,
       // so reading it back is the same question rather than a stricter one.
-      // Chord and Guitar never leave a voice over the next chord; Motif may
-      // when the pitch belongs there; Vocal is the axis and is left alone.
+      // Chord and Guitar never leave a voice over the next chord; Vocal is the
+      // axis and is left alone.
       const ChordBoundaryPolicy policy = track_generator_for_fit
                                              ? track_generator_for_fit->getChordBoundaryPolicy()
                                              : ChordBoundaryPolicy::None;

@@ -230,12 +230,9 @@ std::vector<int> generatePitchSequence(uint8_t note_count, MotifMotion motion, s
     return degrees;
   }
 
-  // Ostinato: static harmonic foundation. Earlier versions alternated
-  // root / {5th, octave}, but the octave is the same pitch class as the root and
-  // collapses to the root under the per-note vocal ceiling and the voice-limit
-  // freeze re-quantization (see coordinator applyVoiceLimit). The result was long
-  // runs of identical root pitches. Rotate through distinct scale degrees so the
-  // ostinato keeps pitch-class variety even after downstream re-quantization,
+  // Ostinato: static harmonic foundation. The octave is the same pitch class as
+  // the root and collapses to it under the per-note vocal ceiling, leaving long
+  // runs of identical root pitches, so rotate through distinct scale degrees
   // while still anchoring on the root for harmonic stability.
   if (motion == MotifMotion::Ostinato) {
     // Pool of chord-tone degrees with distinct pitch classes (root, 3rd, 5th).
