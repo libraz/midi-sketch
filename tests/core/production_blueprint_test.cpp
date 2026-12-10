@@ -2061,6 +2061,22 @@ TEST_F(ProductionBlueprintTest, AllBlueprintConstraintsHaveExpectedInstrumentMod
   }
 }
 
+TEST_F(ProductionBlueprintTest, EveryChorusSlotOfABlueprintSharesOneHarmonicPace) {
+  // Every chorus occurrence restates the first one's melody, so a chorus slot
+  // with its own pace sets that melody over a different chord rhythm. A drop
+  // chorus subtracts drums and texture; it does not rewrite the harmony.
+  for (uint8_t id = 0; id < getProductionBlueprintCount(); ++id) {
+    const auto& bp = getProductionBlueprint(id);
+    float pace = 0.0f;
+    for (uint8_t i = 0; bp.section_flow != nullptr && i < bp.section_count; ++i) {
+      const SectionSlot& slot = bp.section_flow[i];
+      if (slot.type != SectionType::Chorus) continue;
+      if (pace == 0.0f) pace = slot.harmonic_rhythm;
+      EXPECT_EQ(slot.harmonic_rhythm, pace) << bp.name << " slot " << int(i);
+    }
+  }
+}
+
 // ============================================================================
 // Blueprint Identity
 // ============================================================================

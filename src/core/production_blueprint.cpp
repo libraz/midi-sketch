@@ -214,12 +214,13 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      55,
      0},
 
-    // Drop chorus: a drum hit, then the refrain over a thinner bed that keeps its harmony.
+    // Drop chorus: a drum hit, then the refrain over a thinner bed that keeps its harmony,
+    // at the harmonic pace of every other chorus.
     {SectionType::Chorus, 4,
      TrackMask::Vocal | TrackMask::Chord | TrackMask::Drums | TrackMask::Bass | TrackMask::Motif |
          TrackMask::SE,
      EntryPattern::Immediate, SectionEnergy::High, 85, 70, PeakLevel::None, DrumRole::Full, -1.0f,
-     SectionModifier::None, 100, ExitPattern::CutOff, TimeFeel::OnBeat, 1.0f,
+     SectionModifier::None, 100, ExitPattern::CutOff, TimeFeel::OnBeat, 0.5f,
      ChorusDropStyle::DrumHit},
 
     // Last chorus: dense synth rhythm bed, voice limit=4 (relaxed), guide tone 55%

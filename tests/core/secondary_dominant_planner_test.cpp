@@ -82,9 +82,12 @@ TEST(SecondaryDominantPlannerTest, HarmonyTimelineReflectsSecondaryDominants) {
   for (const auto& section : sections) {
     for (uint8_t bar = 0; bar < section.bars; ++bar) {
       Tick bar_start = section.start_tick + bar * TICKS_PER_BAR;
-      // Check the second half of the bar (where within-bar sec. doms are placed)
-      if (harmony.isSecondaryDominantAt(bar_start + TICK_HALF)) {
-        sec_dom_count++;
+      // A within-bar secondary dominant takes the first half of a bar with two
+      // chords and the second half of a bar with one.
+      for (Tick half : {bar_start, bar_start + TICK_HALF}) {
+        if (harmony.isSecondaryDominantAt(half)) {
+          sec_dom_count++;
+        }
       }
     }
     // Check section boundary (last half-bar before Chorus)
@@ -170,11 +173,13 @@ TEST(SecondaryDominantPlannerTest, Dom7ChordTonesAtSecondaryDominant) {
     if (found) break;
     for (uint8_t bar = 0; bar < section.bars; ++bar) {
       Tick bar_start = section.start_tick + bar * TICKS_PER_BAR;
-      if (harmony.isSecondaryDominantAt(bar_start + TICK_HALF)) {
-        sec_dom_tick = bar_start + TICK_HALF;
-        found = true;
-        break;
+      for (Tick half : {bar_start, bar_start + TICK_HALF}) {
+        if (!found && harmony.isSecondaryDominantAt(half)) {
+          sec_dom_tick = half;
+          found = true;
+        }
       }
+      if (found) break;
     }
     // Check section boundary
     if (!found && section.type == SectionType::Chorus && section.start_tick > 0) {
