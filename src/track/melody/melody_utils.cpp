@@ -382,6 +382,19 @@ std::vector<PitchCandidate> keepChordOwnedForHeldNote(const std::vector<PitchCan
   return owned.empty() ? candidates : owned;
 }
 
+uint8_t selectAskedOrBestCandidate(const std::vector<PitchCandidate>& candidates, int asked,
+                                   Tick start, Tick duration, const IChordLookup& harmony,
+                                   const PitchSelectionHints& hints) {
+  const bool asked_is_safe = std::any_of(candidates.begin(), candidates.end(),
+                                         [&](const PitchCandidate& c) { return c.pitch == asked; });
+  if (duration >= TICKS_PER_BEAT && asked_is_safe &&
+      chordOrTensionContains(asked % 12, start, harmony)) {
+    return static_cast<uint8_t>(asked);
+  }
+  return selectBestCandidate(keepChordOwnedForHeldNote(candidates, start, duration, harmony),
+                             static_cast<uint8_t>(asked), hints);
+}
+
 ToneLegality classifyVocalTone(const IChordLookup& harmony, int pitch, const MelodicNeighborhood& n,
                                int key) {
   const int pitch_pc = getPitchClass(static_cast<uint8_t>(pitch));

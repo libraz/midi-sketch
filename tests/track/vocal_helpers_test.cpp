@@ -1191,6 +1191,62 @@ TEST(HeldNoteCandidateTest, ShortNoteKeepsEveryCandidate) {
   EXPECT_EQ(pitchesOf(kept), (std::vector<int>{62, 64, 65}));
 }
 
+// A hook over Am asks to repeat E4 for a beat. The scorer alone prefers the
+// step to F4 (a step outscores a repeat by more than a chord tone outscores a
+// scale tone), so the asked pitch survives only through the held-note rule.
+std::vector<PitchCandidate> heldRepeatCandidates() {
+  std::vector<PitchCandidate> out;
+  for (auto [pitch, chord_tone, root_or_fifth] :
+       {std::tuple{64, true, true}, std::tuple{65, false, false}, std::tuple{62, false, false},
+        std::tuple{67, false, false}, std::tuple{60, true, false}}) {
+    PitchCandidate c{};
+    c.pitch = static_cast<uint8_t>(pitch);
+    c.interval_from_desired = static_cast<int8_t>(pitch - 64);
+    c.is_chord_tone = chord_tone;
+    c.is_root_or_fifth = root_or_fifth;
+    c.is_scale_tone = true;
+    out.push_back(c);
+  }
+  return out;
+}
+
+PitchSelectionHints heldRepeatHints(Tick duration) {
+  PitchSelectionHints hints;
+  hints.prev_pitch = 64;
+  hints.note_duration = duration;
+  hints.tessitura_center = 65;
+  return hints;
+}
+
+TEST(AskedPitchSelectionTest, HeldSafeChordOwnedAskIsKept) {
+  const FixedChordLookup a_minor(5, {9, 0, 4}, false);
+  const auto hints = heldRepeatHints(TICKS_PER_BEAT);
+  ASSERT_NE(selectBestCandidate(heldRepeatCandidates(), 64, hints), 64)
+      << "the scorer alone must re-rank the ask away, or this test proves nothing";
+  EXPECT_EQ(melody::selectAskedOrBestCandidate(heldRepeatCandidates(), 64, 0, TICKS_PER_BEAT,
+                                               a_minor, hints),
+            64);
+}
+
+TEST(AskedPitchSelectionTest, ShortAskIsScored) {
+  const FixedChordLookup a_minor(5, {9, 0, 4}, false);
+  const auto hints = heldRepeatHints(TICKS_PER_BEAT / 2);
+  EXPECT_EQ(melody::selectAskedOrBestCandidate(heldRepeatCandidates(), 64, 0, TICKS_PER_BEAT / 2,
+                                               a_minor, hints),
+            selectBestCandidate(heldRepeatCandidates(), 64, hints));
+}
+
+TEST(AskedPitchSelectionTest, UnsafeAskIsScoredAmongOwnedCandidates) {
+  const FixedChordLookup a_minor(5, {9, 0, 4}, false);
+  auto candidates = heldRepeatCandidates();
+  candidates.erase(candidates.begin());  // E4 collides: it is not offered
+  const uint8_t chosen = melody::selectAskedOrBestCandidate(
+      candidates, 64, 0, TICKS_PER_BEAT, a_minor, heldRepeatHints(TICKS_PER_BEAT));
+  EXPECT_NE(chosen, 65) << "the flat sixth over Am";
+  EXPECT_TRUE(chordOrTensionContains(chosen % 12, 0, a_minor))
+      << "a held note lands on what the chord owns";
+}
+
 TEST(HeldNoteCandidateTest, HeldNoteWithNothingOwnedKeepsEveryCandidate) {
   const FixedChordLookup c_major(0, {0, 4, 7}, false);
   const auto kept =

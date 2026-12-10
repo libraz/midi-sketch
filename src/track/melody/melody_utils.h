@@ -12,6 +12,7 @@
 #include "core/chord_utils.h"
 #include "core/i_chord_lookup.h"
 #include "core/melody_templates.h"
+#include "core/note_creator.h"
 #include "core/section_types.h"
 #include "core/timing_constants.h"
 #include "core/types.h"
@@ -283,6 +284,24 @@ ToneLegality classifyVocalTone(const IChordLookup& harmony, int pitch, const Mel
 std::vector<PitchCandidate> keepChordOwnedForHeldNote(const std::vector<PitchCandidate>& candidates,
                                                       Tick start, Tick duration,
                                                       const IChordLookup& harmony);
+
+/// @brief Choose a written melody note's pitch from its collision-safe candidates.
+///
+/// A held pitch the sounding chord owns and nothing collides with is what the
+/// line asked for; re-ranking it only trades it for a step that may be foreign,
+/// so it is kept. Anything else is scored by selectBestCandidate, a held note's
+/// candidates narrowed to the chord-owned ones first.
+///
+/// @param candidates Safe candidates from getSafePitchCandidates
+/// @param asked The pitch the writer asked for
+/// @param start Note start tick
+/// @param duration Note duration in ticks
+/// @param harmony Tick-accurate chord lookup
+/// @param hints Melodic context for the scoring
+/// @return The chosen pitch
+uint8_t selectAskedOrBestCandidate(const std::vector<PitchCandidate>& candidates, int asked,
+                                   Tick start, Tick duration, const IChordLookup& harmony,
+                                   const PitchSelectionHints& hints);
 
 /// @brief Pull a note back inside a leap bound using the shared legality rule.
 ///

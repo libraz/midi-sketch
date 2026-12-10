@@ -108,7 +108,8 @@ bool MelodyDesigner::replayHookOccurrence(const MelodyTemplate& tmpl, std::vecto
       }
       hints.note_duration = notes[i].duration;
       hints.tessitura_center = (vocal_low + vocal_high) / 2;
-      notes[i].note = selectBestCandidate(candidates, static_cast<uint8_t>(new_pitch), hints);
+      notes[i].note = melody::selectAskedOrBestCandidate(candidates, new_pitch, notes[i].start_tick,
+                                                         notes[i].duration, harmony, hints);
     }
     notes[i].duration = durations[i];
 #ifdef MIDISKETCH_NOTE_PROVENANCE
@@ -407,7 +408,8 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
       hints.section_type = static_cast<int8_t>(ctx.section_type);
       hints.sub_phrase_index = static_cast<int8_t>(ctx.sub_phrase_index);
       hints.same_pitch_streak = static_cast<int8_t>(consecutive_tracker.count);  // Pass streak
-      pitch = selectBestCandidate(candidates, static_cast<uint8_t>(pitch), hints);
+      pitch = melody::selectAskedOrBestCandidate(candidates, pitch, current_tick, final_duration,
+                                                 harmony, hints);
 
       // Apply consecutive same note limit AFTER final pitch selection
       // This ensures we catch cases where collision avoidance re-selected the same pitch
@@ -489,7 +491,8 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
         hints.section_type = static_cast<int8_t>(ctx.section_type);
         hints.sub_phrase_index = static_cast<int8_t>(ctx.sub_phrase_index);
         result.notes[i].note =
-            selectBestCandidate(candidates, static_cast<uint8_t>(new_pitch), hints);
+            melody::selectAskedOrBestCandidate(candidates, new_pitch, result.notes[i].start_tick,
+                                               result.notes[i].duration, harmony, hints);
       } else {
         // No safe pitch for the varied note. Leaving the hook note as it was is
         // a missed variation; taking the pitch anyway is an unverified mover,

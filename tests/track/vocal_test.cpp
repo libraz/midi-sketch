@@ -2052,17 +2052,18 @@ TEST_F(VocalTest, DetectCadenceTypeUsesLastNoteOnly) {
 }
 
 TEST_F(VocalTest, PhraseBoundariesCarryAClassifiedCadence) {
+  // A StandardPop song has three section ends, so one song may close all of
+  // them alike; the classification is read over three songs.
   params_.structure = StructurePattern::StandardPop;
-  params_.seed = 333333;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& boundaries = gen.getSong().phraseBoundaries();
-  ASSERT_FALSE(boundaries.empty()) << "Should have phrase boundaries";
-
   std::set<CadenceType> seen;
-  for (const auto& boundary : boundaries) seen.insert(boundary.cadence);
+  for (uint32_t seed : {333333u, 444444u, 555555u}) {
+    params_.seed = seed;
+    Generator gen;
+    gen.generate(params_);
+    const auto& boundaries = gen.getSong().phraseBoundaries();
+    ASSERT_FALSE(boundaries.empty()) << "Should have phrase boundaries (seed " << seed << ")";
+    for (const auto& boundary : boundaries) seen.insert(boundary.cadence);
+  }
   EXPECT_GT(seen.size(), 1u) << "Every boundary carries the same cadence type";
 }
 
