@@ -159,6 +159,9 @@ FORWARD_VOID(restateChordSpan, Tick source, Tick target, Tick length) {
 FORWARD_CONST(bool, isSecondaryDominantAt, Tick tick) {
   return base_context_.isSecondaryDominantAt(tick);
 }
+FORWARD_CONST(SectionPlace, getSectionPlaceAt, Tick tick) {
+  return base_context_.getSectionPlaceAt(tick);
+}
 FORWARD_VOID(registerPhantomNote, Tick start, Tick duration, uint8_t pitch, TrackRole track) {
   base_context_.registerPhantomNote(start, duration, pitch, track);
 }

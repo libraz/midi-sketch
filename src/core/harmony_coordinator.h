@@ -82,6 +82,8 @@ class HarmonyCoordinator : public IHarmonyCoordinator {
 
   bool isSecondaryDominantAt(Tick tick) const override;
 
+  SectionPlace getSectionPlaceAt(Tick tick) const override;
+
   std::string dumpNotesAt(Tick tick, Tick range_ticks = 1920) const override;
 
   CollisionSnapshot getCollisionSnapshot(Tick tick, Tick range_ticks = 1920) const override;

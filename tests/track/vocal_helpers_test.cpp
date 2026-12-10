@@ -1093,6 +1093,52 @@ TEST(VocalToneLegalityTest, ColoursTheWritersUnderOfferAreKeptWheneverOffered) {
   EXPECT_LT(coloursKeptOf64(a_minor, 67), 64) << "the minor seventh over vi";
 }
 
+TEST(VocalToneLegalityTest, AColourIsDecidedAlikeInEveryRestatementOfItsLine) {
+  // Two choruses over the same progression with a verse between them: a colour
+  // the first chorus keeps or refuses is kept or refused at the same place in
+  // the second, or the restated line is a different tune.
+  auto section = [](SectionType type, Tick start) {
+    Section sec(type);
+    sec.bars = 8;
+    sec.start_tick = start;
+    return sec;
+  };
+  constexpr Tick kSectionTicks = 8 * TICKS_PER_BAR;
+  const Arrangement arrangement({section(SectionType::Chorus, 0),
+                                 section(SectionType::A, kSectionTicks),
+                                 section(SectionType::Chorus, 2 * kSectionTicks)});
+  HarmonyContext harmony;
+  harmony.initialize(arrangement, getChordProgression(0), Mood::StraightPop);
+  harmony.registerVocalTensionUsage(0.2f);
+
+  int compared = 0, kept = 0, refused = 0;
+  for (Tick tick = 0; tick < kSectionTicks; tick += TICK_QUARTER) {
+    const Tick restated = tick + 2 * kSectionTicks;
+    ASSERT_EQ(harmony.getChordDegreeAt(tick), harmony.getChordDegreeAt(restated));
+    const int root = degreeToSemitone(harmony.getChordDegreeAt(tick));
+    for (int above_root : {2, 10}) {  // the 9th, and the seventh a minor chord draws
+      const int pitch = 60 + ((root + above_root) % 12 + 12) % 12;
+      melody::MelodicNeighborhood first = unfiguredQuarter(55, 79);
+      first.start = tick;
+      first.next_start = tick + TICK_QUARTER;
+      melody::MelodicNeighborhood again = first;
+      again.start = restated;
+      again.next_start = restated + TICK_QUARTER;
+      const bool first_kept =
+          melody::classifyVocalTone(harmony, pitch, first) == melody::ToneLegality::ColourTone;
+      const bool again_kept =
+          melody::classifyVocalTone(harmony, pitch, again) == melody::ToneLegality::ColourTone;
+      EXPECT_EQ(first_kept, again_kept) << "pitch " << pitch << " at tick " << tick;
+      ++compared;
+      (first_kept ? kept : refused)++;
+    }
+  }
+  // Both answers occur, so the comparison reaches a live draw.
+  EXPECT_GT(kept, 0);
+  EXPECT_GT(refused, 0);
+  EXPECT_EQ(compared, 64);
+}
+
 TEST(VocalToneLegalityTest, AvoidNotesAreNeverColours) {
   const ColourBudgetLookup c_major(0, {0, 4, 7}, 1.0f);
   EXPECT_EQ(melody::classifyVocalTone(c_major, 65, unfiguredQuarter(55, 79)),

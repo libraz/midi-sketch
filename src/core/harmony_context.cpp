@@ -109,6 +109,10 @@ bool HarmonyContext::isSecondaryDominantAt(Tick tick) const {
   return chord_tracker_.isSecondaryDominantAt(tick);
 }
 
+SectionPlace HarmonyContext::getSectionPlaceAt(Tick tick) const {
+  return chord_tracker_.getSectionPlaceAt(tick);
+}
+
 std::string HarmonyContext::dumpNotesAt(Tick tick, Tick range_ticks) const {
   return collision_detector_.dumpNotesAt(tick, range_ticks);
 }

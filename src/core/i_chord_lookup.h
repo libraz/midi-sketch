@@ -21,6 +21,13 @@ namespace midisketch {
 // Forward declaration for unified chord tone search
 int findNearestChordToneInRange(int pitch, const ChordTones& tones, int range_low, int range_high);
 
+/// The section occurrence a tick falls in: what a decision keys on when a
+/// restated line has to repeat it.
+struct SectionPlace {
+  Tick start = 0;                         ///< First tick of the occurrence
+  SectionType type = SectionType::Intro;  ///< Its section type
+};
+
 /**
  * @brief Interface for chord degree lookup at any tick position.
  *
@@ -101,6 +108,14 @@ class IChordLookup {
    * @return true if a pre-registered secondary dominant covers this tick
    */
   virtual bool isSecondaryDominantAt(Tick /*tick*/) const { return false; }
+
+  /**
+   * @brief The section occurrence @p tick falls in.
+   *
+   * A lookup that carries no arrangement answers the default place, so a key
+   * built from it is the tick itself.
+   */
+  virtual SectionPlace getSectionPlaceAt(Tick /*tick*/) const { return {}; }
 
   /**
    * @brief Snap a pitch to the nearest chord tone at a given tick.

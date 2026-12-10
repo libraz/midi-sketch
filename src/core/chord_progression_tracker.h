@@ -110,6 +110,8 @@ class ChordProgressionTracker : public IChordLookup {
   /// @return true if a pre-registered secondary dominant covers this tick
   bool isSecondaryDominantAt(Tick tick) const override;
 
+  SectionPlace getSectionPlaceAt(Tick tick) const override;
+
   /// Clear all chord data (for reinitialization).
   void clear();
 
@@ -128,6 +130,8 @@ class ChordProgressionTracker : public IChordLookup {
   };
 
   std::vector<ChordInfo> chords_;
+  /// Section occurrences in start order, as the arrangement declared them.
+  std::vector<SectionPlace> sections_;
 };
 
 }  // namespace midisketch

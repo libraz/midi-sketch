@@ -17,8 +17,10 @@ namespace midisketch {
 void ChordProgressionTracker::initialize(const Arrangement& arrangement,
                                          const ChordProgression& progression, Mood mood) {
   chords_.clear();
+  sections_.clear();
 
   const auto& sections = arrangement.sections();
+  for (const auto& section : sections) sections_.push_back({section.start_tick, section.type});
 
   for (const auto& section : sections) {
     HarmonicRhythmInfo harmonic = HarmonicRhythmInfo::forSection(section, mood);
@@ -270,7 +272,17 @@ ChordBoundaryInfo ChordProgressionTracker::analyzeChordBoundary(uint8_t pitch, T
   return info;
 }
 
-void ChordProgressionTracker::clear() { chords_.clear(); }
+void ChordProgressionTracker::clear() {
+  chords_.clear();
+  sections_.clear();
+}
+
+SectionPlace ChordProgressionTracker::getSectionPlaceAt(Tick tick) const {
+  auto it = std::upper_bound(sections_.begin(), sections_.end(), tick,
+                             [](Tick t, const SectionPlace& s) { return t < s.start; });
+  if (it == sections_.begin()) return {};
+  return *--it;
+}
 
 void ChordProgressionTracker::registerChordExtension(Tick start, Tick end,
                                                      ChordExtension extension) {

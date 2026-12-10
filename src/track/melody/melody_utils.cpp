@@ -318,11 +318,16 @@ float colourWeight(int interval_above_root, bool minor, bool dominant) {
   }
 }
 
-/// A uniform value in [0, 1) that depends only on the note, so every pass that
-/// asks about the same pitch at the same tick gets the same answer.
-float noteDraw(Tick start, int pitch_class) {
-  uint32_t h = static_cast<uint32_t>(start) * 0x9E3779B1u ^
-               static_cast<uint32_t>(pitch_class + 1) * 0x85EBCA77u;
+/// A uniform value in [0, 1) that depends only on where the note sits in its
+/// line: the offset into its section occurrence, that section's type and the
+/// pitch class. Every pass asking about the same note gets the same answer, and
+/// so does the same note in every restatement of the line; two section types
+/// are two lines, so they draw apart.
+float noteDraw(const IChordLookup& harmony, Tick start, int pitch_class) {
+  const SectionPlace place = harmony.getSectionPlaceAt(start);
+  uint32_t h = static_cast<uint32_t>(start - place.start) * 0x9E3779B1u ^
+               static_cast<uint32_t>(pitch_class + 1) * 0x85EBCA77u ^
+               static_cast<uint32_t>(static_cast<int>(place.type) + 1) * 0xC2B2AE3Du;
   h ^= h >> 16;
   h *= 0x7FEB352Du;
   h ^= h >> 15;
@@ -361,7 +366,7 @@ bool isStableColourTone(const IChordLookup& harmony, int pitch, const MelodicNei
       draw_tick = change;
     }
   }
-  return noteDraw(draw_tick, pitch_class) < share;
+  return noteDraw(harmony, draw_tick, pitch_class) < share;
 }
 
 }  // namespace
