@@ -374,6 +374,24 @@ describe('verse and chorus harmony comparison', () => {
   });
 });
 
+describe('a song whose chorus was not found', () => {
+  const reading = { ...readSong(buildSong()), runs: [], hook: null };
+  const pop = popOf(reading);
+
+  it('reports the chorus rows as unknown, not as zero', () => {
+    expect(pop.chorusCount).toBeNull();
+    expect(pop.chorusShare).toBeNull();
+    expect(pop.hookStatements).toBeNull();
+    expect(pop.firstChorusSec).toBeNull();
+  });
+
+  it('keeps them out of the band', () => {
+    const band = bandsOf([pop, popOf(readSong(buildSong()))]);
+    expect(band.chorusShare.n).toBe(1);
+    expect(band.chorusCount.min).toBe(2);
+  });
+});
+
 describe('a bass moved off the root', () => {
   it('is read as such by the downbeat check', () => {
     const song = buildSong();

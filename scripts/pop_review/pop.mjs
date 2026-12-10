@@ -42,8 +42,9 @@ function layout(reading) {
     bars: song.totalBeats / BEATS_PER_BAR,
     introSec: firstVocal === null ? null : secondsAt(song, firstVocal),
     firstChorusSec: runs.length ? secondsAt(song, runs[0].startBeat) : null,
-    chorusCount: runs.length,
-    chorusShare: song.totalBeats ? chorusBeats / song.totalBeats : null,
+    // No run means the chorus was not found, which is unknown rather than absent.
+    chorusCount: runs.length || null,
+    chorusShare: runs.length && song.totalBeats ? chorusBeats / song.totalBeats : null,
     meanChorusBars: runs.length ? chorusBeats / runs.length / BEATS_PER_BAR : null,
   };
 }
@@ -144,7 +145,7 @@ function hook(reading) {
   const { song, runs } = reading;
   const h = reading.hook;
   if (!h) {
-    return { hookStatements: 0 };
+    return { hookStatements: runs.length ? 0 : null };
   }
   const inChorus = h.statements.filter((s) => inRuns(s, runs)).length;
   const pitches = h.notes.map((n) => n.pitch);
