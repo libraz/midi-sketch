@@ -696,7 +696,7 @@ void Generator::applyPostProcessingEffects() {
   post_pipeline_.run(pp_ctx);
 
   if (isRhythmSyncLeadSetting(params_, resolved_blueprint_id_)) {
-    // applyRhythmSyncLeadDna rewrites vocal (and motif) pitches without an
+    // The lead DNA rewrites vocal (and motif) pitches without an
     // inter-track collision check. That is intentional: the vocal is the
     // coordinate axis ("melody is king"), so the resolution direction is to fix
     // the ACCOMPANIMENT side against the new vocal. The fixTrackVocalClashes
@@ -711,8 +711,13 @@ void Generator::applyPostProcessingEffects() {
     // pair survives to the output today, but it is not this comment that keeps
     // it out: the sweep that finds them scans the pitch the bass writer chose,
     // and it is only silent because nothing has moved onto one lately.
-    applyRhythmSyncLeadDna(song_.vocal(), song_.motif(), song_.arrangement().sections(), params_,
-                           *harmony_context_);
+    // A supplied vocal keeps the pitches it was handed; only the riff is shaped.
+    if (!song_.vocalSupplied()) {
+      stampRhythmSyncLeadVocal(song_.vocal(), song_.arrangement().sections(), params_,
+                               *harmony_context_);
+    }
+    shapeRhythmSyncLeadMotif(song_.motif(), song_.vocal(), song_.arrangement().sections(),
+                             *harmony_context_);
     // Re-register vocal/motif BEFORE breaking pitch runs: the DNA rewrite
     // changed both tracks, so the consonance checks inside breakLongPitchRuns
     // must see the new pitches. Checking against the stale (pre-DNA)
@@ -722,15 +727,17 @@ void Generator::applyPostProcessingEffects() {
     harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
     harmony_context_->clearNotesForTrack(TrackRole::Motif);
     harmony_context_->registerTrack(song_.motif(), TrackRole::Motif);
-    // Same cap as everywhere else the vocal's runs are bounded.
-    breakLongPitchRuns(song_.vocal(), *harmony_context_, params_.vocal_low, params_.vocal_high,
-                       kVocalMaxSamePitchRun, TrackRole::Vocal, song_.arrangement().sections(),
-                       realizedChorusPeaks(song_.vocal().notes(), song_.arrangement().sections()),
-                       melody::resolveContextMaxLeap(params_));
-    // breakLongPitchRuns may have changed vocal pitches; refresh once more so
-    // the accompaniment-side clash fixes below see the final vocal.
-    harmony_context_->clearNotesForTrack(TrackRole::Vocal);
-    harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
+    if (!song_.vocalSupplied()) {
+      // Same cap as everywhere else the vocal's runs are bounded.
+      breakLongPitchRuns(song_.vocal(), *harmony_context_, params_.vocal_low, params_.vocal_high,
+                         kVocalMaxSamePitchRun, TrackRole::Vocal, song_.arrangement().sections(),
+                         realizedChorusPeaks(song_.vocal().notes(), song_.arrangement().sections()),
+                         melody::resolveContextMaxLeap(params_));
+      // breakLongPitchRuns may have changed vocal pitches; refresh once more so
+      // the accompaniment-side clash fixes below see the final vocal.
+      harmony_context_->clearNotesForTrack(TrackRole::Vocal);
+      harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
+    }
   }
 
   // Capture the locked riff identity NOW, after intentional register shaping
@@ -837,8 +844,10 @@ void Generator::applyPostProcessingEffects() {
   }
 
   // Final cleanup: fix any remaining vocal overlaps
-  PostProcessor::fixVocalOverlaps(song_.vocal());
-  trimVocalSustainsAtUnsafeChordChanges(song_.vocal(), *harmony_context_);
+  if (!song_.vocalSupplied()) {
+    PostProcessor::fixVocalOverlaps(song_.vocal());
+    trimVocalSustainsAtUnsafeChordChanges(song_.vocal(), *harmony_context_);
+  }
 
   // Smooth large leaps in Aux track caused by note removal in earlier passes
   // (fixTrackVocalClashes, etc.)
@@ -907,19 +916,21 @@ void Generator::applyPostProcessingEffects() {
   // line cannot reach the final output. Alternatives are consonance-checked
   // against the freshly registered accompaniment, so no new clash can be
   // introduced; the crossing/motif passes below see the corrected vocal.
-  connectChorusEntries(song_, params_, *harmony_context_);
-  harmony_context_->clearNotesForTrack(TrackRole::Vocal);
-  harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
-  // The cap is the vocal's own, not a second opinion: this pass runs last, so
-  // a number written here decides the finished line whatever the vocal's own
-  // run-breaker was told. Holding a lower one here is what kept the longest
-  // run at exactly four in every reference category.
-  breakLongPitchRuns(song_.vocal(), *harmony_context_, params_.vocal_low, params_.vocal_high,
-                     kVocalMaxSamePitchRun, TrackRole::Vocal, song_.arrangement().sections(),
-                     realizedChorusPeaks(song_.vocal().notes(), song_.arrangement().sections()),
-                     melody::resolveContextMaxLeap(params_));
-  harmony_context_->clearNotesForTrack(TrackRole::Vocal);
-  harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
+  if (!song_.vocalSupplied()) {
+    connectChorusEntries(song_, params_, *harmony_context_);
+    harmony_context_->clearNotesForTrack(TrackRole::Vocal);
+    harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
+    // The cap is the vocal's own, not a second opinion: this pass runs last, so
+    // a number written here decides the finished line whatever the vocal's own
+    // run-breaker was told. Holding a lower one here is what kept the longest
+    // run at exactly four in every reference category.
+    breakLongPitchRuns(song_.vocal(), *harmony_context_, params_.vocal_low, params_.vocal_high,
+                       kVocalMaxSamePitchRun, TrackRole::Vocal, song_.arrangement().sections(),
+                       realizedChorusPeaks(song_.vocal().notes(), song_.arrangement().sections()),
+                       melody::resolveContextMaxLeap(params_));
+    harmony_context_->clearNotesForTrack(TrackRole::Vocal);
+    harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
+  }
 
   // Final guarantee: the inter-track clash passes above (fixInterTrackClashes,
   // fixTrackReferenceClashes) can raise motif pitches to dodge chord/bass,
@@ -1255,8 +1266,8 @@ void Generator::generateAccompanimentForVocal() {
   applyPostProcessingEffects();
   params_.skip_vocal = false;
 
-  // Vocal-first specific: refine vocal against accompaniment
-  int adjustments = refineVocalForAccompaniment(2);
+  // Vocal-first specific: refine a generated vocal against accompaniment
+  int adjustments = song_.vocalSupplied() ? 0 : refineVocalForAccompaniment(2);
   if (adjustments > 0) {
     harmony_context_->clearNotesForTrack(TrackRole::Vocal);
     harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
@@ -1517,6 +1528,7 @@ void Generator::setMelody(const MelodyData& melody) {
   for (const auto& note : melody.notes) {
     song_.vocal().addNote(note);
   }
+  song_.markVocalSupplied();
   harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
   generateAux();  // Regenerate aux based on restored vocal
 }
@@ -1540,6 +1552,7 @@ void Generator::setVocalNotes(const GeneratorParams& params, const std::vector<N
   for (const auto& note : notes) {
     song_.vocal().addNote(note);
   }
+  song_.markVocalSupplied();
 
   // Register vocal notes with harmony context for accompaniment coordination
   harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);

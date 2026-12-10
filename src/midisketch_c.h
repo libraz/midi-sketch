@@ -642,7 +642,8 @@ MidiSketchError midisketch_regenerate_accompaniment_from_json(MidiSketchHandle h
  * JSON format: {"config": {...SongConfig...}, "notes": [{...}, ...]}
  * Each note: {"start_tick": N, "duration": N, "pitch": N, "velocity": N}
  * pitch is an internal C-major pitch (sounding = pitch + key, plus the
- * modulation after the key change).
+ * modulation after the key change). Accompaniment generated afterwards keeps
+ * each note's pitch, onset and length; only velocity is shaped.
  *
  * @param handle MidiSketch handle
  * @param json JSON string with config and notes
@@ -670,6 +671,8 @@ const char* midisketch_get_melody_json(MidiSketchHandle handle);
  * @brief Restore a vocal melody previously returned by midisketch_get_melody_json().
  *
  * Pitches are in the internal C-major space midisketch_get_melody_json() returns.
+ * Accompaniment generated afterwards keeps each note's pitch, onset and length;
+ * only velocity is shaped.
  *
  * @param handle MidiSketch handle with an initialized song
  * @param json JSON string with seed and notes

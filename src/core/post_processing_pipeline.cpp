@@ -157,7 +157,9 @@ void PostProcessingPipeline::applyVelocityShaping(const Context& ctx,
 
   // Phrase-end decay for vocal track to create natural exhale at phrase boundaries
   // drive_feel affects duration stretch: laid-back = longer endings, aggressive = shorter
-  midisketch::applyPhraseEndDecay(ctx.song.vocal(), sections, ctx.params.drive_feel);
+  // A supplied vocal keeps its durations; only the decay reaches it.
+  midisketch::applyPhraseEndDecay(ctx.song.vocal(), sections, ctx.params.drive_feel,
+                                  !ctx.song.vocalSupplied());
 }
 
 void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
@@ -182,7 +184,8 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
   midisketch::applyAllEntryPatternDynamics(entry_tracks, sections);
 
   // Apply exit patterns for musical section endings (boundary-aware sustain)
-  PostProcessor::applyAllExitPatterns(tracks, track_roles, sections, &ctx.harmony);
+  PostProcessor::applyAllExitPatterns(tracks, track_roles, sections, ctx.song.vocalSupplied(),
+                                      &ctx.harmony);
 
   // Apply chorus drop (moment of silence before chorus)
   // Note: Vocal is excluded - it's the main melody and should continue through
@@ -246,7 +249,8 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
 
     // Clamp vocal pitch (other tracks have different range requirements). Both sides
     // are internal C-major pitches; the writers add the key afterwards.
-    if (ctx.blueprint->constraints.max_pitch < 127) {
+    // A supplied vocal's pitches are the caller's, ceiling included.
+    if (ctx.blueprint->constraints.max_pitch < 127 && !ctx.song.vocalSupplied()) {
       midisketch::clampTrackPitch(ctx.song.vocal(), ctx.blueprint->constraints.max_pitch);
 
       // Re-register vocal with updated pitches and fix motif clashes
@@ -276,23 +280,25 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
 void PostProcessingPipeline::applyFinalAdjustments(const Context& ctx) {
   // Clip vocal notes that sustain over chord changes with non-chord-tone pitches.
   // Must run AFTER all post-processing that may extend note durations
-  // (applyExitSustain, etc.).
-  for (auto& note : ctx.song.vocal().notes()) {
-    auto boundary_info =
-        ctx.harmony.analyzeChordBoundary(note.note, note.start_tick, note.duration);
-    constexpr Tick kMinOverlap = 20;
-    if (boundary_info.boundary_tick > 0 && boundary_info.overlap_ticks >= kMinOverlap &&
-        (boundary_info.safety == CrossBoundarySafety::NonChordTone ||
-         boundary_info.safety == CrossBoundarySafety::AvoidNote)) {
-      // Clip to safe duration, falling back to exact boundary if needed
-      Tick clipped = boundary_info.safe_duration;
-      if (clipped < TICK_SIXTEENTH && boundary_info.boundary_tick > note.start_tick) {
-        clipped = boundary_info.boundary_tick - note.start_tick;
+  // (applyExitSustain, etc.). A supplied vocal is held as the caller wrote it.
+  if (!ctx.song.vocalSupplied()) {
+    for (auto& note : ctx.song.vocal().notes()) {
+      auto boundary_info =
+          ctx.harmony.analyzeChordBoundary(note.note, note.start_tick, note.duration);
+      constexpr Tick kMinOverlap = 20;
+      if (boundary_info.boundary_tick > 0 && boundary_info.overlap_ticks >= kMinOverlap &&
+          (boundary_info.safety == CrossBoundarySafety::NonChordTone ||
+           boundary_info.safety == CrossBoundarySafety::AvoidNote)) {
+        // Clip to safe duration, falling back to exact boundary if needed
+        Tick clipped = boundary_info.safe_duration;
+        if (clipped < TICK_SIXTEENTH && boundary_info.boundary_tick > note.start_tick) {
+          clipped = boundary_info.boundary_tick - note.start_tick;
+        }
+        if (clipped >= TICK_SIXTEENTH) {
+          note.duration = clipped;
+        }
+        // If clipped < TICK_SIXTEENTH, note starts too close to boundary -- keep as-is
       }
-      if (clipped >= TICK_SIXTEENTH) {
-        note.duration = clipped;
-      }
-      // If clipped < TICK_SIXTEENTH, note starts too close to boundary -- keep as-is
     }
   }
 

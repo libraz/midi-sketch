@@ -239,12 +239,12 @@ void PostProcessor::applyAllExitPatterns(std::vector<MidiTrack*>& tracks,
                                          const std::vector<Section>& sections,
                                          IHarmonyContext* harmony) {
   std::vector<TrackRole> empty_roles;
-  applyAllExitPatterns(tracks, empty_roles, sections, harmony);
+  applyAllExitPatterns(tracks, empty_roles, sections, false, harmony);
 }
 
 void PostProcessor::applyAllExitPatterns(std::vector<MidiTrack*>& tracks,
                                          const std::vector<TrackRole>& roles,
-                                         const std::vector<Section>& sections,
+                                         const std::vector<Section>& sections, bool vocal_supplied,
                                          IHarmonyContext* harmony) {
   for (const auto& section : sections) {
     if (section.exit_pattern == ExitPattern::None) {
@@ -258,6 +258,11 @@ void PostProcessor::applyAllExitPatterns(std::vector<MidiTrack*>& tracks,
           // keeps the breath before the next section; stretching its last bar here
           // runs it into the next downbeat. Entry patterns skip it the same way.
           if (roles[i] == TrackRole::Vocal && section.exit_pattern == ExitPattern::Sustain) {
+            continue;
+          }
+          // A supplied vocal is the caller's to the tick; only a fade shapes its level.
+          if (roles[i] == TrackRole::Vocal && vocal_supplied &&
+              section.exit_pattern == ExitPattern::CutOff) {
             continue;
           }
           applyExitPattern(*tracks[i], section, harmony, roles[i]);

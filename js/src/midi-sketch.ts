@@ -277,6 +277,9 @@ export class MidiSketch {
 
   /**
    * Restore a vocal melody previously returned by getMelody().
+   *
+   * Accompaniment generated afterwards keeps each note's pitch, onset and
+   * length; only velocity is shaped.
    */
   setMelody(melody: MelodyData): void {
     const json = JSON.stringify({
@@ -302,6 +305,9 @@ export class MidiSketch {
    *
    * Note pitches are internal C-major pitches: the sounding pitch is pitch + key
    * (plus the modulation amount after the key change).
+   *
+   * The accompaniment keeps each supplied note's pitch, onset and length and is
+   * voiced against them; only velocity is shaped.
    *
    * @param config Song configuration (for structure/chord setup)
    * @param notes Array of note inputs representing the custom vocal

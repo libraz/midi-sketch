@@ -483,7 +483,7 @@ TEST(ExitPatternVocalTest, SustainLeavesTheVocalAndItsBreathAlone) {
   vocal.addNote(NoteEventBuilder::create(last_bar, TICKS_PER_BEAT, 67, 90));
   chord.addNote(NoteEventBuilder::create(last_bar, TICKS_PER_BEAT, 60, 90));
 
-  PostProcessor::applyAllExitPatterns(tracks, roles, sections, nullptr);
+  PostProcessor::applyAllExitPatterns(tracks, roles, sections, false, nullptr);
 
   ASSERT_EQ(vocal.notes().size(), 1u);
   EXPECT_EQ(vocal.notes()[0].duration, TICKS_PER_BEAT);

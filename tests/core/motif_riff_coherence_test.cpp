@@ -254,7 +254,8 @@ TEST(MotifRiffCoherenceTest, LeadDnaRestatesTheFirstChorusInEveryChorusButTheLas
   GeneratorParams params;
   params.vocal_low = 60;
   params.vocal_high = 79;
-  applyRhythmSyncLeadDna(vocal, motif, sections, params, harmony);
+  stampRhythmSyncLeadVocal(vocal, sections, params, harmony);
+  shapeRhythmSyncLeadMotif(motif, vocal, sections, harmony);
 
   auto statement = [](const MidiTrack& track, const Section& section) {
     std::map<Tick, std::pair<uint8_t, uint8_t>> notes;

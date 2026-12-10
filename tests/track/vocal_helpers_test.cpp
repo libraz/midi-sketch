@@ -2545,7 +2545,8 @@ TEST(RestateChorusHeadTest, LeadDnaStampsTheMidpointLikeTheHead) {
   GeneratorParams params;
   params.vocal_low = 60;
   params.vocal_high = 79;
-  applyRhythmSyncLeadDna(vocal, motif, {chorus}, params, harmony);
+  stampRhythmSyncLeadVocal(vocal, {chorus}, params, harmony);
+  shapeRhythmSyncLeadMotif(motif, vocal, {chorus}, harmony);
 
   std::map<Tick, uint8_t> pitch_at;
   for (const auto& note : vocal.notes()) pitch_at[note.start_tick] = note.note;
@@ -2583,7 +2584,8 @@ TEST(RhythmSyncLeadTest, AStampedSectionStaysUnderTheHookItLeadsInto) {
     GeneratorParams params;
     params.vocal_low = kVocalLow;
     params.vocal_high = vocal_high;
-    applyRhythmSyncLeadDna(vocal, motif, sections, params, harmony);
+    stampRhythmSyncLeadVocal(vocal, sections, params, harmony);
+    shapeRhythmSyncLeadMotif(motif, vocal, sections, harmony);
     return vocal.notes();
   };
   auto peakIn = [](const std::vector<NoteEvent>& notes, const Section& section) {
@@ -2661,7 +2663,8 @@ TEST(RhythmSyncLeadTest, AStampedFigureKeepsTheOrderOfItsDegrees) {
     GeneratorParams params;
     params.vocal_low = 57;
     params.vocal_high = vocal_high;
-    applyRhythmSyncLeadDna(vocal, motif, sections, params, harmony);
+    stampRhythmSyncLeadVocal(vocal, sections, params, harmony);
+    shapeRhythmSyncLeadMotif(motif, vocal, sections, harmony);
 
     for (const Figure& figure : figures) {
       const Section& section = sections[figure.section];
@@ -2720,7 +2723,8 @@ TEST(RhythmSyncLeadTest, APhraseBelowItsWindowKeepsItsContour) {
   GeneratorParams params;
   params.vocal_low = 57;
   params.vocal_high = 79;
-  applyRhythmSyncLeadDna(vocal, motif, {chorus}, params, harmony);
+  stampRhythmSyncLeadVocal(vocal, {chorus}, params, harmony);
+  shapeRhythmSyncLeadMotif(motif, vocal, {chorus}, harmony);
 
   std::vector<int> sung;
   for (const NoteEvent& note : vocal.notes()) {
@@ -2767,7 +2771,8 @@ TEST(RhythmSyncLeadTest, APhraseEndMovedIntoTheWindowStillLandsOnItsClose) {
   GeneratorParams params;
   params.vocal_low = 57;
   params.vocal_high = 79;
-  applyRhythmSyncLeadDna(vocal, motif, {chorus}, params, harmony);
+  stampRhythmSyncLeadVocal(vocal, {chorus}, params, harmony);
+  shapeRhythmSyncLeadMotif(motif, vocal, {chorus}, harmony);
 
   std::vector<int> sung;
   for (const NoteEvent& note : vocal.notes()) {
@@ -2814,7 +2819,8 @@ TEST(RhythmSyncLeadTest, AHeldPitchMovedIntoTheWindowStaysOnePitchAcrossChords) 
   GeneratorParams params;
   params.vocal_low = 57;
   params.vocal_high = 79;
-  applyRhythmSyncLeadDna(vocal, motif, {chorus}, params, harmony);
+  stampRhythmSyncLeadVocal(vocal, {chorus}, params, harmony);
+  shapeRhythmSyncLeadMotif(motif, vocal, {chorus}, harmony);
 
   std::vector<int> held;
   for (const NoteEvent& note : vocal.notes()) {
@@ -2859,7 +2865,8 @@ TEST(RhythmSyncLeadTest, APushedNoteHeldIntoTheNextChordStaysInIt) {
   GeneratorParams params;
   params.vocal_low = 57;
   params.vocal_high = 79;
-  applyRhythmSyncLeadDna(vocal, motif, {chorus}, params, harmony);
+  stampRhythmSyncLeadVocal(vocal, {chorus}, params, harmony);
+  shapeRhythmSyncLeadMotif(motif, vocal, {chorus}, harmony);
 
   std::vector<int> sung;
   for (const NoteEvent& note : vocal.notes()) {

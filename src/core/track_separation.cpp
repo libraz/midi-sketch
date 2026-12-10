@@ -241,7 +241,7 @@ class StrumVoices {
 /// @brief Lower accompaniment notes left stranded above the vocal after the
 /// RhythmSync lead DNA rewrite.
 ///
-/// applyRhythmSyncLeadDna can drop the vocal register (e.g. a verse octave
+/// stampRhythmSyncLeadVocal can drop the vocal register (e.g. a verse octave
 /// drop) AFTER accompaniment tracks were voiced below the ORIGINAL vocal. The
 /// consonance-based fixers (fixTrackVocalClashes) leave such notes alone when
 /// the interval is consonant (e.g. a perfect 5th above the new vocal), so the

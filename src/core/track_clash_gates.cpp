@@ -256,6 +256,8 @@ void trimClashingNoteTails(Song& song, IHarmonyContext& harmony) {
   for (int sweep = 0; sweep < kMaxTailSweeps; ++sweep) {
     bool trimmed_any = false;
     for (const auto& [earlier_track, earlier_role] : tracks) {
+      // A supplied vocal is never the side that gives way; the band still does.
+      if (earlier_role == TrackRole::Vocal && song.vocalSupplied()) continue;
       for (const auto& [later_track, later_role] : tracks) {
         for (auto& a : earlier_track->notes()) {
           for (const auto& b : later_track->notes()) {

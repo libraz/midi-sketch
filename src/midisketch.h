@@ -117,7 +117,8 @@ class MidiSketch {
    *
    * Pitches are internal C-major pitches, as getMelody() returns them
    * (sounding = pitch + key, plus the modulation after the key change).
-   * The saved metadata is marked non-replayable.
+   * The saved metadata is marked non-replayable. Accompaniment generated
+   * afterwards keeps each note's pitch, onset and length; only velocity is shaped.
    * @param melody MelodyData to apply to vocal track
    */
   void setMelody(const MelodyData& melody);
@@ -133,6 +134,9 @@ class MidiSketch {
    * Pitches are internal C-major pitches, the space the chords are planned in;
    * the writers add config.key, and the modulation after the key change, on
    * output. The saved metadata is marked non-replayable.
+   *
+   * The accompaniment keeps each supplied note's pitch, onset and length and is
+   * voiced against them; only velocity is shaped.
    *
    * @param config Song configuration (for structure/chord setup)
    * @param notes Vector of NoteEvent representing the custom vocal

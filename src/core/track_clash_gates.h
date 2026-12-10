@@ -108,7 +108,8 @@ void resolveSameTrackClusters(Song& song, IHarmonyContext& harmony);
 /// @brief Last gate before the notes are emitted: shorten or drop what still clashes.
 ///
 /// Shortens a tail -- between two tracks or within one -- and deletes a short
-/// decorative note at a shared onset. It cannot move anything.
+/// decorative note at a shared onset. It cannot move anything. A supplied vocal
+/// (Song::vocalSupplied()) is never the note shortened.
 ///
 /// @param song The song with generated tracks
 /// @param harmony Harmony context, read for the chord at each clash and left

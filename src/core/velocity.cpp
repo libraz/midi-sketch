@@ -793,8 +793,8 @@ float getBeatMicroCurve(float beat_position) {
   return velocity::kMicroDynamicsCurve16[static_cast<size_t>(sixteenth)];
 }
 
-void applyPhraseEndDecay(MidiTrack& track, const std::vector<Section>& sections,
-                         uint8_t drive_feel) {
+void applyPhraseEndDecay(MidiTrack& track, const std::vector<Section>& sections, uint8_t drive_feel,
+                         bool stretch_durations) {
   auto& notes = track.notes();
   if (notes.empty() || sections.empty()) return;
 
@@ -842,6 +842,7 @@ void applyPhraseEndDecay(MidiTrack& track, const std::vector<Section>& sections,
 
           int new_vel = static_cast<int>(note.velocity * decay_factor);
           note.velocity = vel::clamp(new_vel);
+          if (!stretch_durations) continue;
 
           // Apply duration stretch for phrase-end expression
           // Gradual stretch: increases toward phrase end for natural "exhale" feeling

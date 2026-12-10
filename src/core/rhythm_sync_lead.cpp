@@ -343,12 +343,18 @@ void applyDnaPattern(std::vector<NoteEvent*>& notes, int base_pitch,
   }
 }
 
+/// Only the last chorus or a declared peak escalates; every other chorus
+/// restates the first one's pattern and register, so the hook returns as heard.
+bool sectionEscalates(const std::vector<Section>& sections, size_t section_idx, TrackMask track) {
+  return sections[section_idx].peak_level == PeakLevel::Max ||
+         classifyChorusOccurrence(sections, section_idx, track) == ChorusOccurrence::Final;
+}
+
 }  // namespace
 
-void applyRhythmSyncLeadDna(MidiTrack& vocal, MidiTrack& motif,
-                            const std::vector<Section>& sections, const GeneratorParams& params,
-                            const IHarmonyContext& harmony) {
-  if (vocal.empty() && motif.empty()) {
+void stampRhythmSyncLeadVocal(MidiTrack& vocal, const std::vector<Section>& sections,
+                              const GeneratorParams& params, const IHarmonyContext& harmony) {
+  if (vocal.empty()) {
     return;
   }
 
@@ -361,12 +367,6 @@ void applyRhythmSyncLeadDna(MidiTrack& vocal, MidiTrack& motif,
   static const std::vector<int> kFinalChorusVocal = {0, 0, 1, 3, 5, 5, 7, 5, 4, 5, 7, 7};
   static const std::vector<int> kDefaultVocal = {0, 1, 2, 1, 0, 1};
 
-  // Only the last chorus or a declared peak escalates; every other chorus
-  // restates the first one's pattern and register, so the hook returns as heard.
-  const auto escalates = [&](size_t section_idx, TrackMask track) {
-    return sections[section_idx].peak_level == PeakLevel::Max ||
-           classifyChorusOccurrence(sections, section_idx, track) == ChorusOccurrence::Final;
-  };
   const auto isHook = [](const Section& section) {
     return section.type == SectionType::Chorus || section.type == SectionType::Drop;
   };
@@ -374,7 +374,7 @@ void applyRhythmSyncLeadDna(MidiTrack& vocal, MidiTrack& motif,
   // `vocal_top`: the highest pitch either vocal writer may reach in this section.
   const auto stampVocal = [&](size_t section_idx, uint8_t vocal_top) {
     const Section& section = sections[section_idx];
-    const bool vocal_escalates = escalates(section_idx, TrackMask::Vocal);
+    const bool vocal_escalates = sectionEscalates(sections, section_idx, TrackMask::Vocal);
     int vocal_shift = -4;
     uint8_t vocal_boost = 4;
     const std::vector<int>* vocal_pattern = &kDefaultVocal;
@@ -454,10 +454,18 @@ void applyRhythmSyncLeadDna(MidiTrack& vocal, MidiTrack& motif,
                std::max(vocalCeilingAt(section.start_tick, sections, peaks, params.vocal_high),
                         params.vocal_low));
   }
+}
+
+void shapeRhythmSyncLeadMotif(MidiTrack& motif, const MidiTrack& vocal,
+                              const std::vector<Section>& sections,
+                              const IHarmonyContext& harmony) {
+  if (motif.empty()) {
+    return;
+  }
 
   for (size_t section_idx = 0; section_idx < sections.size(); ++section_idx) {
     const Section& section = sections[section_idx];
-    const bool motif_escalates = escalates(section_idx, TrackMask::Motif);
+    const bool motif_escalates = sectionEscalates(sections, section_idx, TrackMask::Motif);
 
     // Motif register shaping uses the bar-uniform variant: the motif is the
     // locked riff, and per-note resolution would scatter its cycles into

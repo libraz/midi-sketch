@@ -456,9 +456,10 @@ float getBeatMicroCurve(float beat_position);
  * @param track Track to modify (in-place)
  * @param sections Sections for phrase boundary detection
  * @param drive_feel Drive feel value (0-100), affects phrase-end duration stretch
+ * @param stretch_durations False leaves every duration as it is and applies the decay only
  */
 void applyPhraseEndDecay(MidiTrack& track, const std::vector<Section>& sections,
-                         uint8_t drive_feel = 50);
+                         uint8_t drive_feel = 50, bool stretch_durations = true);
 
 /**
  * @brief Apply beat-level micro-dynamics to a track.

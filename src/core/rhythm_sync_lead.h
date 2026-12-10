@@ -44,14 +44,20 @@ bool isRhythmSyncLeadSetting(const GeneratorParams& params, uint8_t resolved_blu
 /// @brief Whether the riff's identity is fixed and therefore worth restoring.
 bool shouldRestoreLockedMotifRiff(const GeneratorParams& params);
 
-/// @brief Stamp the shared lead DNA onto the vocal and motif, section by section.
+/// @brief Stamp the shared lead DNA onto the vocal, section by section.
 ///
 /// Pitches are rewritten without an inter-track collision check. The caller has
-/// to re-register both tracks afterwards and resolve the accompaniment against
+/// to re-register the vocal afterwards and resolve the accompaniment against
 /// the result; nothing here does either.
-void applyRhythmSyncLeadDna(MidiTrack& vocal, MidiTrack& motif,
-                            const std::vector<Section>& sections, const GeneratorParams& params,
-                            const IHarmonyContext& harmony);
+void stampRhythmSyncLeadVocal(MidiTrack& vocal, const std::vector<Section>& sections,
+                              const GeneratorParams& params, const IHarmonyContext& harmony);
+
+/// @brief Shape the riff's register per section to match the lead DNA.
+///
+/// Reads the registry as the caller left it and does not re-register the motif.
+/// @p vocal is consulted only for whether a lead exists at all.
+void shapeRhythmSyncLeadMotif(MidiTrack& motif, const MidiTrack& vocal,
+                              const std::vector<Section>& sections, const IHarmonyContext& harmony);
 
 /// Intended riff realization per onset: start tick -> sorted pitch stack.
 using MotifRiffReference = std::map<Tick, std::vector<uint8_t>>;

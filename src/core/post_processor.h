@@ -86,13 +86,15 @@ class PostProcessor {
   // @param tracks Vector of track pointers to process
   // @param roles TrackRole for each track (parallel to tracks vector)
   // @param sections Arrangement sections with exit_pattern settings
+  // @param vocal_supplied The vocal was handed in by the caller (Song::vocalSupplied());
+  //        its durations are then left alone and only its level is shaped
   // @param harmony Harmony context for inter-track collision checking during sustain
   static void applyAllExitPatterns(std::vector<MidiTrack*>& tracks,
                                    const std::vector<Section>& sections,
                                    IHarmonyContext* harmony = nullptr);
   static void applyAllExitPatterns(std::vector<MidiTrack*>& tracks,
                                    const std::vector<TrackRole>& roles,
-                                   const std::vector<Section>& sections,
+                                   const std::vector<Section>& sections, bool vocal_supplied,
                                    IHarmonyContext* harmony = nullptr);
 
   // Applies a single exit pattern to one track within a section.

@@ -106,9 +106,27 @@ class Song {
 
   /// @name Track Management
   /// @{
-  void clearTrack(TrackRole role) { track(role).clear(); }
-  void replaceTrack(TrackRole role, const MidiTrack& newTrack) { track(role) = newTrack; }
+  void clearTrack(TrackRole role) {
+    track(role).clear();
+    if (role == TrackRole::Vocal) vocal_supplied_ = false;
+  }
+  void replaceTrack(TrackRole role, const MidiTrack& newTrack) {
+    track(role) = newTrack;
+    if (role == TrackRole::Vocal) vocal_supplied_ = false;
+  }
   void clearAll();
+  /// @}
+
+  /// @name Supplied Vocal
+  /// @{
+  /// @brief Declare that the vocal now held was handed in by the caller.
+  ///
+  /// A supplied vocal is the caller's: no pass changes the pitch, onset,
+  /// duration or existence of its notes, and the band is voiced against it.
+  /// Velocity is still shaped. Clearing or replacing the vocal ends the
+  /// declaration, so every entry that writes a vocal of its own drops it.
+  void markVocalSupplied() { vocal_supplied_ = true; }
+  bool vocalSupplied() const { return vocal_supplied_; }
   /// @}
 
   /// @name Arrangement
@@ -184,6 +202,7 @@ class Song {
   std::vector<NoteEvent> motif_pattern_;
   std::vector<PhraseBoundary> phrase_boundaries_;
   std::vector<TempoEvent> tempo_map_;
+  bool vocal_supplied_ = false;
 };
 
 }  // namespace midisketch
