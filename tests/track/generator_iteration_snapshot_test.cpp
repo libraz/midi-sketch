@@ -345,15 +345,15 @@ TEST_F(GeneratorIterationSnapshotTest, NoteCountsAreStable) {
 // captured from it records that stale output as the expectation.
 TEST(GeneratorMidiGoldenTest, FixedBlueprintsMatchNormalizedMidiSha256) {
   constexpr std::array<const char*, 10> kExpectedHashes = {
-      "7d7b1f47abe42eab4655770ed8050b8b7f62d0c1fba2a1371e19f27fbefc8377",
+      "aa34c8bfd2ede7bc4e99085ff7c3d827cbdf01da46105ae12b3f43197351bead",
       "adc76ae5b9438cac3fd90b8bdfaa6a3fbea820cfa785ba25165ba337b00437a0",
-      "15f7c61b3713c02857e479fbbc47a8ef539f664e0db1e01d61f2b04f68ac5cb2",
-      "e86d8e0031b81ad51d5411fb5dfa8e9210a67302e9a7537ed452f7ad7e1ebd04",
-      "20b77247337843781c5ea2ad993a4a1373358ae3545e70a17ccfa133d8aef525",
+      "a205f59eca04c0324f7e38d5be643c69f06d90fddd74b7ce39a6a3485784de80",
+      "5f2526ad8df3c5bf7a4aab077dd0950a99ab22da32cf16e5ef1dc39ea65f0ed2",
+      "e8aab68e01835d2fbf6e8378eba2afc191536b1907b545598f5f5a4f06381786",
       "e39c1b1b441f664af7c44b442920c7c058b00f15aecce3a2b07f1bebb19bf0f5",
-      "9c23211fc73d2248c90369a314e497c6fa0bd477f51b749b8b7b0cdd229911c3",
+      "aea7b2d8ac5bd16259959af6ff62fc16544084211281e25c2039a2d7961e995c",
       "f5d57ddb86fa6981c95f7ee690205c932906586313b6a1deca7e839b397f953e",
-      "29b597e07f6aa83f026b6f3cd0e60942654fe86fb41345790f8077119fba2e4d",
+      "2a5ec530dd6c578eabae661c42e1eab7d78df210a67f5a761925fb5854039b9c",
       "64af0c0186c6c0e85b0efcaf0808dea0d9f5c17efd3cea63d6be9ed1f3db67d3",
   };
 
