@@ -237,6 +237,11 @@ std::vector<NoteEvent> MelodicEmbellisher::embellish(
     // Reset consecutive NCT count on chord tones
     bool added_as_ct = false;
 
+    // Suspension, neighbour and appoggiatura split this note, so the ornament
+    // lies inside its span: testing the note protects the same ticks that
+    // passing and anticipation protect by testing the ornament they add.
+    const bool in_protected_close = overlaps_protected_range(current);
+
     // === Check for NCT opportunity ===
     // NCT selection uses cumulative probability distribution:
     // - suspension_ratio, passing_tone_ratio, neighbor_tone_ratio, appoggiatura_ratio,
@@ -248,8 +253,8 @@ std::vector<NoteEvent> MelodicEmbellisher::embellish(
 
     // 1. Suspension: chord-boundary hold resolving down by step
     cumulative += config.suspension_ratio;
-    if (previous != nullptr && roll < cumulative && beat == BeatStrength::Strong &&
-        current.duration >= MIN_SPLIT_DURATION * 2 &&
+    if (!in_protected_close && previous != nullptr && roll < cumulative &&
+        beat == BeatStrength::Strong && current.duration >= MIN_SPLIT_DURATION * 2 &&
         consecutive_ncts < config.max_consecutive_ncts) {
       int8_t previous_chord_degree = harmony.getChordDegreeAt(previous->start_tick);
       if (previous_chord_degree != chord_degree) {
@@ -291,7 +296,7 @@ std::vector<NoteEvent> MelodicEmbellisher::embellish(
 
     // 3. Neighbor Tone: decoration on weak beats
     cumulative += config.neighbor_tone_ratio;
-    if (roll < cumulative && beat != BeatStrength::Strong &&
+    if (!in_protected_close && roll < cumulative && beat != BeatStrength::Strong &&
         current.duration >= MIN_SPLIT_DURATION * 2 &&
         consecutive_ncts < config.max_consecutive_ncts) {
       bool upper = rng_util::rollFloat(rng, 0.0f, 1.0f) > 0.5f;
@@ -310,7 +315,7 @@ std::vector<NoteEvent> MelodicEmbellisher::embellish(
 
     // 4. Appoggiatura: expressive dissonance on strong beats
     cumulative += config.appoggiatura_ratio;
-    if (roll < cumulative && beat == BeatStrength::Strong &&
+    if (!in_protected_close && roll < cumulative && beat == BeatStrength::Strong &&
         current.duration >= MIN_SPLIT_DURATION * 2 &&
         consecutive_ncts < config.max_consecutive_ncts) {
       // The side used to be a coin toss, and only one side is a figure this

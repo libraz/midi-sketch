@@ -96,6 +96,49 @@ TEST(MelodicEmbellisherTest, PassingToneDoesNotFillProtectedBreathRange) {
   }
 }
 
+// Every figure that splits a note honours the protected phrase close, not only
+// the two that insert a separate note. Each case first shows the figure fires
+// on its fixture, so the protected run cannot pass by the figure never firing.
+TEST(MelodicEmbellisherTest, SplittingFiguresLeaveAProtectedCloseUnsplit) {
+  enum class Figure { Suspension, Neighbor, Appoggiatura };
+  for (Figure figure : {Figure::Suspension, Figure::Neighbor, Figure::Appoggiatura}) {
+    SCOPED_TRACE(static_cast<int>(figure));
+    std::vector<NoteEvent> skeleton;
+    if (figure == Figure::Suspension) {
+      skeleton.push_back(
+          NoteEventTestHelper::create(TICKS_PER_BAR - TICK_EIGHTH, TICK_EIGHTH, 65, 80));
+      skeleton.push_back(NoteEventTestHelper::create(TICKS_PER_BAR, TICK_QUARTER, 64, 80));
+    } else if (figure == Figure::Neighbor) {
+      skeleton.push_back(NoteEventTestHelper::create(TICK_QUARTER, TICK_HALF, 64, 80));
+    } else {
+      skeleton.push_back(NoteEventTestHelper::create(TICKS_PER_BAR, TICK_HALF, 64, 80));
+    }
+    const NoteEvent& target = skeleton.back();
+
+    EmbellishmentConfig config;
+    config.chord_tone_ratio = 0.0f;
+    config.passing_tone_ratio = 0.0f;
+    config.anticipation_ratio = 0.0f;
+    config.suspension_ratio = figure == Figure::Suspension ? 1.0f : 0.0f;
+    config.neighbor_tone_ratio = figure == Figure::Neighbor ? 1.0f : 0.0f;
+    config.appoggiatura_ratio = figure == Figure::Appoggiatura ? 1.0f : 0.0f;
+    config.syncopation_level = 0.0f;
+    config.max_consecutive_ncts = 4;
+
+    BoundaryHarmonyContext harmony;
+    harmony.setAllPitchesSafe(true);
+    std::mt19937 free_rng(7);
+    auto free_result = MelodicEmbellisher::embellish(skeleton, config, harmony, 0, free_rng);
+    ASSERT_GT(free_result.size(), skeleton.size()) << "fixture must let the figure fire";
+
+    const std::vector<std::pair<Tick, Tick>> close = {
+        {target.start_tick, target.start_tick + target.duration}};
+    std::mt19937 rng(7);
+    auto result = MelodicEmbellisher::embellish(skeleton, config, harmony, 0, rng, close);
+    EXPECT_EQ(result.size(), skeleton.size()) << "a protected close must stay one note";
+  }
+}
+
 // ============================================================================
 // EmbellishmentConfig Tests
 // ============================================================================
