@@ -271,8 +271,11 @@ export interface NoteInput {
   /** Note duration in ticks */
   duration: number;
   /**
-   * Internal C-major pitch (0-127), as getMelody() returns it; sounding = pitch + key,
-   * plus the modulation after the key change
+   * MIDI pitch (0-127). setVocalNotes() takes it sounding, as getEvents() returns it;
+   * MelodyData carries the generator's internal C-major pitch, which sounds at
+   * `pitch + key + (modulation_tick > 0 && startTick >= modulation_tick ?
+   * modulation_semitones : 0)`. Analysis surfaces (getDissonanceReport(), the piano
+   * roll) are in that internal key too.
    */
   pitch: number;
   /** Note velocity (0-127) */
@@ -526,9 +529,8 @@ export interface ChordEvent {
  * Dissonance analysis result returned by MidiSketch.getDissonanceReport().
  *
  * Pitches are the ones the generator reasoned about, which is a key of C. The
- * summary states the offset to the key the song sounds in:
- * `sounding = pitch + key + (modulation_tick > 0 && tick >= modulation_tick ?
- * modulation_amount : 0)`.
+ * summary states the offset to the key the song sounds in, applied as
+ * NoteInput.pitch states (`modulation_amount` is the modulation in semitones).
  */
 export interface DissonanceReport {
   summary: {
@@ -572,12 +574,22 @@ export interface EventData {
     style: number;
     mood: number;
     seed: number;
+    /** Key the song sounds in, in semitones above C. */
+    key: number;
+    /** Tick of the key change, 0 when the song does not modulate. */
+    modulation_tick: number;
+    /** Semitones the key change adds. */
+    modulation_semitones: number;
+    /** Resolved vocal range bounds, in the internal key. */
+    vocal_low: number;
+    vocal_high: number;
   };
   tracks: Array<{
     name: string;
     channel: number;
     program: number;
     notes: Array<{
+      /** Sounding pitch, in the key and modulation the song is heard in. */
       pitch: number;
       velocity: number;
       start_ticks: number;

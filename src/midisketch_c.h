@@ -22,6 +22,18 @@ extern "C" {
  * likewise be externally synchronized when using pointer-returning query APIs.
  */
 
+/**
+ * @brief Pitch spaces.
+ *
+ * Notes read or supplied as music (midisketch_set_vocal_notes_from_json(),
+ * midisketch_get_midi(), midisketch_get_events()) are in sounding pitch, which the
+ * generator's internal C-major pitch maps to as
+ * `sounding = internal + key + (modulation_tick > 0 && start_tick >= modulation_tick
+ * ? modulation_semitones : 0)`. Analysis surfaces (midisketch_get_dissonance(), the
+ * piano roll) stay in the internal key and state that offset; so do the melody JSON
+ * and the vocal_low / vocal_high bounds.
+ */
+
 // ============================================================================
 // Handle and Error Definitions
 // ============================================================================
@@ -641,14 +653,16 @@ MidiSketchError midisketch_regenerate_accompaniment_from_json(MidiSketchHandle h
  *
  * JSON format: {"config": {...SongConfig...}, "notes": [{...}, ...]}
  * Each note: {"start_tick": N, "duration": N, "pitch": N, "velocity": N}
- * pitch is an internal C-major pitch (sounding = pitch + key, plus the
- * modulation after the key change). Accompaniment generated afterwards keeps
- * each note's pitch, onset and length; only velocity is shaped.
+ * pitch is a sounding pitch (see Pitch spaces), as midisketch_get_events() returns
+ * it. Accompaniment generated afterwards keeps each note's pitch, onset and length;
+ * only velocity is shaped.
  *
  * @param handle MidiSketch handle
  * @param json JSON string with config and notes
  * @param json_length Length of the JSON string
- * @return MIDISKETCH_OK on success
+ * @return MIDISKETCH_OK on success; MIDISKETCH_ERROR_INVALID_PARAM when a pitch sounds
+ *         below the key and the modulation at its onset, and on that refusal the
+ *         handle holds no song
  */
 MidiSketchError midisketch_set_vocal_notes_from_json(MidiSketchHandle handle, const char* json,
                                                      size_t json_length);
@@ -658,8 +672,7 @@ MidiSketchError midisketch_set_vocal_notes_from_json(MidiSketchHandle handle, co
  *
  * JSON format: {"seed": N, "notes": [{...}, ...]}
  * Each note: {"start_tick": N, "duration": N, "pitch": N, "velocity": N}
- * pitch is an internal C-major pitch (sounding = pitch + key, plus the
- * modulation after the key change).
+ * pitch is an internal C-major pitch (see Pitch spaces).
  * The returned pointer remains valid until the next call on the same thread.
  *
  * @param handle MidiSketch handle

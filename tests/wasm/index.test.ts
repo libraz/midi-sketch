@@ -18,6 +18,7 @@ import {
   MidiFormat,
   MidiSketch,
   MidiSketchConfigError,
+  MidiSketchGenerationError,
   RiffPolicy,
 } from '../../js/src/index';
 
@@ -339,6 +340,61 @@ describe('MidiSketch JS API', () => {
         }
         expect(thrown).toBeInstanceOf(MidiSketchConfigError);
         expect((thrown as MidiSketchConfigError).code).toBe(ConfigError.InvalidArpeggioPattern);
+      } finally {
+        sketch.destroy();
+      }
+    });
+  });
+
+  describe('MidiSketch.setVocalNotes pitch space', () => {
+    const keyed = () => ({
+      ...createDefaultConfig(0),
+      seed: 12345,
+      key: 5,
+      modulationTiming: 1,
+      modulationSemitones: 2,
+    });
+    const vocalOf = (sketch: MidiSketch) =>
+      (sketch.getEvents().tracks.find((t) => t.name === 'Vocal')?.notes ?? []).map((n) => ({
+        startTick: n.start_ticks,
+        duration: n.duration_ticks,
+        pitch: n.pitch,
+      }));
+
+    it('takes a vocal in the pitches getEvents() returns, across the key change', () => {
+      const donor = new MidiSketch();
+      const sketch = new MidiSketch();
+      try {
+        donor.generateFromConfig(keyed());
+        const lift = donor.getEvents().metadata.modulation_tick;
+        const sung = vocalOf(donor);
+        expect(lift).toBeGreaterThan(0);
+        expect(sung.some((n) => n.startTick >= lift)).toBe(true);
+        expect(sung.some((n) => n.startTick < lift)).toBe(true);
+
+        sketch.setVocalNotes(
+          keyed(),
+          sung.map((n) => ({ ...n, velocity: 100 })),
+        );
+        sketch.generateAccompaniment();
+        expect(vocalOf(sketch)).toEqual(sung);
+      } finally {
+        donor.destroy();
+        sketch.destroy();
+      }
+    });
+
+    it('refuses a pitch below the key and leaves no song', () => {
+      const sketch = new MidiSketch();
+      try {
+        sketch.generateFromConfig({ ...createDefaultConfig(0), seed: 777 });
+        expect(() =>
+          sketch.setVocalNotes(keyed(), [{ startTick: 0, duration: 480, pitch: 4, velocity: 100 }]),
+        ).toThrow(MidiSketchGenerationError);
+        expect(sketch.getEvents().tracks.every((t) => t.notes.length === 0)).toBe(true);
+
+        sketch.setVocalNotes(keyed(), [{ startTick: 0, duration: 480, pitch: 5, velocity: 100 }]);
+        expect(vocalOf(sketch)).toEqual([{ startTick: 0, duration: 480, pitch: 5 }]);
       } finally {
         sketch.destroy();
       }

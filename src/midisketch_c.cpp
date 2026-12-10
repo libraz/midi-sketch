@@ -973,8 +973,7 @@ MidiSketchError midisketch_set_vocal_notes_from_json(MidiSketchHandle handle, co
   }
 
   auto* sketch = asSketch(handle);
-  sketch->setVocalNotes(config, notes);
-  return MIDISKETCH_OK;
+  return sketch->setVocalNotes(config, notes) ? MIDISKETCH_OK : MIDISKETCH_ERROR_INVALID_PARAM;
 }
 
 const char* midisketch_get_melody_json(MidiSketchHandle handle) {

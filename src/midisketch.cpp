@@ -266,12 +266,13 @@ void MidiSketch::setMelody(const MelodyData& melody) {
   rebuildMidi();
 }
 
-void MidiSketch::setVocalNotes(const SongConfig& config, const std::vector<NoteEvent>& notes) {
+bool MidiSketch::setVocalNotes(const SongConfig& config, const std::vector<NoteEvent>& notes) {
   GeneratorParams params = ConfigConverter::convert(config);
-  generator_.setVocalNotes(params, notes);
+  const bool accepted = generator_.setVocalNotes(params, notes);
   config_ = config;
   has_config_ = true;
   rebuildMidi();
+  return accepted;
 }
 
 void MidiSketch::setMidiFormat(MidiFormat format) { midi_format_ = format; }

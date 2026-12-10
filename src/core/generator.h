@@ -142,9 +142,11 @@ class Generator {
    * Call generateAccompanimentForVocal() after this.
    *
    * @param params Generation parameters (for structure/chord setup)
-   * @param notes Vector of NoteEvent representing the custom vocal
+   * @param notes The custom vocal, in sounding pitches
+   * @return false, with no song held, when a note sounds below the key and the
+   *         modulation at its onset and so has no internal pitch
    */
-  void setVocalNotes(const GeneratorParams& params, const std::vector<NoteEvent>& notes);
+  bool setVocalNotes(const GeneratorParams& params, const std::vector<NoteEvent>& notes);
 
   /**
    * @brief Regenerate accompaniment tracks with a new seed.
@@ -347,6 +349,10 @@ class Generator {
 
   /// @brief Invalidate cached vocal analysis (call when vocal track changes).
   void invalidateVocalAnalysisCache() { vocal_analysis_cache_.reset(); }
+
+  /// Rewrites sounding pitches into the internal key; false, with @p notes
+  /// unchanged, when one of them has no internal pitch.
+  bool toInternalPitches(std::vector<NoteEvent>& notes) const;
 
   /// @name Generation Phase Helpers
   /// @{

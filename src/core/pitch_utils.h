@@ -485,6 +485,22 @@ inline uint8_t transposeAndModulate(uint8_t pitch, Key key, int8_t modulation) {
   return pitch;
 }
 
+/**
+ * @brief The internal pitch a sounding pitch is written as: the inverse of transposeAndModulate().
+ *
+ * @param sounding Pitch as it sounds (0-127)
+ * @param key Key the song sounds in
+ * @param modulation Semitones the song adds at the note's start, resolved by the caller
+ * @param[out] internal The internal C-major pitch
+ * @return false when the pitch lies below key + modulation and so has no internal pitch
+ */
+inline bool internalPitchOf(uint8_t sounding, Key key, int8_t modulation, uint8_t& internal) {
+  const int pitch = sounding - static_cast<int>(key) - modulation;
+  if (pitch < 0 || pitch > 127) return false;
+  internal = static_cast<uint8_t>(pitch);
+  return true;
+}
+
 // ============================================================================
 // TessituraRange
 // ============================================================================

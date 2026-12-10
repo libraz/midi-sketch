@@ -303,8 +303,8 @@ export class MidiSketch {
    * Call generateAccompaniment() after this to generate
    * accompaniment tracks that fit the custom vocal melody.
    *
-   * Note pitches are internal C-major pitches: the sounding pitch is pitch + key
-   * (plus the modulation amount after the key change).
+   * Note pitches are sounding pitches, as getEvents() returns them; each comes back
+   * out unchanged (see NoteInput.pitch).
    *
    * The accompaniment keeps each supplied note's pitch, onset and length and is
    * voiced against them; only velocity is shaped.
@@ -312,7 +312,9 @@ export class MidiSketch {
    * @param config Song configuration (for structure/chord setup)
    * @param notes Array of note inputs representing the custom vocal
    * @throws {MidiSketchConfigError} If config validation fails
-   * @throws {MidiSketchGenerationError} If operation fails
+   * @throws {MidiSketchGenerationError} If a pitch sounds below the key and the
+   *   modulation at its onset, or the operation otherwise fails; on that refusal
+   *   the handle holds no song
    *
    * @example
    * ```typescript

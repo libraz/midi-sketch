@@ -1533,9 +1533,27 @@ void Generator::setMelody(const MelodyData& melody) {
   generateAux();  // Regenerate aux based on restored vocal
 }
 
-void Generator::setVocalNotes(const GeneratorParams& params, const std::vector<NoteEvent>& notes) {
+bool Generator::toInternalPitches(std::vector<NoteEvent>& notes) const {
+  std::vector<NoteEvent> internal = notes;
+  for (auto& note : internal) {
+    if (!internalPitchOf(note.note, params_.key, song_.modulationAt(note.start_tick), note.note)) {
+      return false;
+    }
+  }
+  notes = std::move(internal);
+  return true;
+}
+
+bool Generator::setVocalNotes(const GeneratorParams& params, const std::vector<NoteEvent>& notes) {
   acceptParams(params);
   initializeGenerationState();
+  replayable_ = false;
+  vocal_first_pending_ = false;
+
+  // The modulation point is planned above, so this is the first moment the
+  // supplied pitches can be read in the internal key.
+  std::vector<NoteEvent> internal = notes;
+  if (!toInternalPitches(internal)) return false;
 
   // The supplied vocal belongs to the plan generateVocal() would have written it
   // against, and the motif below is voiced against it as generateVocal()'s is.
@@ -1549,16 +1567,14 @@ void Generator::setVocalNotes(const GeneratorParams& params, const std::vector<N
   }
 
   // Set custom vocal notes
-  for (const auto& note : notes) {
+  for (const auto& note : internal) {
     song_.vocal().addNote(note);
   }
   song_.markVocalSupplied();
 
   // Register vocal notes with harmony context for accompaniment coordination
   harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
-
-  replayable_ = false;
-  vocal_first_pending_ = false;
+  return true;
 }
 
 FullTrackContext Generator::buildBaseContext(std::mt19937& track_rng) {

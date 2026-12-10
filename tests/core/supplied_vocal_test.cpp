@@ -6,9 +6,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <string>
 #include <tuple>
 #include <vector>
 
+#include "core/pitch_utils.h"
 #include "core/preset_data.h"
 #include "core/rhythm_sync_lead.h"
 #include "midisketch.h"
@@ -25,6 +27,16 @@ std::vector<NoteKey> keysOf(const std::vector<NoteEvent>& notes) {
   for (const auto& note : notes) keys.emplace_back(note.start_tick, note.note, note.duration);
   std::sort(keys.begin(), keys.end());
   return keys;
+}
+
+/// The vocal as it sounds, which is the space a caller reads and supplies it in.
+std::vector<NoteEvent> soundingVocal(const MidiSketch& sketch) {
+  std::vector<NoteEvent> notes = sketch.getSong().vocal().notes();
+  for (auto& note : notes) {
+    note.note = transposeAndModulate(note.note, sketch.getParams().key,
+                                     sketch.getSong().modulationAt(note.start_tick));
+  }
+  return notes;
 }
 
 /// What the studio's editor sends back: onset, length and pitch, every velocity 100.
@@ -54,16 +66,29 @@ SongConfig traditionalConfig() {
 
 std::vector<NoteEvent> accompanied(const SongConfig& config, const std::vector<NoteEvent>& vocal) {
   MidiSketch sketch;
-  sketch.setVocalNotes(config, vocal);
+  EXPECT_TRUE(sketch.setVocalNotes(config, vocal));
   sketch.generateAccompanimentForVocal();
   EXPECT_FALSE(sketch.getSong().bass().empty());
   EXPECT_FALSE(sketch.getSong().chord().empty());
-  return sketch.getSong().vocal().notes();
+  return soundingVocal(sketch);
 }
 
-class SuppliedVocalTest : public ::testing::TestWithParam<bool> {
+struct LeadSetting {
+  bool rhythm_sync_lead;
+  bool keyed;  ///< F major with a whole-step lift into the last chorus
+};
+
+class SuppliedVocalTest : public ::testing::TestWithParam<LeadSetting> {
  protected:
-  SongConfig config() const { return GetParam() ? rhythmSyncLeadConfig() : traditionalConfig(); }
+  SongConfig config() const {
+    SongConfig config = GetParam().rhythm_sync_lead ? rhythmSyncLeadConfig() : traditionalConfig();
+    if (GetParam().keyed) {
+      config.key = Key::F;
+      config.modulation_timing = ModulationTiming::LastChorus;
+      config.modulation_semitones = 2;
+    }
+    return config;
+  }
 };
 
 // The studio round trip: a finished vocal, edited to nothing, is sent back and
@@ -72,8 +97,10 @@ TEST_P(SuppliedVocalTest, AFinishedVocalSentBackComesBackNoteForNote) {
   MidiSketch donor;
   donor.generateVocal(config());
   donor.generateAccompanimentForVocal();
-  ASSERT_EQ(isRhythmSyncLeadSetting(donor.getParams(), config().blueprint_id), GetParam());
-  const auto sent = asEdited(donor.getSong().vocal().notes());
+  ASSERT_EQ(isRhythmSyncLeadSetting(donor.getParams(), config().blueprint_id),
+            GetParam().rhythm_sync_lead);
+  ASSERT_EQ(donor.getSong().modulationTick() > 0, GetParam().keyed);
+  const auto sent = asEdited(soundingVocal(donor));
   ASSERT_FALSE(sent.empty());
 
   const auto first = accompanied(config(), sent);
@@ -87,16 +114,20 @@ TEST_P(SuppliedVocalTest, AFinishedVocalSentBackComesBackNoteForNote) {
 TEST_P(SuppliedVocalTest, AnUnfinishedLineComesBackNoteForNote) {
   MidiSketch donor;
   donor.generateVocal(config());
-  auto line = asEdited(donor.getSong().vocal().notes());
+  auto line = asEdited(soundingVocal(donor));
   ASSERT_GT(line.size(), 8u);
   for (auto& note : line) note.note = 64;
 
   EXPECT_EQ(keysOf(accompanied(config(), line)), keysOf(line));
 }
 
-INSTANTIATE_TEST_SUITE_P(LeadSettings, SuppliedVocalTest, ::testing::Values(true, false),
-                         [](const ::testing::TestParamInfo<bool>& info) {
-                           return info.param ? "RhythmSyncLead" : "Traditional";
+INSTANTIATE_TEST_SUITE_P(LeadSettings, SuppliedVocalTest,
+                         ::testing::Values(LeadSetting{true, false}, LeadSetting{false, false},
+                                           LeadSetting{true, true}, LeadSetting{false, true}),
+                         [](const ::testing::TestParamInfo<LeadSetting>& info) {
+                           return std::string(info.param.rhythm_sync_lead ? "RhythmSyncLead"
+                                                                          : "Traditional") +
+                                  (info.param.keyed ? "InFWithModulation" : "");
                          });
 
 // The vocal pass's own line is still finished against the band, including
@@ -110,7 +141,7 @@ TEST(SuppliedVocalTest, AGeneratedVocalIsStillFinished) {
   EXPECT_NE(keysOf(sketch.getSong().vocal().notes()), drafted);
 
   MidiSketch replaced;
-  replaced.setVocalNotes(config, sketch.getSong().vocal().notes());
+  replaced.setVocalNotes(config, soundingVocal(sketch));
   replaced.regenerateVocal(config.seed);
   const auto redrafted = keysOf(replaced.getSong().vocal().notes());
   replaced.generateAccompanimentForVocal();

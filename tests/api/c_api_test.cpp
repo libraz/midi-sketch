@@ -5,12 +5,14 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <limits>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include "core/json_helpers.h"
@@ -671,6 +673,111 @@ std::vector<int> trackPitches(const std::string& events_json, const std::string&
     pos += 8;
   }
   return pitches;
+}
+
+/// Onset, length and pitch of each note of one named track in the events JSON.
+std::vector<std::tuple<int, int, int>> trackNotes(const std::string& events_json,
+                                                  const std::string& track_name) {
+  std::vector<std::tuple<int, int, int>> notes;
+  const size_t start = events_json.find("\"name\":\"" + track_name + "\"");
+  if (start == std::string::npos) return notes;
+  const size_t end = events_json.find("\"name\":\"", start + 1);
+  auto field = [&](size_t from, const char* key) {
+    const size_t at = events_json.find(key, from);
+    return std::atoi(events_json.c_str() + at + std::strlen(key));
+  };
+  for (size_t pos = events_json.find("\"pitch\":", start);
+       pos != std::string::npos && (end == std::string::npos || pos < end);
+       pos = events_json.find("\"pitch\":", pos + 1)) {
+    notes.emplace_back(field(pos, "\"start_ticks\":"), field(pos, "\"duration_ticks\":"),
+                       field(pos, "\"pitch\":"));
+  }
+  return notes;
+}
+
+/// The {"config":...,"notes":[...]} payload the vocal-notes entry reads.
+std::string vocalNotesJson(const std::string& config,
+                           const std::vector<std::tuple<int, int, int>>& notes) {
+  std::string json = "{\"config\":" + config + ",\"notes\":[";
+  for (size_t i = 0; i < notes.size(); ++i) {
+    const auto& [tick, duration, pitch] = notes[i];
+    json += (i ? "," : "") + std::string("{\"start_tick\":") + std::to_string(tick) +
+            ",\"duration\":" + std::to_string(duration) + ",\"pitch\":" + std::to_string(pitch) +
+            ",\"velocity\":100}";
+  }
+  return json + "]}";
+}
+
+constexpr const char* kKeyedConfig =
+    R"({"style_preset_id":0,"seed":12345,"key":5,"modulation_timing":1,"modulation_semitones":2})";
+
+Tick modulationTickOf(const std::string& events_json) {
+  return json::Parser(events_json).getObject("metadata").getUint("modulation_tick");
+}
+
+// A vocal read from the events of a song in F, on both sides of its key
+// change, goes back in as it was read and comes out of the events unchanged.
+TEST(CApiTest, ASuppliedVocalIsReadInTheKeyItSoundsIn) {
+  MidiSketchHandle donor = midisketch_create();
+  const std::string config = kKeyedConfig;
+  ASSERT_EQ(midisketch_generate_from_json(donor, config.c_str(), config.size()), MIDISKETCH_OK);
+  const std::string donor_events = eventsJson(donor);
+  midisketch_destroy(donor);
+  const Tick modulation_tick = modulationTickOf(donor_events);
+  ASSERT_GT(modulation_tick, 0u);
+  const auto sung = trackNotes(donor_events, "Vocal");
+  const auto after_lift = std::count_if(sung.begin(), sung.end(), [&](const auto& note) {
+    return static_cast<Tick>(std::get<0>(note)) >= modulation_tick;
+  });
+  ASSERT_GT(after_lift, 0);
+  ASSERT_LT(static_cast<size_t>(after_lift), sung.size());
+
+  MidiSketchHandle handle = midisketch_create();
+  const std::string json = vocalNotesJson(config, sung);
+  ASSERT_EQ(midisketch_set_vocal_notes_from_json(handle, json.c_str(), json.size()), MIDISKETCH_OK);
+  ASSERT_EQ(midisketch_generate_accompaniment(handle), MIDISKETCH_OK);
+  EXPECT_EQ(trackNotes(eventsJson(handle), "Vocal"), sung);
+  midisketch_destroy(handle);
+}
+
+// A pitch below the key and the modulation at its onset has no internal pitch:
+// the call is refused whole, the handle is left with no song, and the next call
+// starts cleanly. The lift is asked at the onset, so the same pitch passes
+// before the key change.
+TEST(CApiTest, ASuppliedPitchBelowTheKeyIsRefusedAndLeavesNoSong) {
+  MidiSketchHandle probe = midisketch_create();
+  const std::string config = kKeyedConfig;
+  ASSERT_EQ(midisketch_generate_from_json(probe, config.c_str(), config.size()), MIDISKETCH_OK);
+  const Tick lift = modulationTickOf(eventsJson(probe));
+  midisketch_destroy(probe);
+  ASSERT_GT(lift, 0u);
+  const int lowest = 5;  // the key itself, internal 0 before the lift
+
+  MidiSketchHandle handle = midisketch_create();
+  const char* previous = R"({"style_preset_id":0,"seed":777})";
+  ASSERT_EQ(midisketch_generate_from_json(handle, previous, std::strlen(previous)), MIDISKETCH_OK);
+  ASSERT_FALSE(trackPitches(eventsJson(handle), "Chord").empty());
+  const std::vector<std::vector<std::tuple<int, int, int>>> refused = {
+      {{0, 480, lowest + 60}, {480, 480, lowest - 1}},
+      {{0, 480, lowest}, {static_cast<int>(lift), 480, lowest + 1}},
+  };
+  for (const auto& notes : refused) {
+    const std::string json = vocalNotesJson(config, notes);
+    EXPECT_EQ(midisketch_set_vocal_notes_from_json(handle, json.c_str(), json.size()),
+              MIDISKETCH_ERROR_INVALID_PARAM);
+    const std::string events = eventsJson(handle);
+    for (const char* track :
+         {"Vocal", "Chord", "Bass", "Motif", "Arpeggio", "Aux", "Guitar", "Drums"}) {
+      EXPECT_TRUE(trackPitches(events, track).empty()) << track << " kept the previous song";
+    }
+  }
+
+  const std::vector<std::tuple<int, int, int>> accepted = {
+      {0, 480, lowest}, {static_cast<int>(lift), 480, lowest + 2}};
+  const std::string json = vocalNotesJson(config, accepted);
+  ASSERT_EQ(midisketch_set_vocal_notes_from_json(handle, json.c_str(), json.size()), MIDISKETCH_OK);
+  EXPECT_EQ(trackNotes(eventsJson(handle), "Vocal"), accepted);
+  midisketch_destroy(handle);
 }
 
 TEST(CApiTest, EveryScalarTypeRejectsTokensItCannotRepresent) {

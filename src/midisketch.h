@@ -14,6 +14,13 @@
 namespace midisketch {
 
 /// @brief High-level API wrapping Generator and MidiWriter.
+///
+/// Notes read or supplied as music (setVocalNotes(), getMidi(), getEventsJson())
+/// are in sounding pitch, which the generator's internal C-major pitch maps to as
+/// `sounding = internal + key + (modulation_tick > 0 && start_tick >= modulation_tick
+/// ? modulation_semitones : 0)`. Analysis surfaces (the dissonance report, the piano
+/// roll) stay in the internal key and state that offset; so do MelodyData and the
+/// vocal_low / vocal_high bounds.
 class MidiSketch {
  public:
   MidiSketch();
@@ -131,17 +138,19 @@ class MidiSketch {
    * Call generateAccompanimentForVocal() after this to generate
    * accompaniment tracks that fit the custom vocal melody.
    *
-   * Pitches are internal C-major pitches, the space the chords are planned in;
-   * the writers add config.key, and the modulation after the key change, on
-   * output. The saved metadata is marked non-replayable.
+   * Pitches are sounding pitches, as getEventsJson() returns them; each is read
+   * in the internal key at its onset, so it comes back out unchanged. The saved
+   * metadata is marked non-replayable.
    *
    * The accompaniment keeps each supplied note's pitch, onset and length and is
    * voiced against them; only velocity is shaped.
    *
    * @param config Song configuration (for structure/chord setup)
    * @param notes Vector of NoteEvent representing the custom vocal
+   * @return false when a pitch sounds below the key and the modulation at its
+   *         onset, which has no internal pitch; on refusal the handle holds no song
    */
-  void setVocalNotes(const SongConfig& config, const std::vector<NoteEvent>& notes);
+  bool setVocalNotes(const SongConfig& config, const std::vector<NoteEvent>& notes);
 
   /**
    * @brief Set MIDI output format.
