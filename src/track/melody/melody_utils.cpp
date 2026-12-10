@@ -280,25 +280,39 @@ constexpr float kColourCalibrationUsage = 0.2f;
 /// Share of one colour the lead line holds as a stable tone at the calibration
 /// usage, by its interval above the root.
 ///
-/// Set from the reference vocals' rate of each colour over the rate the
-/// writers offer it (accompanied pop corpus): 9ths, 6ths and minor sevenths
-/// are offered two to three times as often as sung, the major seventh less.
+/// Each weight closes the gap between the rate the reference vocals sing the
+/// colour as a tension over that chord family and the rate ours does, divided
+/// by the rate the writers offer it to this test; rates are the pop_review
+/// (libcantus) reading of both. Where the quotient passes 1 the weight sits at
+/// the cap: the writers' offer, not the weight, is what limits the colour.
 float colourWeight(int interval_above_root, bool minor, bool dominant) {
   switch (interval_above_root) {
     case 2:
-      return minor ? 0.8f : 0.6f;  // 9th
+      // 9th. Major (I, IV, V): refs .113 of notes over the chord, ours .055;
+      // at the cap. Minor: refs .047, ours .050, slightly over, so a little
+      // under the share it had.
+      return minor ? 0.73f : 1.0f;
     case 5:
-      return 0.55f;  // 11th
+      // 11th over minor: refs .120, ours .052; at the cap.
+      return 1.0f;
     case 6:
-      return 0.3f;  // #11 over IV
+      // #11 over IV: refs and ours both about .001; already at the references.
+      return 0.3f;
     case 8:
-      return 0.3f;  // b13 over iii
+      // b13 over iii: the writers almost never offer it, so the weight does not reach it.
+      return 0.3f;
     case 9:
-      return 0.35f;  // 13th
+      // 13th: refs .083 of notes over a major chord, ours .069; at the cap.
+      return 1.0f;
     case 10:
-      return dominant ? 0.1f : 0.3f;  // minor seventh
+      // Minor seventh: the ruler reads it as a chord tone when the band sounds
+      // it and as unresolved otherwise, never as a tension, so it is no colour
+      // lever; over a minor triad it belongs to the seventh-chord question.
+      return dominant ? 0.1f : 0.3f;
     case 11:
-      return 1.0f;  // major seventh
+      // Major seventh: never a tension to the ruler, and ours sounds it less
+      // often than the references do.
+      return 1.0f;
     default:
       return 0.0f;
   }

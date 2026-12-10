@@ -1064,6 +1064,35 @@ TEST(VocalToneLegalityTest, ColourTonesAreAdmittedWithoutAFigure) {
   }
 }
 
+/// @brief How many of 64 unfigured quarters at `pitch` over `harmony` are kept as a colour.
+int coloursKeptOf64(const IChordLookup& harmony, int pitch) {
+  int kept = 0;
+  for (int k = 0; k < 64; ++k) {
+    melody::MelodicNeighborhood n = unfiguredQuarter(55, 79);
+    n.start = TICKS_PER_BAR + static_cast<Tick>(k) * TICK_QUARTER;
+    n.next_start = n.start + TICK_QUARTER;
+    if (melody::classifyVocalTone(harmony, pitch, n) == melody::ToneLegality::ColourTone) ++kept;
+  }
+  return kept;
+}
+
+TEST(VocalToneLegalityTest, ColoursTheWritersUnderOfferAreKeptWheneverOffered) {
+  // The 9th and 13th over a major chord and the 11th over a minor one are sung
+  // by the reference vocals more often than ours could reach even if every
+  // offer were kept, so at the calibration usage none of them is refused.
+  const ColourBudgetLookup c_major(0, {0, 4, 7}, 0.2f);
+  EXPECT_EQ(coloursKeptOf64(c_major, 62), 64) << "the 9th over I";
+  EXPECT_EQ(coloursKeptOf64(c_major, 69), 64) << "the 13th over I";
+  const ColourBudgetLookup g_major(4, {7, 11, 2}, 0.2f);
+  EXPECT_EQ(coloursKeptOf64(g_major, 69), 64) << "the 9th over V";
+  const ColourBudgetLookup a_minor(5, {9, 0, 4}, 0.2f);
+  EXPECT_EQ(coloursKeptOf64(a_minor, 62), 64) << "the 11th over vi";
+  // The 9th over a minor chord is already sung at the references' rate, and
+  // the minor seventh is no colour lever: both are still drawn.
+  EXPECT_LT(coloursKeptOf64(a_minor, 71), 64) << "the 9th over vi";
+  EXPECT_LT(coloursKeptOf64(a_minor, 67), 64) << "the minor seventh over vi";
+}
+
 TEST(VocalToneLegalityTest, AvoidNotesAreNeverColours) {
   const ColourBudgetLookup c_major(0, {0, 4, 7}, 1.0f);
   EXPECT_EQ(melody::classifyVocalTone(c_major, 65, unfiguredQuarter(55, 79)),
@@ -1148,7 +1177,7 @@ TEST(VocalToneLegalityTest, ARepeatedColourIsKeptOrRefusedWhole) {
   // refused whole, and each articulation is judged by its own length, so a
   // run of eighths is not a held note. At half the full share the draw admits
   // some runs and refuses others, which is what makes the test non-vacuous.
-  const ColourBudgetLookup c_major(0, {0, 4, 7}, 0.2f * 0.5f / 0.6f);
+  const ColourBudgetLookup c_major(0, {0, 4, 7}, 0.2f * 0.5f);
   int kept = 0;
   int refused = 0;
   for (int k = 0; k < 64; ++k) {
