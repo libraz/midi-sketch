@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -917,8 +918,17 @@ std::vector<NoteEvent> renderFullBand(uint32_t seed, TrackRole role, size_t mask
 enum class AfterGap {
   Notes,    ///< every note
   Shape,    ///< onset, duration and velocity; the pitch continues from the last one sounded
+  Onsets,   ///< onset ticks; what sounds at each follows the pitch that continues
   Nothing,  ///< the section seed decides pitch only, and the pitch continues
 };
+
+std::set<Tick> onsetsWithin(const std::vector<NoteEvent>& notes, Tick from, Tick to) {
+  std::set<Tick> out;
+  for (const auto& note : notes) {
+    if (note.start_tick >= from && note.start_tick < to) out.insert(note.start_tick);
+  }
+  return out;
+}
 
 std::vector<std::array<uint32_t, 4>> notesWithin(const std::vector<NoteEvent>& notes, Tick from,
                                                  Tick to, bool with_pitch) {
@@ -943,20 +953,29 @@ TEST(CoordinatorTest, MaskingATrackOutOfOneSectionLeavesItsOtherSectionsAsTheyWe
   // nothing that resets it, so their pitch after a gap is content, not dice.
   // Motif rhythm is one song-level pattern and an aux note can be dropped by the
   // pitch it carries, which leaves neither a property the section seed owns.
+  // A chord voice is shortened to its safe end, left out once the voicing has
+  // its minimum, or not doubled below a low voice, all by the pitch it carries;
+  // only where the chord strikes is the section seed's.
   const Writer writers[] = {
       {TrackRole::Drums, "drums", AfterGap::Notes},
       {TrackRole::Guitar, "guitar", AfterGap::Notes},
       {TrackRole::Arpeggio, "arpeggio", AfterGap::Notes},
       {TrackRole::SE, "se", AfterGap::Notes},
       {TrackRole::Bass, "bass", AfterGap::Shape},
-      {TrackRole::Chord, "chord", AfterGap::Shape},
+      {TrackRole::Chord, "chord", AfterGap::Onsets},
       {TrackRole::Motif, "motif", AfterGap::Nothing},
       {TrackRole::Aux, "aux", AfterGap::Nothing},
   };
 
+  // Full shape held for the chord in only 235 of 240 cases over seeds 1-40; its
+  // onsets hold in 1,200 of 1,200 over seeds 1-200, and differ between
+  // neighbouring seeds in 197 of 200. Every writer is asked over the same seeds.
+  constexpr uint32_t kSeeds = 12;
+
   for (const Writer& writer : writers) {
     size_t gaps_that_removed_notes = 0;
-    for (uint32_t seed = 1; seed <= 4; ++seed) {
+    size_t gaps_that_moved_pitch = 0;
+    for (uint32_t seed = 1; seed <= kSeeds; ++seed) {
       std::vector<Section> sections;
       const std::vector<NoteEvent> whole =
           renderFullBand(seed, writer.role, kFullBandSections, sections);
@@ -982,6 +1001,15 @@ TEST(CoordinatorTest, MaskingATrackOutOfOneSectionLeavesItsOtherSectionsAsTheyWe
             << "before the gap; " << where;
 
         if (writer.after == AfterGap::Nothing) continue;
+        if (writer.after == AfterGap::Onsets) {
+          if (notesWithin(whole, gap_end, song_end, true) !=
+              notesWithin(gapped, gap_end, song_end, true)) {
+            ++gaps_that_moved_pitch;
+          }
+          EXPECT_EQ(onsetsWithin(whole, gap_end, song_end), onsetsWithin(gapped, gap_end, song_end))
+              << "after the gap; " << where;
+          continue;
+        }
         const bool with_pitch = writer.after == AfterGap::Notes;
         EXPECT_EQ(notesWithin(whole, gap_end, song_end, with_pitch),
                   notesWithin(gapped, gap_end, song_end, with_pitch))
@@ -989,6 +1017,10 @@ TEST(CoordinatorTest, MaskingATrackOutOfOneSectionLeavesItsOtherSectionsAsTheyWe
       }
     }
     EXPECT_GT(gaps_that_removed_notes, 0u) << writer.name << " never played a masked section";
+    if (writer.after == AfterGap::Onsets) {
+      // The onsets are asked where the carried voicing did change what sounds.
+      EXPECT_GT(gaps_that_moved_pitch, 0u) << writer.name << " never moved after a gap";
+    }
   }
 }
 
