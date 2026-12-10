@@ -340,6 +340,37 @@ describe('verse and chorus harmony comparison', () => {
 
   it('is 1 when the loops differ', () => {
     expect(popOfLoops(axis, 8, royalRoad, 8).verseChorusHarmonyDiffers).toBe(1);
+    expect(popOfLoops(axis, 8, royalRoad, 8).verseOpeningChorusHarmonyDiffers).toBe(1);
+  });
+
+  /** Eight bars on the chorus loop, then eight on another before the chorus. */
+  const openingThenPreChorus = () =>
+    buildLoopSong([...axis, ...axis, ...royalRoad, ...royalRoad], 16, axis, 8);
+
+  it('compares only the first eight sung bars with the chorus', () => {
+    const pop = popOf(readSong(openingThenPreChorus()));
+    expect(pop.verseChorusHarmonyDiffers).toBe(1);
+    expect(pop.verseOpeningChorusHarmonyDiffers).toBe(0);
+    const band = { n: 5, min: 1, median: 1, max: 1 };
+    expect(bandSide('verseOpeningChorusHarmonyDiffers', 0, band)).toBe('low');
+    expect(bandSide('verseChorusHarmonyDiffers', 0, band)).toBeNull();
+  });
+
+  it('reads the same opening whether or not the verse is labelled', () => {
+    const song = openingThenPreChorus();
+    song.sections[0].type = 'B';
+    expect(popOf(readSong(song)).verseOpeningChorusHarmonyDiffers).toBe(0);
+  });
+
+  it('leaves a pickup bar’s chord out of the opening', () => {
+    // A bar of IV, then the chorus loop; the only sung note in the first bar is a late pickup.
+    const song = buildLoopSong([{ root: 5 }, ...axis, ...axis], 9, axis, 8);
+    song.melody.splice(0, 2, note(77, 3.5, 0.5));
+    expect(popOf(readSong(song)).verseOpeningChorusHarmonyDiffers).toBe(0);
+  });
+
+  it('has nothing to compare when the singing starts in the chorus', () => {
+    expect(popOfLoops(axis, 0, axis, 8).verseOpeningChorusHarmonyDiffers).toBeNull();
   });
 });
 

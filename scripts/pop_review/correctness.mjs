@@ -275,6 +275,7 @@ export const VOCAL_FORM_METRICS = new Set([
   'hookVerseLikeness',
   'chorusRestatementLikeness',
   'verseChorusHarmonyDiffers',
+  'verseOpeningChorusHarmonyDiffers',
   'chorusTonicClosureRatio',
   'chorusRecognizedRecall',
   'phraseGridRatio',

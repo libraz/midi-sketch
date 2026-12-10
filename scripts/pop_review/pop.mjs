@@ -133,6 +133,10 @@ export const UNFLAGGED_METRICS = {
     label: 'reference values, not a target',
     why: 'the references keep each part at its verse level through the chorus, so they carry no evidence for or against a part that changes level',
   },
+  verseChorusHarmonyDiffers: {
+    label: 'not comparable',
+    why: 'it compares a declared first A against a whole pre-chorus stretch, so the two sides read different spans; read verseOpeningChorusHarmonyDiffers instead',
+  },
 };
 
 /** The hook: how often it returns, where, and what it is made of. */
@@ -203,6 +207,25 @@ function verseSpan(song, firstChorus) {
     : null;
 }
 
+/** Length of the verse opening compared with the first chorus. */
+const VERSE_OPENING_BARS = 8;
+
+/**
+ * The verse opening: {@link VERSE_OPENING_BARS} bars from the bar line nearest
+ * the first sung note, cut at the first chorus. A pickup in the second half of
+ * a bar belongs to the phrase starting at the next downbeat. Located from the
+ * melody and the chorus run alone, so a labelled and an unlabelled song read the same span.
+ */
+function verseOpening(song, firstChorus) {
+  const vocalStart = song.melody[0]?.startBeat;
+  if (!firstChorus || vocalStart === undefined || vocalStart >= firstChorus.startBeat) {
+    return null;
+  }
+  const startBeat = Math.round(vocalStart / BEATS_PER_BAR) * BEATS_PER_BAR;
+  const endBeat = Math.min(startBeat + VERSE_OPENING_BARS * BEATS_PER_BAR, firstChorus.startBeat);
+  return { startBeat, endBeat };
+}
+
 /**
  * Chord degrees in order with immediate repeats collapsed. A generated song
  * reports its declared chords; a reference is read against one prevailing key,
@@ -266,6 +289,8 @@ function harmonyIdioms(reading) {
     : harmony.chords;
   const verseChords = verse ? chordsWithin(chordsOf, verse) : [];
   const chorusChords = firstChorus ? chordsWithin(chordsOf, firstChorus) : [];
+  const opening = verseOpening(song, firstChorus);
+  const openingChords = opening ? chordsWithin(chordsOf, opening) : [];
   const distinctRomans = new Set(harmony.chords.map((c) => c.roman)).size;
   const nonDiatonic = harmony.chords.filter((c) => ![0, 2, 4, 5, 7, 9, 11].includes(c.degree));
   const bars = song.totalBeats / BEATS_PER_BAR;
@@ -279,6 +304,10 @@ function harmonyIdioms(reading) {
     verseChorusHarmonyDiffers:
       verseChords.length && chorusChords.length
         ? Number(!sameLoop(degreeLoop(reading, verseChords), degreeLoop(reading, chorusChords)))
+        : null,
+    verseOpeningChorusHarmonyDiffers:
+      openingChords.length && chorusChords.length
+        ? Number(!sameLoop(degreeLoop(reading, openingChords), degreeLoop(reading, chorusChords)))
         : null,
   };
 }
