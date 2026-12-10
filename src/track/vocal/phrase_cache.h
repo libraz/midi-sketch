@@ -388,6 +388,11 @@ inline Tick calcMinOnsetInterval(uint16_t bpm) {
 /// slot is sung and there is no rhythm left to hear.
 constexpr float kMaxOnsetOccupancy = 0.7f;
 
+/// The same share for a chorus or drop. Reference choruses sit at a median 0.73
+/// of their grid (0.46-1.25, 10 songs; the riff-riding one 0.71); at 0.76 a
+/// locked chorus lands at 0.69, against 0.61 under the verse's share.
+constexpr float kMaxChorusOnsetOccupancy = 0.76f;
+
 /// Weight of the motif's accent against the cell's preference in [0, 1). At 1.0
 /// a sixteenth-pulse motif leaves 0.59 of the vocal's onsets on the beat and
 /// 0.11 off the eighth grid (references: 0.47 and 0.14).
@@ -555,10 +560,14 @@ inline CachedRhythmPattern buildRunBasedOnsetMap(
       }
     }
 
+    const bool chorus = phrase_plan.section_type == SectionType::Chorus ||
+                        phrase_plan.section_type == SectionType::Drop;
+    const float occupancy = chorus ? kMaxChorusOnsetOccupancy : kMaxOnsetOccupancy;
+    const int ceiling =
+        std::max(2, static_cast<int>(std::lround(occupancy * static_cast<float>(capacity))));
     // PhrasePlanner has already folded density_modifier into target_note_count.
-    const int target = std::max(static_cast<int>(phrase.target_note_count), 2);
-    const int ceiling = std::max(
-        2, static_cast<int>(std::lround(kMaxOnsetOccupancy * static_cast<float>(capacity))));
+    // A chorus takes its ceiling instead: the locked path never calls the hook writer.
+    const int target = chorus ? ceiling : std::max(static_cast<int>(phrase.target_note_count), 2);
     const size_t keep_count = static_cast<size_t>(std::min(target, ceiling));
 
     // Accept onsets in descending score order, rejecting any onset closer than

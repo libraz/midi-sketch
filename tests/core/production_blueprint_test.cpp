@@ -1216,6 +1216,81 @@ TEST_F(ProductionBlueprintTest, RunOnsetSelectionLeavesPartOfAFullGridUnsung) {
             static_cast<size_t>(std::lround(kMaxOnsetOccupancy * 16.0f)));
 }
 
+TEST_F(ProductionBlueprintTest, RunOnsetSelectionGivesAChorusItsOwnCeiling) {
+  CachedRhythmPattern pattern;
+  for (int i = 0; i < 16; ++i) pattern.onset_beats.push_back(static_cast<float>(i) * 0.5f);
+  pattern.phrase_beats = 8;
+  pattern.is_locked = true;
+  const auto& template_config = motif_detail::getTemplateConfig(MotifRhythmTemplate::EighthDrive);
+
+  auto keptOn = [&](SectionType type, uint8_t target) {
+    PhrasePlan plan = singlePhrasePlan(8, target);
+    plan.section_type = type;
+    return buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120,
+                                 /*section_start=*/0, kOnsetSelectionSeed)
+        .onset_beats.size();
+  };
+  const auto chorus_ceiling = static_cast<size_t>(std::lround(kMaxChorusOnsetOccupancy * 16.0f));
+  const auto verse_ceiling = static_cast<size_t>(std::lround(kMaxOnsetOccupancy * 16.0f));
+  ASSERT_GT(chorus_ceiling, verse_ceiling);
+
+  EXPECT_EQ(keptOn(SectionType::Chorus, 9), chorus_ceiling)
+      << "a chorus count below the ceiling must not hold the chorus under it";
+  EXPECT_EQ(keptOn(SectionType::Drop, 9), chorus_ceiling);
+  EXPECT_EQ(keptOn(SectionType::A, 16), verse_ceiling)
+      << "a verse on the same grid keeps the verse ceiling";
+  EXPECT_EQ(keptOn(SectionType::A, 9), 9u) << "a verse still takes its planned count";
+}
+
+TEST_F(ProductionBlueprintTest, RunOnsetSelectionLeavesASmallChorusGridAsAVerseWouldTakeIt) {
+  CachedRhythmPattern pattern;
+  pattern.onset_beats = {0.0f, 0.5f, 1.0f, 1.5f};
+  pattern.phrase_beats = 2;
+  pattern.is_locked = true;
+  const auto& template_config = motif_detail::getTemplateConfig(MotifRhythmTemplate::EighthDrive);
+  ASSERT_EQ(std::lround(kMaxChorusOnsetOccupancy * 4.0f), std::lround(kMaxOnsetOccupancy * 4.0f));
+
+  auto onsetsOf = [&](SectionType type) {
+    PhrasePlan plan = singlePhrasePlan(2, 9);
+    plan.section_type = type;
+    return buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/120,
+                                 /*section_start=*/0, kOnsetSelectionSeed)
+        .onset_beats.size();
+  };
+  EXPECT_EQ(onsetsOf(SectionType::Chorus), onsetsOf(SectionType::A));
+}
+
+TEST_F(ProductionBlueprintTest, RunOnsetSelectionOnlyAddsOnsetsAsItsCountRises) {
+  // The map ranks onsets by the cell and the accent, so the downbeat is not
+  // privileged; what a larger count guarantees is that it drops nothing a
+  // smaller count kept, the downbeat included.
+  for (auto tmpl : {MotifRhythmTemplate::EighthDrive, MotifRhythmTemplate::StraightSixteenth}) {
+    CachedRhythmPattern pattern;
+    const float step = tmpl == MotifRhythmTemplate::EighthDrive ? 0.5f : 0.25f;
+    for (float beat = 0.0f; beat < 8.0f; beat += step) pattern.onset_beats.push_back(beat);
+    pattern.phrase_beats = 8;
+    pattern.is_locked = true;
+    const auto& template_config = motif_detail::getTemplateConfig(tmpl);
+
+    for (uint32_t seed = 0; seed < 50; ++seed) {
+      std::vector<float> smaller;
+      for (uint8_t count = 2; count <= 16; ++count) {
+        PhrasePlan plan = singlePhrasePlan(8, count);
+        plan.phrases[0].breath_after = TICKS_PER_BEAT * 2;
+        const auto larger = buildRunBasedOnsetMap(pattern, plan, template_config, /*bpm=*/150,
+                                                  /*section_start=*/0, seed)
+                                .onset_beats;
+        for (float beat : smaller) {
+          ASSERT_NE(std::find(larger.begin(), larger.end(), beat), larger.end())
+              << "count " << static_cast<int>(count) << " dropped beat " << beat << " (seed "
+              << seed << ")";
+        }
+        smaller = larger;
+      }
+    }
+  }
+}
+
 TEST_F(ProductionBlueprintTest, RunOnsetSelectionRestatesTheRhythmInEveryOtherPhrase) {
   constexpr int kPhraseBeats = 8;
   constexpr int kPhrases = 4;
