@@ -20,6 +20,7 @@
 #include "core/chord.h"
 #include "core/generator.h"
 #include "core/harmony_context.h"
+#include "core/json_helpers.h"
 #include "core/note_source.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
@@ -543,6 +544,49 @@ TEST_F(ChordTrackTest, TheChordTrackSoundsOnlyTonesOfItsChordUnderALowVocal) {
       }
     }
     EXPECT_GT(notes, 0u);
+  }
+}
+
+// A bar the voice limit freezes is re-quantized after the chord track was
+// voiced, and a voice there takes a tone of the chord or is dropped. Under a
+// low vocal the freeze is reached only through the vocal-first flow a studio
+// song takes, so the song is generated that way: vocal from its config, then
+// the accompaniment for it.
+TEST(ChordFreezeTest, AFrozenChordVoiceSoundsOnlyAToneOfItsChord) {
+  const std::string song =
+      R"({"style_preset_id": 3, "blueprint_id": 1, "key": 0, "bpm": 125, "seed": 1003,)"
+      R"( "chord_progression_id": 0, "form": 5, "form_explicit": false,)"
+      R"( "target_duration_seconds": 150, "vocal_attitude": 0, "vocal_style": 0,)"
+      R"( "drive_feel": 50, "vocal_low": 47, "vocal_high": 69, "composition_style": 0,)"
+      R"( "modulation_timing": 0, "modulation_semitones": 2, "melody_template": 0,)"
+      R"( "melodic_complexity": 1, "hook_intensity": 2, "vocal_groove": 0,)"
+      R"( "enable_syncopation": false, "energy_curve": 0, "mora_rhythm_mode": 2,)"
+      R"( "melody_max_leap": 0, "melody_syncopation_prob": 255,)"
+      R"( "melody_phrase_length": 0, "melody_long_note_ratio": 255,)"
+      R"( "melody_chorus_register_shift": -128, "melody_hook_repetition": 0,)"
+      R"( "melody_use_leading_tone": 0})";
+  const std::string accompaniment =
+      R"({"seed": 2001, "drums_enabled": true, "arpeggio_enabled": true,)"
+      R"( "guitar_enabled": false, "arpeggio_pattern": 0, "arpeggio_speed": 1,)"
+      R"( "arpeggio_octave_range": 2, "arpeggio_gate": 80, "arpeggio_sync_chord": true,)"
+      R"( "chord_ext_sus": false, "chord_ext_7th": false, "chord_ext_9th": false,)"
+      R"( "chord_ext_tritone_sub": false, "chord_ext_sus_prob": 0.2,)"
+      R"( "chord_ext_7th_prob": 0.15, "chord_ext_9th_prob": 0.25,)"
+      R"( "chord_ext_tritone_sub_prob": 0.5, "humanize": false, "humanize_timing": 0.4,)"
+      R"( "humanize_velocity": 0.3, "se_enabled": false, "call_enabled": false,)"
+      R"( "call_density": 2, "intro_chant": 0, "mix_pattern": 0,)"
+      R"( "call_notes_enabled": true})";
+  MidiSketch sketch;
+  SongConfig config;
+  config.readFrom(json::Parser(song));
+  sketch.generateVocal(config);
+  AccompanimentConfig accompaniment_config;
+  accompaniment_config.readFrom(json::Parser(accompaniment));
+  sketch.generateAccompanimentForVocal(accompaniment_config);
+
+  for (const auto& note :
+       notesOutsideTheirChord(sketch.getSong().chord(), sketch.getHarmonyContext())) {
+    ADD_FAILURE() << "tick " << note.start_tick << " pitch " << int(note.note);
   }
 }
 

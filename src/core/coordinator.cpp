@@ -24,6 +24,7 @@
 #include "core/structure.h"
 #include "core/timing_constants.h"
 #include "track/accompaniment_ceiling.h"
+#include "track/chord/chord_voicing_choice.h"
 #include "track/chord/voice_leading.h"
 #include "track/drums.h"
 #include "track/generators/arpeggio.h"
@@ -993,6 +994,13 @@ bool pitchClassTaken(const std::vector<uint8_t>* taken_pcs, uint8_t pitch) {
          taken_pcs->end();
 }
 
+bool isChordToneAt(const IHarmonyCoordinator& harmony, uint8_t pitch, Tick tick) {
+  for (int pitch_class : harmony.getChordTonesAt(tick)) {
+    if (pitch_class >= 0 && pitch_class == pitch % 12) return true;
+  }
+  return false;
+}
+
 /// @p scale_fallback admits a scale tone when no chord tone is consonant. A
 /// scale tone is judged against the chord at @p start only, so it is asked for
 /// a span inside one chord; a span across a change is answered per chord.
@@ -1377,6 +1385,11 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
       // the guitar's own range reaches well into the vocal register.
       bool is_accompaniment = (fb.role == TrackRole::Chord || fb.role == TrackRole::Arpeggio ||
                                fb.role == TrackRole::Aux || fb.role == TrackRole::Guitar);
+      // A chord voice states a tone of the chord or nothing. A melodic part may
+      // pass through a scale tone; a chord that does is a different chord.
+      const bool is_chord = fb.role == TrackRole::Chord;
+      // Chord voices left without a consonant tone of their chord in range.
+      std::vector<size_t> unresolved_voices;
 
       auto& notes = song.track(fb.role).notes();
 
@@ -1481,7 +1494,9 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
           uint8_t local_vocal_low = harmony.getLowestPitchForTrackInRange(
               note.start_tick, note.start_tick + note.duration, TrackRole::Vocal);
           if (local_vocal_low > 0) {
-            note_range_high = std::min(range_high, std::max(local_vocal_low, range_low));
+            note_range_high = is_chord
+                                  ? std::min(range_high, chordCeilingUnderVocal(local_vocal_low))
+                                  : std::min(range_high, std::max(local_vocal_low, range_low));
           }
         }
 
@@ -1505,9 +1520,9 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
           const bool per_chord = spans_change &&
                                  boundary - note.start_tick >= kPassingToneOverlap &&
                                  note_end - boundary >= kPassingToneOverlap;
-          int resolved =
-              findConsonantChordTone(harmony, candidate, wanted, note.start_tick, note.duration,
-                                     fb.role, range_low, note_range_high, nullptr, !per_chord);
+          int resolved = findConsonantChordTone(harmony, candidate, wanted, note.start_tick,
+                                                note.duration, fb.role, range_low, note_range_high,
+                                                nullptr, !per_chord && !is_chord);
           // Split at the boundary and resolve each segment against its own
           // context; an unresolvable tail is dropped (a shorter pad note beats
           // a sustained M7 against the new bass root).
@@ -1517,10 +1532,11 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
                 harmony.isConsonantWithOtherTracks(candidate, note.start_tick, head_dur, fb.role)
                     ? candidate
                     : findConsonantChordTone(harmony, candidate, wanted, note.start_tick, head_dur,
-                                             fb.role, range_low, note_range_high);
+                                             fb.role, range_low, note_range_high, nullptr,
+                                             !is_chord);
             int tail_res =
                 findConsonantChordTone(harmony, candidate, wanted, boundary, note_end - boundary,
-                                       fb.role, range_low, note_range_high);
+                                       fb.role, range_low, note_range_high, nullptr, !is_chord);
             if (head_res >= 0 && head_res == tail_res) {
               // One pitch satisfies both contexts: keep the full duration.
               resolved = head_res;
@@ -1562,9 +1578,9 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
             // medium band (excess >= 5 is a high-severity gate failure).
             uint8_t lifted_high = static_cast<uint8_t>(
                 std::min<int>(range_high, static_cast<int>(note_range_high) + 4));
-            resolved =
-                findConsonantChordTone(harmony, candidate, wanted, note.start_tick, note.duration,
-                                       fb.role, range_low, lifted_high, nullptr, !per_chord);
+            resolved = findConsonantChordTone(harmony, candidate, wanted, note.start_tick,
+                                              note.duration, fb.role, range_low, lifted_high,
+                                              nullptr, !per_chord && !is_chord);
           }
           // A note too short on one side to be answered per chord is still
           // split as the last resort.
@@ -1590,9 +1606,9 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
         // no consonant distinct chord tone exists, since a doubled voice still
         // beats a clash or a dropped note.
         if (onset_note_count > 1 && pitchClassTaken(&onset_taken_pcs, candidate)) {
-          int distinct =
-              findConsonantChordTone(harmony, candidate, wanted, note.start_tick, note.duration,
-                                     fb.role, range_low, note_range_high, &onset_taken_pcs);
+          int distinct = findConsonantChordTone(harmony, candidate, wanted, note.start_tick,
+                                                note.duration, fb.role, range_low, note_range_high,
+                                                &onset_taken_pcs, !is_chord);
           if (distinct >= 0 && !pitchClassTaken(&onset_taken_pcs, static_cast<uint8_t>(distinct))) {
             candidate = static_cast<uint8_t>(distinct);
           }
@@ -1649,6 +1665,10 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
         }
 #endif
         note.note = candidate;
+        if (is_chord && (!cleared_candidate_is_consonant ||
+                         !isChordToneAt(harmony, candidate, note.start_tick))) {
+          unresolved_voices.push_back(idx);
+        }
 
         if (is_stack) {
           // Reset run tracking after a chord stack
@@ -1661,6 +1681,20 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
           same_run = 1;
           has_prev = true;
         }
+      }
+
+      // A chord voice with no consonant tone of its chord is dropped while its
+      // onset keeps another voice; the last one stays, so the frozen bar keeps
+      // the rhythm it was copied with.
+      for (size_t idx : unresolved_voices) {
+        const Tick onset = notes[idx].start_tick;
+        size_t remaining = 0;
+        for (size_t other : bar_note_indices) {
+          if (other != idx && notes[other].start_tick == onset && notes[other].duration != 0) {
+            ++remaining;
+          }
+        }
+        if (remaining > 0) notes[idx].duration = 0;
       }
 
       // Give a strum back the order its pick travelled in. The loop above
