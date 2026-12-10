@@ -424,11 +424,12 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
 #endif
         }
       }
-      // ABSOLUTE CONSTRAINT: Ensure pitch is on scale (prevents chromatic notes)
+      // A chromatic pitch moves into the key unless the sounding chord owns it.
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       uint8_t pre_snap_pitch = adjusted_note.note;
 #endif
-      int snapped = snapToNearestScaleTone(adjusted_note.note, ctx.key_offset);
+      int snapped = snapToScaleUnlessChordOwns(adjusted_note.note, ctx.key_offset,
+                                               adjusted_note.start_tick, harmony);
       uint8_t snapped_clamped = static_cast<uint8_t>(
           std::clamp(snapped, static_cast<int>(ctx.vocal_low), static_cast<int>(ctx.vocal_high)));
       // Re-verify collision safety after scale snap

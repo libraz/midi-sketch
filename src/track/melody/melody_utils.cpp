@@ -349,10 +349,12 @@ ToneLegality classifyVocalTone(const IChordLookup& harmony, int pitch, const Mel
     return ToneLegality::ChordTone;
   }
 
-  // Every admitted non-chord figure is diatonic; a chromatic pitch that is not
-  // a chord tone has nothing licensing it.
+  // Every admitted non-chord figure is diatonic, so a chromatic pitch is legal
+  // only when the sounding chord owns it -- the same question the scale snaps ask.
   if (!isScaleTone(pitch_pc, static_cast<uint8_t>(key))) {
-    return ToneLegality::Illegal;
+    return snapToScaleUnlessChordOwns(pitch, key, n.start, harmony) == pitch
+               ? ToneLegality::ChordTone
+               : ToneLegality::Illegal;
   }
 
   // No figure licenses the pitch a secondary dominant raised away from: it is a

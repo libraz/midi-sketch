@@ -411,6 +411,12 @@ class IChordLookup;
 /// @return true when the chord there accounts for the pitch
 bool chordOrTensionContains(int pitch_class, Tick tick, const IChordLookup& chord_lookup);
 
+/// @brief Nearest scale tone to @p pitch, unless the chord sounding at @p tick
+/// owns its pitch class (chordOrTensionContains), e.g. the G# of a registered
+/// V/vi; an owned pitch is returned unchanged.
+int snapToScaleUnlessChordOwns(int pitch, int key_offset, Tick tick,
+                               const IChordLookup& chord_lookup);
+
 /// @brief Chord tone helper for the chord actually sounding at a tick.
 ///
 /// Every snap toward "the nearest chord tone" needs a chord to snap into, and

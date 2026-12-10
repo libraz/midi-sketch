@@ -1155,6 +1155,27 @@ TEST(VocalToneLegalityTest, ChromaticNonChordToneIsRejectedEvenWhenItResolves) {
       << "F# is outside the internal key and nothing licenses it";
 }
 
+TEST(VocalToneLegalityTest, AChromaticToneOfTheSoundingSecondaryDominantIsAChordTone) {
+  // E7 (V/vi): G# is its third, the one tone outside the key.
+  FixedChordLookup harmony(2, {4, 8, 11, 2}, true);
+  melody::MelodicNeighborhood n;
+  n.prev_pitch = 64;
+  n.next_pitch = 69;
+  n.start = 0;
+  n.duration = TICK_QUARTER;
+  n.next_start = TICK_QUARTER;
+  EXPECT_EQ(melody::classifyVocalTone(harmony, 68, n), melody::ToneLegality::ChordTone)
+      << "G# over E7 is the chord, not a chromatic figure";
+
+  n.next_pitch = -1;
+  EXPECT_EQ(melody::classifyVocalTone(harmony, 68, n), melody::ToneLegality::ChordTone)
+      << "a chord tone needs no resolution, so a phrase may end on it";
+
+  FixedChordLookup subdominant(3, {5, 9, 0}, false);
+  EXPECT_EQ(melody::classifyVocalTone(subdominant, 66, n), melody::ToneLegality::Illegal)
+      << "F# over IV is owned by nothing";
+}
+
 TEST(VocalToneLegalityTest, CollisionAvoidanceKeepsTheFigureTheDesignerAdmits) {
   // The seam: a downbeat appoggiatura the melody designer deliberately keeps
   // must survive the collision-avoidance pass, which runs afterwards over the

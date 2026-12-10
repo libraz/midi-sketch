@@ -1395,11 +1395,11 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
         // A run note is not snapped alone; enforceVocalPitchConstraints moves
         // its run as one.
       } else if (!preserve_chromatic) {
-        // ABSOLUTE CONSTRAINT: Ensure pitch is on scale (prevents chromatic notes)
+        // A chromatic pitch moves into the key unless the sounding chord owns it.
 #ifdef MIDISKETCH_NOTE_PROVENANCE
         uint8_t old_pitch = note.note;
 #endif
-        int snapped = snapToNearestScaleTone(note.note, 0);  // Always C major internally
+        int snapped = snapToScaleUnlessChordOwns(note.note, 0, note.start_tick, harmony);
         uint8_t snapped_clamped = static_cast<uint8_t>(std::clamp(
             snapped, static_cast<int>(section_vocal_low), static_cast<int>(section_vocal_high)));
         // Re-verify collision safety after scale snap

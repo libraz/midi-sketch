@@ -91,11 +91,11 @@ void enforceVocalPitchConstraints(std::vector<NoteEvent>& all_notes, const Gener
     }
   }
 
-  // FINAL SCALE ENFORCEMENT: Ensure all notes are diatonic
+  // FINAL SCALE ENFORCEMENT: every pitch is diatonic or owned by the chord sounding under it
   constexpr int kScaleSnapReach = 2;  // a whole step: past the nearest scale tone either side
   for (size_t i = 0; i < all_notes.size(); ++i) {
     NoteEvent& note = all_notes[i];
-    int snapped = snapToNearestScaleTone(note.note, 0);  // Always C major internally
+    int snapped = snapToScaleUnlessChordOwns(note.note, 0, note.start_tick, harmony);
     if (snapped != note.note && note.is_syllabic_subdivision) {
       const size_t first = heldRunStart(all_notes, i);
       moveHeldRun(all_notes, first, first > 0 ? all_notes[first - 1].note : -1,

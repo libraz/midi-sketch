@@ -399,15 +399,17 @@ std::vector<NoteEvent> MelodicEmbellisher::embellish(
     }
   }
 
-  // Safety filter: snap chromatic notes to nearest scale tone if chromatic_approach is disabled
-  // This preserves melodic contour instead of silently dropping notes, which could create gaps.
+  // Safety filter: snap chromatic notes the sounding chord does not own to the nearest scale tone
+  // if chromatic_approach is disabled. Snapping keeps the contour that dropping would break.
   if (!config.chromatic_approach) {
     for (auto& note : result) {
-      if (!isScaleTone(getPitchClass(note.note), key_offset)) {
+      const int target =
+          snapToScaleUnlessChordOwns(note.note, key_offset, note.start_tick, harmony);
+      if (target != note.note) {
 #ifdef MIDISKETCH_NOTE_PROVENANCE
         uint8_t old_pitch = note.note;
 #endif
-        uint8_t snapped = static_cast<uint8_t>(snapToNearestScaleTone(note.note, key_offset));
+        uint8_t snapped = static_cast<uint8_t>(target);
         // Re-verify collision safety after scale snap
         if (harmony.isConsonantWithOtherTracks(snapped, note.start_tick, note.duration,
                                                TrackRole::Vocal)) {

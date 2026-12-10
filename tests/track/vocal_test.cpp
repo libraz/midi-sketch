@@ -13,11 +13,13 @@
 #include <set>
 #include <unordered_map>
 
+#include "core/chord_utils.h"
 #include "core/config_converter.h"
 #include "core/generator.h"
 #include "core/harmony_context.h"
 #include "core/harmony_coordinator.h"
 #include "core/i_track_base.h"
+#include "core/json_helpers.h"
 #include "core/melody_embellishment.h"
 #include "core/pitch_utils.h"
 #include "core/preset_data.h"
@@ -4800,6 +4802,66 @@ TEST(VocalPitchHintsTest, ARisingVerseStopsClimbingAtItsRegisterAndAChorusDoesNo
   EXPECT_EQ(directionAt(SectionType::Chorus, tessitura.center), 1);
   EXPECT_EQ(directionAt(SectionType::Chorus, tessitura.vocal_high), 1);
 }
+
+// ============================================================================
+// Chromatic tones a secondary dominant owns
+// ============================================================================
+
+/// @brief Vocal-only generation from a SongConfig JSON, the studio's first call.
+void generateVocalOnly(MidiSketch& sketch, const std::string& config_json) {
+  SongConfig config;
+  json::Parser parser(config_json);
+  config.readFrom(parser);
+  sketch.generateVocal(config);
+}
+
+// Two songs where the line asks for a chromatic pitch: one over a registered
+// V/vi (G#, the dominant's third), one over IV (F#, which nothing owns).
+const char* const kOwnedThirdSong =
+    R"({"style_preset_id": 5, "blueprint_id": 0, "bpm": 148, "seed": 1002, "chord_progression_id": 2,)"
+    R"( "form": 5, "target_duration_seconds": 150, "vocal_low": 57, "vocal_high": 79})";
+const char* const kUnownedSharpSong =
+    R"({"style_preset_id": 11, "blueprint_id": 7, "bpm": 135, "seed": 1013, "chord_progression_id": 0,)"
+    R"( "form": 5, "target_duration_seconds": 150, "vocal_low": 57, "vocal_high": 79})";
+
+TEST(VocalChromaticOwnershipTest, TheThirdOfARegisteredSecondaryDominantIsSung) {
+  MidiSketch sketch;
+  generateVocalOnly(sketch, kOwnedThirdSong);
+  const IHarmonyContext& harmony = sketch.getHarmonyContext();
+  size_t owned_chromatic = 0;
+  for (const NoteEvent& note : sketch.getSong().vocal().notes()) {
+    const int pc = note.note % 12;
+    if (!isScaleTone(pc) && harmony.isSecondaryDominantAt(note.start_tick) &&
+        chordOrTensionContains(pc, note.start_tick, harmony)) {
+      ++owned_chromatic;
+    }
+  }
+  EXPECT_GT(owned_chromatic, 0u)
+      << "the G# this line asks for over E7 was moved into the key, so the melody sings the "
+         "minor third against the chord's major one";
+}
+
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+TEST(VocalChromaticOwnershipTest, AScaleSnapOnlyMovesAPitchNoChordOwns) {
+  size_t corrections = 0;
+  for (const char* song : {kOwnedThirdSong, kUnownedSharpSong}) {
+    MidiSketch sketch;
+    generateVocalOnly(sketch, song);
+    const IHarmonyContext& harmony = sketch.getHarmonyContext();
+    for (const NoteEvent& note : sketch.getSong().vocal().notes()) {
+      for (uint8_t i = 0; i < note.transform_count; ++i) {
+        const auto& step = note.transform_steps[i];
+        if (step.type != TransformStepType::ScaleSnap) continue;
+        ++corrections;
+        EXPECT_FALSE(chordOrTensionContains(step.input_pitch % 12, note.start_tick, harmony))
+            << "tick " << note.start_tick << ": pitch " << int(step.input_pitch)
+            << " belongs to the chord sounding there and was snapped off it";
+      }
+    }
+  }
+  EXPECT_GT(corrections, 0u) << "the F# over IV is still corrected";
+}
+#endif  // MIDISKETCH_NOTE_PROVENANCE
 
 }  // namespace
 }  // namespace midisketch

@@ -564,6 +564,41 @@ TEST(ChordOrTensionTest, APitchTheChordHasNoPlaceForDoesNotBelong) {
   }
 }
 
+// ============================================================================
+// snapToScaleUnlessChordOwns
+// ============================================================================
+//
+// A chromatic pitch is moved into the key only when the chord sounding there
+// has no place for it. The third of V/vi is G#: snapping it to G sings the
+// minor third against the chord's major one.
+
+TEST(ScaleSnapOwnershipTest, AChromaticToneTheRegisteredDominantOwnsIsKept) {
+  ChordProgressionTracker tracker = fourChordPop();
+  ASSERT_EQ(tracker.getChordDegreeAt(TICKS_PER_BAR), 4) << "the fixture's second bar is V";
+  constexpr int kGSharp4 = 68;
+  ASSERT_NE(snapToScaleUnlessChordOwns(kGSharp4, 0, TICKS_PER_BAR, tracker), kGSharp4)
+      << "over a plain V nothing owns G#";
+
+  constexpr int8_t kDominantOfVi = 2;  // E7 replaces V ahead of vi
+  tracker.registerSecondaryDominant(TICKS_PER_BAR, 2 * TICKS_PER_BAR, kDominantOfVi);
+
+  EXPECT_EQ(snapToScaleUnlessChordOwns(kGSharp4, 0, TICKS_PER_BAR, tracker), kGSharp4)
+      << "G# is the third of the E7 sounding there";
+}
+
+TEST(ScaleSnapOwnershipTest, AChromaticToneNoChordOwnsIsStillSnapped) {
+  const ChordProgressionTracker tracker = fourChordPop();
+  constexpr Tick kFourthBar = 3 * TICKS_PER_BAR;
+  ASSERT_EQ(tracker.getChordDegreeAt(kFourthBar), 3) << "the fixture's last bar is IV";
+  constexpr int kFSharp4 = 66;
+  EXPECT_EQ(snapToScaleUnlessChordOwns(kFSharp4, 0, kFourthBar, tracker),
+            snapToNearestScaleTone(kFSharp4, 0))
+      << "F# over IV is the chord's raised root, not one of its tones";
+  constexpr int kE4 = 64;
+  EXPECT_EQ(snapToScaleUnlessChordOwns(kE4, 0, kFourthBar, tracker), kE4)
+      << "a scale tone is never moved";
+}
+
 // vi in C major is A minor, and the secondary dominant of ii replaces its third
 // C with C#. C is still in the key, so a filter that asks only "is this pitch
 // diatonic" prefers it -- and it is the one pitch the chord just moved away

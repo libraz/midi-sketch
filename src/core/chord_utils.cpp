@@ -464,6 +464,12 @@ bool chordOrTensionContains(int pitch_class, Tick tick, const IChordLookup& chor
   return std::find(tensions.begin(), tensions.end(), pitch_class) != tensions.end();
 }
 
+int snapToScaleUnlessChordOwns(int pitch, int key_offset, Tick tick,
+                               const IChordLookup& chord_lookup) {
+  if (chordOrTensionContains(((pitch % 12) + 12) % 12, tick, chord_lookup)) return pitch;
+  return snapToNearestScaleTone(pitch, key_offset);
+}
+
 ChordToneHelper chordToneHelperAt(const IChordLookup& harmony, Tick tick) {
   const int8_t degree = harmony.getChordDegreeAt(tick);
   return ChordToneHelper(degree, respellAlteredChordTones(degree, harmony.getChordTonesAt(tick)));
