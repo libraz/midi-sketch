@@ -76,10 +76,30 @@ function lift(reading) {
   const verseBeats = beatsIn(
     (b) => (b >= verseStart && b < firstChorus) || (!inRuns(b, runs) && firstChorus === 0),
   );
-  const verseNotes = all.filter((n) => n.startBeat >= verseStart && n.startBeat < firstChorus);
-  const chorusNotes = all.filter((n) => inRuns(n.startBeat, runs));
+  const inVerse = (n) => n.startBeat >= verseStart && n.startBeat < firstChorus;
+  const inChorus = (n) => inRuns(n.startBeat, runs);
+  const verseNotes = all.filter(inVerse);
+  const chorusNotes = all.filter(inChorus);
   const peak = Math.max(...song.melody.map((n) => n.pitch));
   const pitches = (ns) => ns.map((n) => n.pitch);
+  const velocities = (ns) => ns.map((n) => n.velocity);
+  const velocityLift = verseNotes.length
+    ? mean(velocities(chorusNotes)) - mean(velocities(verseNotes))
+    : null;
+  // Each part's own chorus-minus-verse change, weighted by its share of the chorus notes.
+  let withinPartLift = null;
+  if (verseNotes.length && chorusNotes.length) {
+    withinPartLift = 0;
+    for (const part of song.parts) {
+      const partVerse = part.notes.filter(inVerse);
+      const partChorus = part.notes.filter(inChorus);
+      if (partVerse.length && partChorus.length) {
+        withinPartLift +=
+          (partChorus.length / chorusNotes.length) *
+          (mean(velocities(partChorus)) - mean(velocities(partVerse)));
+      }
+    }
+  }
   return {
     chorusMeanPitchLift: verse.length ? mean(pitches(sungChorus)) - mean(pitches(verse)) : null,
     chorusPeakLift: verse.length
@@ -93,11 +113,27 @@ function lift(reading) {
     chorusArrangementDensityRatio: verseNotes.length
       ? chorusNotes.length / chorusBeats / (verseNotes.length / verseBeats)
       : null,
-    chorusVelocityLift: verseNotes.length
-      ? mean(chorusNotes.map((n) => n.velocity)) - mean(verseNotes.map((n) => n.velocity))
-      : null,
+    chorusVelocityLift: velocityLift,
+    chorusVelocityWithinPartLift: withinPartLift,
+    // The rest of the pooled difference: which parts play in each span, and at what level.
+    chorusVelocityMixLift: withinPartLift === null ? null : velocityLift - withinPartLift,
   };
 }
+
+/**
+ * Rows reported beside the reference values but never flagged against them.
+ * A row the references cannot speak to keeps its numbers and loses only its verdict.
+ */
+export const UNFLAGGED_METRICS = {
+  chorusVelocityLift: {
+    label: 'not comparable',
+    why: 'it pools the within-part change, which the references do not write into velocity, with the mix term; read those two rows instead',
+  },
+  chorusVelocityWithinPartLift: {
+    label: 'reference values, not a target',
+    why: 'the references keep each part at its verse level through the chorus, so they carry no evidence for or against a part that changes level',
+  },
+};
 
 /** The hook: how often it returns, where, and what it is made of. */
 function hook(reading) {

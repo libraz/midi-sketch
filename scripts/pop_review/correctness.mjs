@@ -260,6 +260,8 @@ export const VOCAL_FORM_METRICS = new Set([
   'chorusVocalDensityRatio',
   'chorusArrangementDensityRatio',
   'chorusVelocityLift',
+  'chorusVelocityWithinPartLift',
+  'chorusVelocityMixLift',
   'hookStatements',
   'hookStatementsPerChorus',
   'hookChorusExclusivity',

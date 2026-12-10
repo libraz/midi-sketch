@@ -8,6 +8,7 @@
  */
 
 import { BEATS_PER_BAR } from './analysis.mjs';
+import { UNFLAGGED_METRICS } from './pop.mjs';
 
 /** Per-metric n/min/median/max over a list of metric records. */
 export function bandsOf(records) {
@@ -30,6 +31,30 @@ export function bandsOf(records) {
     };
   }
   return bands;
+}
+
+/**
+ * 'low' or 'high' when a value leaves its reference band, otherwise null.
+ * A metric in UNFLAGGED_METRICS is never judged against its band.
+ */
+export function bandSide(name, value, band) {
+  if (!band || typeof value !== 'number' || name in UNFLAGGED_METRICS) {
+    return null;
+  }
+  if (value < band.min) {
+    return 'low';
+  }
+  return value > band.max ? 'high' : null;
+}
+
+/** One line per unflagged metric present: what it is shown as, and why. */
+export function unflaggedNotes(names) {
+  return names
+    .filter((name) => name in UNFLAGGED_METRICS)
+    .map(
+      (name) =>
+        `- ${name}: ${UNFLAGGED_METRICS[name].label}, because ${UNFLAGGED_METRICS[name].why}.`,
+    );
 }
 
 const fmt = (v) => {
@@ -55,14 +80,15 @@ function metricTable(title, metrics, band) {
       lines.push(`| ${name} | ${fmt(value)} |`);
       continue;
     }
-    let flag = '';
-    if (b && typeof value === 'number' && value < b.min) {
-      flag = 'LOW';
-    } else if (b && typeof value === 'number' && value > b.max) {
-      flag = 'HIGH';
-    }
+    const flag = UNFLAGGED_METRICS[name]?.label ?? bandSide(name, value, b)?.toUpperCase() ?? '';
     const ref = b ? `${fmt(b.median)} [${fmt(b.min)}–${fmt(b.max)}] (${b.n})` : '—';
     lines.push(`| ${name} | ${fmt(value)} | ${ref} | ${flag} |`);
+  }
+  if (band) {
+    const notes = unflaggedNotes(Object.keys(metrics));
+    if (notes.length) {
+      lines.push('', ...notes);
+    }
   }
   return lines.join('\n');
 }

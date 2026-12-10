@@ -17,7 +17,7 @@ import { correctnessOf, vocalFollowsAccompaniment } from '../../scripts/pop_revi
 // @ts-expect-error -- plain ESM tooling module without type declarations
 import { popOf } from '../../scripts/pop_review/pop.mjs';
 // @ts-expect-error -- plain ESM tooling module without type declarations
-import { bandsOf } from '../../scripts/pop_review/report.mjs';
+import { bandSide, bandsOf } from '../../scripts/pop_review/report.mjs';
 // @ts-expect-error -- plain ESM tooling module without type declarations
 import {
   candidateChord,
@@ -168,6 +168,12 @@ describe('pop review on a hand-written control song', () => {
     expect(pop.songPeakInChorus).toBe(1);
   });
 
+  it('puts a lift every part plays louder into the within-part term', () => {
+    expect(pop.chorusVelocityLift).toBeCloseTo(30, 9);
+    expect(pop.chorusVelocityWithinPartLift).toBeCloseTo(30, 9);
+    expect(pop.chorusVelocityMixLift).toBeCloseTo(0, 9);
+  });
+
   it('names the I-V-vi-IV loop', () => {
     expect(pop.progressions.axis).toBeGreaterThan(0);
   });
@@ -183,6 +189,58 @@ describe('pop review on a hand-written control song', () => {
   it('reports no vertical clash between consonant parts', () => {
     expect(correctness.melodyClashesPer100Bars).toBe(0);
     expect(correctness.bassClashesPer100Bars).toBe(0);
+  });
+});
+
+describe('chorus velocity split', () => {
+  /** Every part at one level throughout, plus a quieter part that plays only the choruses. */
+  function songWithChorusOnlyPad() {
+    const song = buildSong();
+    for (const part of song.parts) {
+      for (const n of part.notes) {
+        n.velocity = 80;
+      }
+    }
+    const pad = song.sections
+      .filter((s) => s.type === 'Chorus')
+      .flatMap((s) =>
+        Array.from({ length: 8 }, (_, bar) => note(48, s.startBeat + bar * 4, 4, 40)),
+      );
+    song.parts.push({ name: 'Pad', role: 'other', notes: pad });
+    return song;
+  }
+
+  it('puts a part entering at its own level into the mix term alone', () => {
+    const pop = popOf(readSong(songWithChorusOnlyPad()));
+    expect(pop.chorusVelocityLift).toBeLessThan(0);
+    expect(pop.chorusVelocityWithinPartLift).toBeCloseTo(0, 9);
+    expect(pop.chorusVelocityMixLift).toBeCloseTo(pop.chorusVelocityLift, 9);
+  });
+
+  it('adds up to the pooled lift when both terms are present', () => {
+    const song = songWithChorusOnlyPad();
+    for (const n of song.melody) {
+      n.velocity = song.sections.some(
+        (s) => s.type === 'Chorus' && n.startBeat >= s.startBeat && n.startBeat < s.endBeat,
+      )
+        ? 100
+        : 70;
+    }
+    const pop = popOf(readSong(song));
+    expect(pop.chorusVelocityWithinPartLift).toBeGreaterThan(0);
+    expect(pop.chorusVelocityMixLift).toBeLessThan(0);
+    expect(pop.chorusVelocityWithinPartLift + pop.chorusVelocityMixLift).toBeCloseTo(
+      pop.chorusVelocityLift,
+      9,
+    );
+  });
+
+  it('judges the mix term against its band and never the other two', () => {
+    const band = { n: 5, min: -10, median: 0, max: 4 };
+    expect(bandSide('chorusVelocityMixLift', 20, band)).toBe('high');
+    expect(bandSide('chorusVelocityMixLift', 0, band)).toBeNull();
+    expect(bandSide('chorusVelocityLift', 20, band)).toBeNull();
+    expect(bandSide('chorusVelocityWithinPartLift', 20, band)).toBeNull();
   });
 });
 
