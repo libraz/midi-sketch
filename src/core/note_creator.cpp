@@ -416,18 +416,19 @@ CreateNoteResult createNoteWithResult(IHarmonyContext& harmony, const NoteOption
   // NoCollisionCheck: skip safety check, just create the note
   if (opts.preference == PitchPreference::NoCollisionCheck) {
     // Safety net: fold into [range_low, range_high] by octaves (preserves the
-    // pitch class, so a chord tone stays a chord tone). A chromatic clamp to
-    // the range edge would manufacture a non-chord tone the caller never
-    // verified (observed: G4 clamped to F#4 under a vocal ceiling of 66 =
-    // tritone against the bass root).
+    // pitch class, so a chord tone stays a chord tone). When no octave fits,
+    // the note is refused: a chromatic clamp to the range edge would sound a
+    // pitch the caller never verified (observed: C4 clamped to Bb2 under a
+    // guitar ceiling of 46, a major 2nd against the bass).
     uint8_t final_pitch = opts.desired_pitch;
     if (opts.range_high > 0 && opts.range_low <= opts.range_high) {
       int folded = final_pitch;
       while (folded > opts.range_high && folded - 12 >= opts.range_low) folded -= 12;
       while (folded < opts.range_low && folded + 12 <= opts.range_high) folded += 12;
-      // Last resort if no octave fits inside the range
-      folded =
-          std::clamp(folded, static_cast<int>(opts.range_low), static_cast<int>(opts.range_high));
+      if (folded < opts.range_low || folded > opts.range_high) {
+        result.strategy_used = CollisionAvoidStrategy::Failed;
+        return result;
+      }
       final_pitch = static_cast<uint8_t>(folded);
     }
 

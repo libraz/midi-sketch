@@ -296,6 +296,28 @@ TEST_F(NoteCreatorTest, NoCollisionCheckClampsToRangeLow) {
   EXPECT_EQ(note->note, 62);  // 50 folded up one octave (same pitch class)
 }
 
+TEST_F(NoteCreatorTest, NoCollisionCheckRefusesPitchWithNoOctaveInRange) {
+  // A range narrower than an octave holds only some pitch classes. C has no
+  // octave in [40, 46]; clamping it to the edge would sound an unverified Bb.
+  NoteOptions opts;
+  opts.start = 0;
+  opts.duration = 480;
+  opts.desired_pitch = 60;
+  opts.velocity = 100;
+  opts.role = TrackRole::Guitar;
+  opts.preference = PitchPreference::NoCollisionCheck;
+  opts.range_low = 40;
+  opts.range_high = 46;
+  opts.source = NoteSource::Guitar;
+
+  EXPECT_FALSE(createNote(harmony_, opts).has_value());
+
+  opts.desired_pitch = 57;  // A has an octave there
+  auto note = createNote(harmony_, opts);
+  ASSERT_TRUE(note.has_value());
+  EXPECT_EQ(note->note, 45);
+}
+
 TEST_F(NoteCreatorTest, NoCollisionCheckNoClampWhenInRange) {
   // desired_pitch within range should pass through unchanged
   NoteOptions opts;
