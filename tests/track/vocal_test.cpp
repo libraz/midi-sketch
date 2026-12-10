@@ -260,7 +260,9 @@ TEST_F(VocalTest, ClimaxNeverSingsAboveConfiguredCeiling) {
   // headroom ABOVE the configured ceiling rather than inside it.
   for (uint8_t ceiling : {static_cast<uint8_t>(74), static_cast<uint8_t>(79)}) {
     uint8_t highest_peak = 0;
-    for (uint32_t seed : {12345u, 777u, 20260903u, 1u, 2u, 3u, 4u, 5u}) {
+    std::vector<uint32_t> seeds = {12345u, 777u, 20260903u};
+    for (uint32_t seed = 1; seed <= 37; ++seed) seeds.push_back(seed);
+    for (uint32_t seed : seeds) {
       params_.vocal_low = 60;
       params_.vocal_high = ceiling;
       params_.seed = seed;
@@ -280,6 +282,8 @@ TEST_F(VocalTest, ClimaxNeverSingsAboveConfiguredCeiling) {
     // The ceiling must stay usable, not merely respected by never approaching
     // it: capping the climax by shrinking the whole range would also pass the
     // per-note bound above while quietly costing the song its top register.
+    // Measured over 200 seeds and shuffled random streams, 29-37% of seeds reach
+    // ceiling 79 - 2 (all reach 74 - 2), so 40 seeds all missing is about 1e-6.
     EXPECT_GE(highest_peak, ceiling - 2)
         << "No seed reached within 2 semitones of the ceiling " << static_cast<int>(ceiling)
         << "; the highest note sung was " << static_cast<int>(highest_peak);
@@ -2584,7 +2588,8 @@ TEST_F(VocalTest, RegressionChromaticNoteFromSectionBoundary) {
 
 TEST_F(VocalTest, RegisterShiftedReplaysStayOnScale) {
   // A replayed phrase whose section range differs from the cached one is moved
-  // only by octaves, which keeps every pitch class it was written with.
+  // only by octaves, which keeps every pitch class it was written with: in C
+  // major, or a tone of a sounding secondary dominant, which is sung on purpose.
   std::set<int> c_major_pcs = {0, 2, 4, 5, 7, 9, 11};
 
   // Register shifts make the replayed sections' ranges differ from the cached ones
@@ -2593,21 +2598,30 @@ TEST_F(VocalTest, RegisterShiftedReplaysStayOnScale) {
   params_.melody_params.chorus_register_shift = 5;  // Upward shift in chorus
   params_.melody_params.verse_register_shift = -3;  // Downward shift in verse
 
-  for (uint32_t seed = 1; seed <= 20; ++seed) {
+  // About 3% of seeds sing a secondary dominant's chromatic tone; 200 seeds
+  // reach that clause several times, and the witness below proves it was asked.
+  size_t owned_chromatic = 0;
+  for (uint32_t seed = 1; seed <= 200; ++seed) {
     params_.seed = seed;
 
     Generator gen;
     gen.generate(params_);
 
     const auto& track = gen.getSong().vocal();
+    const auto& harmony = gen.getHarmonyContext();
 
     for (const auto& note : track.notes()) {
       int pc = note.note % 12;
-      EXPECT_TRUE(c_major_pcs.count(pc) > 0)
-          << "Replayed phrase left the scale at seed=" << seed << ": pitch class " << pc
-          << " at tick " << note.start_tick;
+      if (c_major_pcs.count(pc) > 0) continue;
+      const ChordTones tones = harmony.getChordTonesAt(note.start_tick);
+      const bool owned = harmony.isSecondaryDominantAt(note.start_tick) &&
+                         std::find(tones.begin(), tones.end(), pc) != tones.end();
+      if (owned) ++owned_chromatic;
+      EXPECT_TRUE(owned) << "Replayed phrase left the scale at seed=" << seed << ": pitch class "
+                         << pc << " at tick " << note.start_tick;
     }
   }
+  EXPECT_GT(owned_chromatic, 0u) << "no seed sang a secondary dominant's chromatic tone";
 }
 
 TEST_F(VocalTest, RegressionChromaticNoteFromCollisionAvoidance) {
