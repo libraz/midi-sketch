@@ -933,7 +933,9 @@ class TwoChordLookup : public IChordLookup {
 
   int8_t getChordDegreeAt(Tick tick) const override { return at(tick).getChordDegreeAt(tick); }
   ChordTones getChordTonesAt(Tick tick) const override { return at(tick).getChordTonesAt(tick); }
-  Tick getNextChordChangeTick(Tick /*after*/) const override { return boundary_; }
+  Tick getNextChordChangeTick(Tick after) const override {
+    return after < boundary_ ? boundary_ : 0;
+  }
   bool isSecondaryDominantAt(Tick tick) const override {
     return at(tick).isSecondaryDominantAt(tick);
   }
@@ -1156,6 +1158,42 @@ TEST(VocalToneLegalityTest, ARepeatedColourIsKeptOrRefusedWhole) {
     const auto second = melody::classifyVocalTone(c_major, 62, melody::neighborhoodAt(line, 2));
     EXPECT_EQ(first, second) << "run at tick " << start;
     (first == melody::ToneLegality::ColourTone ? kept : refused)++;
+  }
+  EXPECT_GT(kept, 0);
+  EXPECT_GT(refused, 0);
+}
+
+/// @brief Am until `boundary`, then F, with a song-level vocal tension usage.
+class AmThenFLookup : public TwoChordLookup {
+ public:
+  AmThenFLookup(Tick boundary, float usage)
+      : TwoChordLookup(5, {9, 0, 4}, false, 3, {5, 9, 0}, boundary), usage_(usage) {}
+  float getVocalTensionUsage() const override { return usage_; }
+
+ private:
+  float usage_;
+};
+
+TEST(VocalToneLegalityTest, ARunCrossingAChordChangeDecidesAgainOnTheNewChord) {
+  // E E over Am are chord tones and never ask the draw; the E sung on into F
+  // is F's major seventh, a colour, and decides as if the run began at the
+  // change rather than inheriting the tick of articulations that never asked.
+  int kept = 0;
+  int refused = 0;
+  for (int k = 0; k < 64; ++k) {
+    const Tick change = TICKS_PER_BAR + static_cast<Tick>(k) * TICK_EIGHTH;
+    const AmThenFLookup harmony(change, 0.1f);
+    std::vector<NoteEvent> run_line = colourRunLine(change - 2 * TICK_EIGHTH, 3);
+    std::vector<NoteEvent> lone_line = colourRunLine(change, 1);
+    for (auto* line : {&run_line, &lone_line}) {
+      for (auto& note : *line) {
+        if (note.note == 62) note.note = 64;
+      }
+    }
+    const auto in_run = melody::classifyVocalTone(harmony, 64, melody::neighborhoodAt(run_line, 3));
+    const auto alone = melody::classifyVocalTone(harmony, 64, melody::neighborhoodAt(lone_line, 1));
+    EXPECT_EQ(in_run, alone) << "chord change at tick " << change;
+    (alone == melody::ToneLegality::ColourTone ? kept : refused)++;
   }
   EXPECT_GT(kept, 0);
   EXPECT_GT(refused, 0);

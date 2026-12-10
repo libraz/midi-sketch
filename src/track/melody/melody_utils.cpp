@@ -337,9 +337,17 @@ bool isStableColourTone(const IChordLookup& harmony, int pitch, const MelodicNei
 
   const float usage = harmony.getVocalTensionUsage();
   const float share = std::min(1.0f, weight * usage / kColourCalibrationUsage);
-  // One draw per same-pitch run, so a run is kept or refused whole.
-  const bool in_run = n.run_pitch == pitch && n.run_start <= n.start;
-  return noteDraw(in_run ? n.run_start : n.start, pitch_class) < share;
+  // One draw per same-pitch run over one chord, so such a run is kept or refused
+  // whole; from a chord change inside a run, the rest is a new decision.
+  Tick draw_tick = n.start;
+  if (n.run_pitch == pitch && n.run_start <= n.start) {
+    draw_tick = n.run_start;
+    for (Tick change = harmony.getNextChordChangeTick(draw_tick); change != 0 && change <= n.start;
+         change = harmony.getNextChordChangeTick(draw_tick)) {
+      draw_tick = change;
+    }
+  }
+  return noteDraw(draw_tick, pitch_class) < share;
 }
 
 }  // namespace
