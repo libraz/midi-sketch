@@ -1130,6 +1130,50 @@ TEST(VocalToneLegalityTest, AColourIsNeitherHeldPastABeatNorAPhraseEnd) {
             melody::ToneLegality::Illegal);
 }
 
+/// @brief G3, then `run` eighths of D4 from `start`, then G5: nothing licenses the D as a figure.
+std::vector<NoteEvent> colourRunLine(Tick start, int run) {
+  std::vector<NoteEvent> line;
+  line.push_back(NoteEventTestHelper::create(start - TICK_QUARTER, TICK_QUARTER, 55, 90));
+  for (int i = 0; i < run; ++i) {
+    line.push_back(NoteEventTestHelper::create(start + i * TICK_EIGHTH, TICK_EIGHTH, 62, 90));
+  }
+  line.push_back(NoteEventTestHelper::create(start + run * TICK_EIGHTH, TICK_QUARTER, 79, 90));
+  return line;
+}
+
+TEST(VocalToneLegalityTest, ARepeatedColourIsKeptOrRefusedWhole) {
+  // A colour sung on a repeated syllable is one decision: the run is kept or
+  // refused whole, and each articulation is judged by its own length, so a
+  // run of eighths is not a held note. At half the full share the draw admits
+  // some runs and refuses others, which is what makes the test non-vacuous.
+  const ColourBudgetLookup c_major(0, {0, 4, 7}, 0.2f * 0.5f / 0.6f);
+  int kept = 0;
+  int refused = 0;
+  for (int k = 0; k < 64; ++k) {
+    const Tick start = TICKS_PER_BAR + static_cast<Tick>(k) * TICK_EIGHTH;
+    const auto line = colourRunLine(start, 2);
+    const auto first = melody::classifyVocalTone(c_major, 62, melody::neighborhoodAt(line, 1));
+    const auto second = melody::classifyVocalTone(c_major, 62, melody::neighborhoodAt(line, 2));
+    EXPECT_EQ(first, second) << "run at tick " << start;
+    (first == melody::ToneLegality::ColourTone ? kept : refused)++;
+  }
+  EXPECT_GT(kept, 0);
+  EXPECT_GT(refused, 0);
+}
+
+TEST(VocalToneLegalityTest, ASingleColourHeldPastABeatIsStillRefused) {
+  const ColourBudgetLookup c_major(0, {0, 4, 7}, 1.0f);
+  for (int k = 0; k < 16; ++k) {
+    const Tick start = TICKS_PER_BAR + static_cast<Tick>(k) * TICK_EIGHTH;
+    std::vector<NoteEvent> line = colourRunLine(start, 1);
+    line[1].duration = TICK_HALF;
+    line[2].start_tick = start + TICK_HALF;
+    EXPECT_EQ(melody::classifyVocalTone(c_major, 62, melody::neighborhoodAt(line, 1)),
+              melody::ToneLegality::Illegal)
+        << "held D at tick " << start;
+  }
+}
+
 TEST(VocalToneLegalityTest, NonChordToneThatLeapsAwayIsRejected) {
   FixedChordLookup harmony(0, {0, 4, 7}, false);
   melody::MelodicNeighborhood n;

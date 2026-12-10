@@ -341,10 +341,13 @@ void resolveNotesTheChordRefuses(std::vector<NoteEvent>& all_notes, const IHarmo
                                  uint8_t ctx_max_leap) {
   if (all_notes.empty()) return;
   NoteTimeline::sortByStartTick(all_notes);
+  // Runs are read as the line was written, so a refused first note refuses its run.
+  const std::vector<NoteEvent> written_line = all_notes;
 
   for (size_t i = 0; i < all_notes.size(); ++i) {
     NoteEvent& note = all_notes[i];
-    const melody::MelodicNeighborhood neighborhood = melody::neighborhoodAt(all_notes, i);
+    melody::MelodicNeighborhood neighborhood = melody::neighborhoodAt(all_notes, i);
+    melody::readSameNoteRun(written_line, i, neighborhood);
     if (melody::classifyVocalTone(harmony, note.note, neighborhood) !=
         melody::ToneLegality::Illegal) {
       continue;

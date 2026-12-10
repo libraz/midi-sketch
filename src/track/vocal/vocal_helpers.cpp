@@ -936,6 +936,8 @@ void applyCollisionAvoidanceWithIntervalConstraint(std::vector<NoteEvent>& notes
   // preserve is the one the melody generator wrote, not one already bent by the
   // previous note's own correction.
   int prev_pre_snap_pitch = -1;
+  // Runs are read as the line was written, so a refused first note refuses its run.
+  const std::vector<NoteEvent> written_line = notes;
 
   for (size_t i = 0; i < notes.size(); ++i) {
     auto& note = notes[i];
@@ -1053,6 +1055,7 @@ void applyCollisionAvoidanceWithIntervalConstraint(std::vector<NoteEvent>& notes
     melody::MelodicNeighborhood neighborhood;
     neighborhood.start = note.start_tick;
     neighborhood.duration = note.duration;
+    melody::readSameNoteRun(written_line, i, neighborhood);
     if (i > 0) neighborhood.prev_pitch = notes[i - 1].note;
     if (i + 1 < notes.size()) {
       Tick cur_end = note.start_tick + note.duration;

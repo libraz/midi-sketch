@@ -510,6 +510,8 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
   // flattened onto its resolution pitch further down the pipeline.
   int prev_final_pitch = -1;
   int effective_max_interval = getEffectiveMaxInterval(ctx.section_type, ctx.max_leap_semitones);
+  // Runs are read as the line was written, so a refused first note refuses its run.
+  const std::vector<NoteEvent> written_line = result;
   for (size_t note_idx = 0; note_idx < result.size(); ++note_idx) {
     auto& note = result[note_idx];
     Tick bar_pos = positionInBar(note.start_tick);
@@ -517,6 +519,7 @@ std::vector<NoteEvent> MelodyDesigner::generateSection(
     if (is_downbeat) {
       const ChordTones chord_tones = melody::vocalSnapTonesAt(harmony, note.start_tick);
       melody::MelodicNeighborhood neighborhood = melody::neighborhoodAt(result, note_idx);
+      melody::readSameNoteRun(written_line, note_idx, neighborhood);
       // The walk decides each note against the pitch the previous one was left
       // with, not the one it was written with, so the interval this snap tries
       // to preserve is the interval that will actually be sung.

@@ -245,6 +245,8 @@ MelodicNeighborhood neighborhoodAt(const std::vector<NoteEvent>& line, size_t in
   const NoteEvent& note = line[index];
   n.start = note.start_tick;
   n.duration = note.duration;
+  n.articulation = note.duration;
+  readSameNoteRun(line, index, n);
   if (index > 0) n.prev_pitch = line[index - 1].note;
 
   size_t next = index + 1;
@@ -260,6 +262,14 @@ MelodicNeighborhood neighborhoodAt(const std::vector<NoteEvent>& line, size_t in
     n.gap_to_next = line[next].start_tick > end ? line[next].start_tick - end : Tick{0};
   }
   return n;
+}
+
+void readSameNoteRun(const std::vector<NoteEvent>& line, size_t index, MelodicNeighborhood& n) {
+  if (index >= line.size()) return;
+  size_t first = index;
+  while (first > 0 && line[first - 1].note == line[index].note) --first;
+  n.run_start = line[first].start_tick;
+  n.run_pitch = line[index].note;
 }
 
 namespace {
@@ -307,11 +317,12 @@ float noteDraw(Tick start, int pitch_class) {
   return static_cast<float>(h >> 8) / static_cast<float>(1u << 24);
 }
 
-bool isStableColourTone(const IChordLookup& harmony, int pitch_class,
-                        const MelodicNeighborhood& n) {
+bool isStableColourTone(const IChordLookup& harmony, int pitch, const MelodicNeighborhood& n) {
+  const int pitch_class = getPitchClass(static_cast<uint8_t>(pitch));
   // A colour is a moment, not a pedal: the reference vocals hold almost none
-  // longer than a beat.
-  if (n.duration > TICK_QUARTER) return false;
+  // longer than a beat. A repeated syllable is judged by each articulation.
+  const Tick length = n.articulation > 0 ? n.articulation : n.duration;
+  if (length > TICK_QUARTER) return false;
   if (harmony.isSecondaryDominantAt(n.start)) return false;
   const ChordExtension extension = harmony.getChordExtensionAt(n.start);
   if (extension == ChordExtension::Sus2 || extension == ChordExtension::Sus4) return false;
@@ -326,7 +337,9 @@ bool isStableColourTone(const IChordLookup& harmony, int pitch_class,
 
   const float usage = harmony.getVocalTensionUsage();
   const float share = std::min(1.0f, weight * usage / kColourCalibrationUsage);
-  return noteDraw(n.start, pitch_class) < share;
+  // One draw per same-pitch run, so a run is kept or refused whole.
+  const bool in_run = n.run_pitch == pitch && n.run_start <= n.start;
+  return noteDraw(in_run ? n.run_start : n.start, pitch_class) < share;
 }
 
 }  // namespace
@@ -406,7 +419,7 @@ ToneLegality classifyVocalTone(const IChordLookup& harmony, int pitch, const Mel
     return ToneLegality::PassingOrNeighbor;
   }
 
-  if (isStableColourTone(harmony, pitch_pc, n)) {
+  if (isStableColourTone(harmony, pitch, n)) {
     return ToneLegality::ColourTone;
   }
 

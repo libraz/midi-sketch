@@ -186,6 +186,12 @@ struct MelodicNeighborhood {
   Tick duration = 0;     ///< Note duration in ticks
   Tick gap_to_next = 0;  ///< Rest between this note's end and the next note's start
   Tick next_start = 0;   ///< Start tick of the following note (chord of the resolution)
+  /// The note's own sounding length, when `duration` spans a rearticulated run; 0 means `duration`.
+  Tick articulation = 0;
+  /// First articulation of the same-pitch run the note belongs to, and that run's pitch.
+  /// A run is one colour decision; a note outside any run is its own run.
+  Tick run_start = 0;
+  int run_pitch = -1;
 };
 
 /// @brief Why a vocal pitch is allowed to sound against the chord at its tick.
@@ -210,6 +216,12 @@ enum class ToneLegality : uint8_t {
 /// @param line Notes of the one part, sorted by start tick
 /// @param index Position of the note being asked about
 MelodicNeighborhood neighborhoodAt(const std::vector<NoteEvent>& line, size_t index);
+
+/// @brief Fill `n.run_start` / `n.run_pitch` from the same-pitch run `line[index]` belongs to.
+///
+/// A walk that moves pitches as it goes reads the run from the line as it stood before the walk,
+/// so a run whose first note was refused is refused whole rather than restarted at the next note.
+void readSameNoteRun(const std::vector<NoteEvent>& line, size_t index, MelodicNeighborhood& n);
 
 /// @brief Classify a vocal pitch against the chord sounding at its tick.
 ///
