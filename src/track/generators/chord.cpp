@@ -445,7 +445,8 @@ void selectBarVoicing(ChordBarContext& ctx) {
     // === Diff #15: Fallback voicing ===
     if (filtered.empty()) {
       // WithContext: buildFallbackVoicing()
-      ctx.voicing = buildFallbackVoicing(ctx.chord, ctx.root, ctx.bar_vocal_high);
+      ctx.voicing =
+          buildFallbackVoicing(ctx.chord, ctx.root, chordCeilingUnderVocal(ctx.bar_vocal_high));
     } else if (!ctx.has_prev) {
       // === Diff #12: First voicing selection ===
       // WithContext: middle-register preference with tie-breaking
@@ -836,7 +837,7 @@ void tryAnticipation(ChordBarContext& ctx) {
   VoicedChord ant_voicing;
   ant_voicing.count = 0;
   const uint8_t ant_voices = std::min(next_chord.note_count, (uint8_t)4);
-  const uint8_t effective_high = getEffectiveChordHigh(ctx.bar_vocal_high);
+  const uint8_t effective_high = getEffectiveChordHigh(chordCeilingUnderVocal(ctx.bar_vocal_high));
   const int reference_pitch = ctx.voicing.count > 0 ? ctx.voicing.pitches[0] : next_root;
   const int ant_root = chord_voicing::nearestPitchClassInRegister(next_root % 12, reference_pitch,
                                                                   CHORD_LOW, effective_high);

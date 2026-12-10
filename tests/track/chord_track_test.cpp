@@ -500,6 +500,13 @@ TEST_F(ChordTrackTest, AToneWithNoOctaveUnderTheCeilingIsDroppedNotClamped) {
   EXPECT_EQ(chordToneInRange(76, CHORD_HIGH), 76);
 }
 
+TEST_F(ChordTrackTest, TheChordCeilingUnderAVocalKeepsAnOctaveAboveTheFloor) {
+  EXPECT_EQ(chordCeilingUnderVocal(0), 0) << "no vocal leaves the chord unbounded";
+  EXPECT_EQ(chordCeilingUnderVocal(50), CHORD_LOW + 12);
+  EXPECT_EQ(chordCeilingUnderVocal(66), 66);
+  EXPECT_EQ(chordCeilingUnderVocal(100), CHORD_HIGH);
+}
+
 /// The track's notes whose pitch class is not a tone of the chord sounding at their onset.
 std::vector<NoteEvent> notesOutsideTheirChord(const MidiTrack& track,
                                               const IHarmonyContext& harmony) {

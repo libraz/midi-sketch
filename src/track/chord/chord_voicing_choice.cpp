@@ -64,6 +64,13 @@ uint8_t getEffectiveChordHigh(uint8_t vocal_ceiling) {
   return (vocal_ceiling > 0 && vocal_ceiling < CHORD_HIGH) ? vocal_ceiling : CHORD_HIGH;
 }
 
+uint8_t chordCeilingUnderVocal(uint8_t vocal_ceiling) {
+  constexpr int kMinChordCeiling = CHORD_LOW + 12;
+  if (vocal_ceiling == 0) return 0;
+  return static_cast<uint8_t>(
+      std::clamp(static_cast<int>(vocal_ceiling), kMinChordCeiling, static_cast<int>(CHORD_HIGH)));
+}
+
 int chordToneInRange(int pitch, uint8_t high) {
   while (pitch > high && pitch - 12 >= CHORD_LOW) pitch -= 12;
   while (pitch < CHORD_LOW && pitch + 12 <= high) pitch += 12;
@@ -72,22 +79,15 @@ int chordToneInRange(int pitch, uint8_t high) {
 
 uint8_t getVocalCeilingForRange(const IHarmonyContext& harmony, Tick start, Tick end,
                                 uint8_t fallback_ceiling) {
-  constexpr uint8_t kMinChordCeiling = CHORD_LOW + 12;
-  auto keepMinimumRegister = [](uint8_t ceiling) -> uint8_t {
-    return static_cast<uint8_t>(
-        std::min(static_cast<int>(CHORD_HIGH),
-                 std::max(static_cast<int>(ceiling), static_cast<int>(kMinChordCeiling))));
-  };
-
   uint8_t local_vocal_high = harmony.getHighestPitchForTrackInRange(start, end, TrackRole::Vocal);
   constexpr int kVocalMargin = 3;
   if (local_vocal_high > kVocalMargin + CHORD_LOW) {
-    return keepMinimumRegister(static_cast<uint8_t>(local_vocal_high - kVocalMargin));
+    return chordCeilingUnderVocal(static_cast<uint8_t>(local_vocal_high - kVocalMargin));
   }
 
   uint8_t local_vocal_low = harmony.getLowestPitchForTrackInRange(start, end, TrackRole::Vocal);
   if (local_vocal_low >= CHORD_LOW) {
-    return keepMinimumRegister(local_vocal_low);
+    return chordCeilingUnderVocal(local_vocal_low);
   }
 
   return fallback_ceiling;

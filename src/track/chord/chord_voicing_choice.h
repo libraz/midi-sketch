@@ -38,6 +38,13 @@ class IHarmonyContext;
 /// @return Effective upper pitch limit
 uint8_t getEffectiveChordHigh(uint8_t vocal_ceiling);
 
+/// @brief The chord's ceiling under a vocal ceiling.
+///
+/// Keeps an octave above CHORD_LOW so a low melody leaves the chord room for a
+/// triad rather than squeezing it into the bass register.
+/// @param vocal_ceiling Vocal pitch minus margin (0 = no vocal, stays 0)
+uint8_t chordCeilingUnderVocal(uint8_t vocal_ceiling);
+
 /// @brief The octave of a chord tone that lies between CHORD_LOW and @p high.
 ///
 /// Folds down while above @p high, then up while below CHORD_LOW.
