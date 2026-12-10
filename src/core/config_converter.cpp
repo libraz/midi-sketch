@@ -205,6 +205,116 @@ void ConfigConverter::applyMelodicComplexity(GeneratorParams& params) {
       std::min(0.5f, params.melody_params.syncopation_prob * modifier->syncopation_mult);
 }
 
+namespace {
+
+// The extension families a mood's harmonic vocabulary carries.
+void moodExtensionFamilies(Mood mood, bool& wants_7th, bool& wants_9th, bool& wants_sus) {
+  wants_7th = wants_9th = wants_sus = false;
+  switch (mood) {
+    case Mood::CityPop:
+    case Mood::RnBNeoSoul:
+    case Mood::Lofi:
+      wants_7th = true;
+      wants_9th = true;
+      break;
+    case Mood::Ballad:
+    case Mood::Sentimental:
+    case Mood::Nostalgic:
+    case Mood::Chill:
+      wants_7th = true;
+      wants_sus = true;
+      break;
+    default:
+      break;
+  }
+}
+
+}  // namespace
+
+Mood ConfigConverter::extensionMood(Mood mood, uint8_t blueprint_id, bool mood_explicit) {
+  // Harmonic vocabulary follows the blueprint the caller asked for. A blueprint
+  // is a named production identity ("Ballad"), and the moods it accepts are part
+  // of that identity: deriving the extension defaults from a mood the blueprint
+  // rejects gives a ballad no sevenths and no suspensions unless the caller also
+  // guesses the matching mood. An explicit mood is the caller's decision and is
+  // left alone; only the harmonic vocabulary is realigned, so a mismatched mood
+  // still raises the existing warning.
+  if (mood_explicit || isMoodCompatible(blueprint_id, static_cast<uint8_t>(mood))) return mood;
+  // Prefer the compatible mood that actually carries a harmonic vocabulary:
+  // a blueprint lists several moods as valid realizations of one identity, and
+  // picking a member with no vocabulary would leave the name "Ballad" meaning
+  // nothing harmonically. Falls back to the nearest compatible mood.
+  uint32_t mask = getProductionBlueprint(blueprint_id).mood_mask;
+  int requested = static_cast<int>(mood);
+  int nearest = -1;
+  int nearest_with_vocabulary = -1;
+  for (int candidate = 0; candidate < 32; ++candidate) {
+    if ((mask & (1u << candidate)) == 0) continue;
+    bool wants_7th = false;
+    bool wants_9th = false;
+    bool wants_sus = false;
+    moodExtensionFamilies(static_cast<Mood>(candidate), wants_7th, wants_9th, wants_sus);
+    auto closer = [&](int lhs, int rhs) {
+      return rhs < 0 || std::abs(lhs - requested) < std::abs(rhs - requested);
+    };
+    if (closer(candidate, nearest)) nearest = candidate;
+    if ((wants_7th || wants_9th || wants_sus) && closer(candidate, nearest_with_vocabulary)) {
+      nearest_with_vocabulary = candidate;
+    }
+  }
+  int resolved = (nearest_with_vocabulary >= 0) ? nearest_with_vocabulary : nearest;
+  return resolved >= 0 ? static_cast<Mood>(resolved) : mood;
+}
+
+ChordExtensionParams ConfigConverter::resolveChordExtensions(const ChordExtensionParams& requested,
+                                                             Mood extension_mood,
+                                                             bool probabilities_explicit) {
+  ChordExtensionParams resolved = requested;
+  // Mood-implied extension families compose with the caller's flags instead of
+  // being suppressed by them. A conjunctive gate made every family exclusive:
+  // asking a ballad for ninths silently removed its sevenths and suspensions,
+  // so enabling one extension produced fewer extensions overall.
+  bool mood_wants_7th = false;
+  bool mood_wants_9th = false;
+  bool mood_wants_sus = false;
+  moodExtensionFamilies(extension_mood, mood_wants_7th, mood_wants_9th, mood_wants_sus);
+  resolved.enable_7th = resolved.enable_7th || mood_wants_7th;
+  resolved.enable_9th = resolved.enable_9th || mood_wants_9th;
+  resolved.enable_sus = resolved.enable_sus || mood_wants_sus;
+
+  // Mood-based probability adjustments. The enable flags above are the union of
+  // the caller's and the mood's on every path, explicit probabilities included,
+  // so a mood family cannot be switched off by its flag; an explicit probability
+  // of 0 is what silences it. The explicit flag only keeps the caller's probabilities.
+  if (probabilities_explicit) return resolved;
+  switch (extension_mood) {
+    case Mood::CityPop:
+      resolved.seventh_probability = 0.40f;
+      resolved.ninth_probability = 0.25f;
+      break;
+    case Mood::RnBNeoSoul:
+      resolved.seventh_probability = 0.50f;
+      resolved.ninth_probability = 0.35f;
+      break;
+    case Mood::Ballad:
+    case Mood::Sentimental:
+      resolved.seventh_probability = 0.30f;
+      resolved.sus_probability = 0.25f;
+      break;
+    case Mood::Nostalgic:
+    case Mood::Chill:
+      resolved.seventh_probability = 0.25f;
+      break;
+    case Mood::Lofi:
+      resolved.seventh_probability = 0.40f;
+      resolved.ninth_probability = 0.30f;
+      break;
+    default:
+      break;
+  }
+  return resolved;
+}
+
 GeneratorParams ConfigConverter::convert(const SongConfig& config) {
   GeneratorParams params;
 
@@ -278,101 +388,11 @@ GeneratorParams ConfigConverter::convert(const SongConfig& config) {
   // Guitar settings
   params.guitar_enabled = config.guitar_enabled;
 
-  // Chord extensions
-  params.chord_extension = config.chord_extension;
-
-  // Harmonic vocabulary follows the blueprint the caller asked for. A blueprint
-  // is a named production identity ("Ballad"), and the moods it accepts are part
-  // of that identity: deriving the extension defaults from a mood the blueprint
-  // rejects gives a ballad no sevenths and no suspensions unless the caller also
-  // guesses the matching mood. An explicit mood is the caller's decision and is
-  // left alone; only the harmonic vocabulary is realigned, so a mismatched mood
-  // still raises the existing warning.
-  auto moodExtensionFamilies = [](Mood mood, bool& wants_7th, bool& wants_9th, bool& wants_sus) {
-    wants_7th = wants_9th = wants_sus = false;
-    switch (mood) {
-      case Mood::CityPop:
-      case Mood::RnBNeoSoul:
-      case Mood::Lofi:
-        wants_7th = true;
-        wants_9th = true;
-        break;
-      case Mood::Ballad:
-      case Mood::Sentimental:
-      case Mood::Nostalgic:
-      case Mood::Chill:
-        wants_7th = true;
-        wants_sus = true;
-        break;
-      default:
-        break;
-    }
-  };
-
-  Mood harmony_mood = params.mood;
-  if (!config.mood_explicit &&
-      !isMoodCompatible(config.blueprint_id, static_cast<uint8_t>(params.mood))) {
-    // Prefer the compatible mood that actually carries a harmonic vocabulary:
-    // a blueprint lists several moods as valid realizations of one identity, and
-    // picking a member with no vocabulary would leave the name "Ballad" meaning
-    // nothing harmonically. Falls back to the nearest compatible mood.
-    uint32_t mask = getProductionBlueprint(config.blueprint_id).mood_mask;
-    int requested = static_cast<int>(params.mood);
-    int nearest = -1;
-    int nearest_with_vocabulary = -1;
-    for (int candidate = 0; candidate < 32; ++candidate) {
-      if ((mask & (1u << candidate)) == 0) continue;
-      bool wants_7th = false;
-      bool wants_9th = false;
-      bool wants_sus = false;
-      moodExtensionFamilies(static_cast<Mood>(candidate), wants_7th, wants_9th, wants_sus);
-      auto closer = [&](int lhs, int rhs) {
-        return rhs < 0 || std::abs(lhs - requested) < std::abs(rhs - requested);
-      };
-      if (closer(candidate, nearest)) nearest = candidate;
-      if ((wants_7th || wants_9th || wants_sus) && closer(candidate, nearest_with_vocabulary)) {
-        nearest_with_vocabulary = candidate;
-      }
-    }
-    int resolved = (nearest_with_vocabulary >= 0) ? nearest_with_vocabulary : nearest;
-    if (resolved >= 0) {
-      harmony_mood = static_cast<Mood>(resolved);
-    }
-  }
-
-  // Mood-implied extension families compose with the caller's flags instead of
-  // being suppressed by them. A conjunctive gate made every family exclusive:
-  // asking a ballad for ninths silently removed its sevenths and suspensions,
-  // so enabling one extension produced fewer extensions overall.
-  bool mood_wants_7th = false;
-  bool mood_wants_9th = false;
-  bool mood_wants_sus = false;
-  moodExtensionFamilies(harmony_mood, mood_wants_7th, mood_wants_9th, mood_wants_sus);
-  params.chord_extension.enable_7th = params.chord_extension.enable_7th || mood_wants_7th;
-  params.chord_extension.enable_9th = params.chord_extension.enable_9th || mood_wants_9th;
-  params.chord_extension.enable_sus = params.chord_extension.enable_sus || mood_wants_sus;
-
-  // Mood-based probability adjustments. The enable flags above are the union of
-  // the caller's and the mood's on every path, chord_ext_prob_explicit included,
-  // so a mood family cannot be switched off by its flag; an explicit probability
-  // of 0 is what silences it. That flag only keeps the caller's probabilities.
-  if (!config.chord_ext_prob_explicit) {
-    if (harmony_mood == Mood::CityPop) {
-      params.chord_extension.seventh_probability = 0.40f;
-      params.chord_extension.ninth_probability = 0.25f;
-    } else if (harmony_mood == Mood::RnBNeoSoul) {
-      params.chord_extension.seventh_probability = 0.50f;
-      params.chord_extension.ninth_probability = 0.35f;
-    } else if (harmony_mood == Mood::Ballad || harmony_mood == Mood::Sentimental) {
-      params.chord_extension.seventh_probability = 0.30f;
-      params.chord_extension.sus_probability = 0.25f;
-    } else if (harmony_mood == Mood::Nostalgic || harmony_mood == Mood::Chill) {
-      params.chord_extension.seventh_probability = 0.25f;
-    } else if (harmony_mood == Mood::Lofi) {
-      params.chord_extension.seventh_probability = 0.40f;
-      params.chord_extension.ninth_probability = 0.30f;
-    }
-  }
+  // Chord extensions: the caller's request composed with the harmony mood's vocabulary.
+  params.extension_mood = extensionMood(params.mood, config.blueprint_id, config.mood_explicit);
+  params.chord_ext_prob_explicit = config.chord_ext_prob_explicit;
+  params.chord_extension = resolveChordExtensions(config.chord_extension, params.extension_mood,
+                                                  params.chord_ext_prob_explicit);
 
   // Composition style (override preset if explicitly set)
   if (config.composition_style_explicit ||

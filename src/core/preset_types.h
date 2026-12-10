@@ -476,6 +476,12 @@ struct GeneratorParams {
 
   /// Chord extensions
   ChordExtensionParams chord_extension;
+  /// The mood whose vocabulary chord_extension was resolved under, and whether its
+  /// probabilities were the caller's (set by ConfigConverter). An accompaniment
+  /// update is resolved under the same two. StraightPop carries no vocabulary, so
+  /// hand-built parameters resolve to themselves. Not serialized.
+  Mood extension_mood = Mood::StraightPop;
+  bool chord_ext_prob_explicit = false;
 
   /// Arpeggio track
   bool arpeggio_enabled = false;  ///< Enable arpeggio track

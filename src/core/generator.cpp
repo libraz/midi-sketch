@@ -453,22 +453,24 @@ void Generator::applyAccompanimentConfig(const AccompanimentConfig& config) {
     params_.arpeggio.gate = config.arpeggio_gate == 255 ? -1.0f : config.arpeggio_gate / 100.0f;
   if (config.has(AccompanimentConfig::ArpeggioSyncChord))
     params_.arpeggio.sync_chord = config.arpeggio_sync_chord;
-  if (config.has(AccompanimentConfig::ChordExtSus))
-    params_.chord_extension.enable_sus = config.chord_ext_sus;
-  if (config.has(AccompanimentConfig::ChordExt7th))
-    params_.chord_extension.enable_7th = config.chord_ext_7th;
-  if (config.has(AccompanimentConfig::ChordExt9th))
-    params_.chord_extension.enable_9th = config.chord_ext_9th;
+  // The extensions are resolved exactly as the song config's were, under the same
+  // mood vocabulary, so the band's harmony at the vocal's settings is the vocal's.
+  ChordExtensionParams requested = params_.chord_extension;
+  if (config.has(AccompanimentConfig::ChordExtSus)) requested.enable_sus = config.chord_ext_sus;
+  if (config.has(AccompanimentConfig::ChordExt7th)) requested.enable_7th = config.chord_ext_7th;
+  if (config.has(AccompanimentConfig::ChordExt9th)) requested.enable_9th = config.chord_ext_9th;
   if (config.has(AccompanimentConfig::ChordExtTritoneSub))
-    params_.chord_extension.tritone_sub = config.chord_ext_tritone_sub;
+    requested.tritone_sub = config.chord_ext_tritone_sub;
   if (config.has(AccompanimentConfig::ChordExtSusProb))
-    params_.chord_extension.sus_probability = config.chord_ext_sus_prob;
+    requested.sus_probability = config.chord_ext_sus_prob;
   if (config.has(AccompanimentConfig::ChordExt7thProb))
-    params_.chord_extension.seventh_probability = config.chord_ext_7th_prob;
+    requested.seventh_probability = config.chord_ext_7th_prob;
   if (config.has(AccompanimentConfig::ChordExt9thProb))
-    params_.chord_extension.ninth_probability = config.chord_ext_9th_prob;
+    requested.ninth_probability = config.chord_ext_9th_prob;
   if (config.has(AccompanimentConfig::ChordExtTritoneSubProb))
-    params_.chord_extension.tritone_sub_probability = config.chord_ext_tritone_sub_prob;
+    requested.tritone_sub_probability = config.chord_ext_tritone_sub_prob;
+  params_.chord_extension = ConfigConverter::resolveChordExtensions(
+      requested, params_.extension_mood, params_.chord_ext_prob_explicit);
   if (config.has(AccompanimentConfig::Humanize)) params_.humanize = config.humanize;
   if (config.has(AccompanimentConfig::HumanizeTiming))
     params_.humanize_timing = config.humanize_timing;

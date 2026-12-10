@@ -87,10 +87,8 @@ void applyVocalConfigTo(SongConfig& config, const VocalConfig& vocal) {
 }
 
 // Counterpart of applyVocalConfigTo for accompaniment updates, mirroring
-// Generator::applyAccompanimentConfig() field for field. @p applied are the
-// parameters after that update, which hold the probabilities the take used.
-void applyAccompanimentConfigTo(SongConfig& config, const AccompanimentConfig& acc,
-                                const GeneratorParams& applied) {
+// Generator::applyAccompanimentConfig() field for field.
+void applyAccompanimentConfigTo(SongConfig& config, const AccompanimentConfig& acc) {
   if (acc.has(AccompanimentConfig::DrumsEnabled)) {
     config.drums_enabled = acc.drums_enabled;
     // A caller-supplied value has to survive regeneration even when the
@@ -126,18 +124,19 @@ void applyAccompanimentConfigTo(SongConfig& config, const AccompanimentConfig& a
   if (acc.has(AccompanimentConfig::ChordExtTritoneSub)) {
     config.chord_extension.tritone_sub = acc.chord_ext_tritone_sub;
   }
-  if (acc.has(AccompanimentConfig::ChordExtSusProb) ||
-      acc.has(AccompanimentConfig::ChordExt7thProb) ||
-      acc.has(AccompanimentConfig::ChordExt9thProb) ||
-      acc.has(AccompanimentConfig::ChordExtTritoneSubProb)) {
-    // The explicit flag keeps all four probabilities from the mood table, so the
-    // ones the caller left alone are stored at the values the take resolved them to.
-    config.chord_extension.sus_probability = applied.chord_extension.sus_probability;
-    config.chord_extension.seventh_probability = applied.chord_extension.seventh_probability;
-    config.chord_extension.ninth_probability = applied.chord_extension.ninth_probability;
-    config.chord_extension.tritone_sub_probability =
-        applied.chord_extension.tritone_sub_probability;
-    config.chord_ext_prob_explicit = true;
+  // The probabilities are a request like the flags: the generator resolves both
+  // against the mood under the song's own explicit flag, so they are stored as sent.
+  if (acc.has(AccompanimentConfig::ChordExtSusProb)) {
+    config.chord_extension.sus_probability = acc.chord_ext_sus_prob;
+  }
+  if (acc.has(AccompanimentConfig::ChordExt7thProb)) {
+    config.chord_extension.seventh_probability = acc.chord_ext_7th_prob;
+  }
+  if (acc.has(AccompanimentConfig::ChordExt9thProb)) {
+    config.chord_extension.ninth_probability = acc.chord_ext_9th_prob;
+  }
+  if (acc.has(AccompanimentConfig::ChordExtTritoneSubProb)) {
+    config.chord_extension.tritone_sub_probability = acc.chord_ext_tritone_sub_prob;
   }
   if (acc.has(AccompanimentConfig::Humanize)) config.humanize = acc.humanize;
   if (acc.has(AccompanimentConfig::HumanizeTiming)) config.humanize_timing = acc.humanize_timing;
@@ -239,13 +238,13 @@ void MidiSketch::regenerateAccompaniment(uint32_t new_seed) {
 
 void MidiSketch::regenerateAccompaniment(const AccompanimentConfig& config) {
   generator_.regenerateAccompaniment(config);
-  applyAccompanimentConfigTo(config_, config, generator_.getParams());
+  applyAccompanimentConfigTo(config_, config);
   rebuildMidi();
 }
 
 void MidiSketch::generateAccompanimentForVocal(const AccompanimentConfig& config) {
   generator_.generateAccompanimentForVocal(config);
-  applyAccompanimentConfigTo(config_, config, generator_.getParams());
+  applyAccompanimentConfigTo(config_, config);
   rebuildMidi();
 }
 

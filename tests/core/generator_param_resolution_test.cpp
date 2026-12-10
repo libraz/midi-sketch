@@ -560,6 +560,40 @@ TEST(GeneratorHarmonyPlanTest, AnAccompanimentSeedKeepsTheVocalsSecondaryDominan
   expectVocalPlan(vocal, sketch);
 }
 
+TEST(GeneratorHarmonyPlanTest, AnExplicitFalseExtensionKeepsTheMoodsVocabularyForTheBand) {
+  // Chill: the mood's sevenths and suspensions are on for the vocal pass.
+  MidiSketch sketch;
+  sketch.generateVocal(vocalFirstConfig(10, 3, 1001));
+  const ChordExtensionParams vocal_extensions = sketch.getParams().chord_extension;
+  ASSERT_TRUE(vocal_extensions.enable_7th && vocal_extensions.enable_sus);
+  const std::vector<BeatHarmony> vocal = beatHarmony(sketch);
+
+  AccompanimentConfig config = accompanimentSeed(2001);
+  config.present_fields |=
+      AccompanimentConfig::ChordExtSus | AccompanimentConfig::ChordExt7th |
+      AccompanimentConfig::ChordExt9th | AccompanimentConfig::ChordExtTritoneSub |
+      AccompanimentConfig::ChordExtSusProb | AccompanimentConfig::ChordExt7thProb |
+      AccompanimentConfig::ChordExt9thProb | AccompanimentConfig::ChordExtTritoneSubProb;
+  config.chord_ext_sus = config.chord_ext_7th = config.chord_ext_9th = false;
+  config.chord_ext_tritone_sub = false;
+  config.chord_ext_sus_prob = kDefaultChordExtensionSusProbability;
+  config.chord_ext_7th_prob = kDefaultChordExtensionSeventhProbability;
+  config.chord_ext_9th_prob = kDefaultChordExtensionNinthProbability;
+  config.chord_ext_tritone_sub_prob = kDefaultChordExtensionTritoneSubProbability;
+  sketch.generateAccompanimentForVocal(config);
+
+  const ChordExtensionParams band = sketch.getParams().chord_extension;
+  EXPECT_EQ(band.enable_sus, vocal_extensions.enable_sus);
+  EXPECT_EQ(band.enable_7th, vocal_extensions.enable_7th);
+  EXPECT_EQ(band.enable_9th, vocal_extensions.enable_9th);
+  EXPECT_EQ(band.tritone_sub, vocal_extensions.tritone_sub);
+  EXPECT_FLOAT_EQ(band.sus_probability, vocal_extensions.sus_probability);
+  EXPECT_FLOAT_EQ(band.seventh_probability, vocal_extensions.seventh_probability);
+  EXPECT_FLOAT_EQ(band.ninth_probability, vocal_extensions.ninth_probability);
+  EXPECT_FLOAT_EQ(band.tritone_sub_probability, vocal_extensions.tritone_sub_probability);
+  expectVocalPlan(vocal, sketch);
+}
+
 TEST(GeneratorHarmonyPlanTest, AnAccompanimentAtTheVocalSeedIsTheUnconfiguredCompletion) {
   MidiSketch configured;
   configured.generateVocal(vocalFirstConfig(0, 0, 1001));

@@ -712,7 +712,9 @@ TEST(CliGenerateModeTest, LegacyMetadataWithoutDrumsReplaysWithoutDrums) {
   EXPECT_TRUE(sketch.getSong().drums().empty());
 }
 
-TEST(CliGenerateModeTest, FoldedChordExtensionProbabilitiesSurviveReplay) {
+TEST(CliGenerateModeTest, FoldedChordExtensionProbabilitiesReplayToTheTakesValues) {
+  // An accompaniment probability is a request resolved against the mood like the
+  // song config's, so the stored config must resolve to what the take used.
   auto config = midisketch::createDefaultSongConfig(0);
   config.seed = 12345;
   config.mood = static_cast<uint8_t>(midisketch::Mood::CityPop);
@@ -720,21 +722,22 @@ TEST(CliGenerateModeTest, FoldedChordExtensionProbabilitiesSurviveReplay) {
   midisketch::MidiSketch sketch;
   sketch.setMidiFormat(midisketch::MidiFormat::SMF1);
   sketch.generateFromConfig(config);
-  const float mood_ninth = sketch.getParams().chord_extension.ninth_probability;
-  ASSERT_GT(sketch.getParams().chord_extension.seventh_probability, 0.0f)
-      << "fixture must start from a mood that plays sevenths";
 
   midisketch::AccompanimentConfig acc;
-  acc.present_fields = midisketch::AccompanimentConfig::ChordExt7thProb;
+  acc.present_fields = midisketch::AccompanimentConfig::ChordExt7thProb |
+                       midisketch::AccompanimentConfig::ChordExtSusProb;
   acc.chord_ext_7th_prob = 0.0f;
+  acc.chord_ext_sus_prob = 0.6f;
   sketch.regenerateAccompaniment(acc);
+  const auto take = sketch.getParams().chord_extension;
+  ASSERT_FLOAT_EQ(take.sus_probability, 0.6f)
+      << "a probability the mood does not own is the caller's";
 
   const auto restored = configFromMetadata(metadataOf(sketch.getMidi()));
-  EXPECT_TRUE(restored.chord_ext_prob_explicit);
   const auto replayed = midisketch::ConfigConverter::convert(restored);
-  EXPECT_FLOAT_EQ(replayed.chord_extension.seventh_probability, 0.0f);
-  EXPECT_FLOAT_EQ(replayed.chord_extension.ninth_probability, mood_ninth)
-      << "a probability the caller left alone must keep the value the take used";
+  EXPECT_FLOAT_EQ(replayed.chord_extension.seventh_probability, take.seventh_probability);
+  EXPECT_FLOAT_EQ(replayed.chord_extension.ninth_probability, take.ninth_probability);
+  EXPECT_FLOAT_EQ(replayed.chord_extension.sus_probability, take.sus_probability);
 }
 
 TEST(CliGenerateModeTest, RegenerationRefusesDamagedMetadataInsteadOfInventingASong) {
