@@ -617,5 +617,26 @@ TEST(GeneratorHarmonyPlanTest, AnAccompanimentAtTheVocalSeedIsTheUnconfiguredCom
   }
 }
 
+TEST(GeneratorHarmonyPlanTest, SuppliedVocalNotesKeepThePlanTheMotifIsVoicedAgainst) {
+  // RhythmSync regenerates the motif for a supplied vocal; it has to be voiced
+  // against the plan generateVocal() voiced it against, not the bare progression.
+  const SongConfig config = vocalFirstConfig(1, 1, 1001);
+  MidiSketch generated;
+  generated.generateVocal(config);
+  ASSERT_EQ(generated.getParams().paradigm, GenerationParadigm::RhythmSync);
+  const std::vector<BeatHarmony> vocal = beatHarmony(generated);
+
+  MidiSketch supplied;
+  supplied.setVocalNotes(config, generated.getSong().vocal().notes());
+  expectVocalPlan(vocal, supplied);
+  const auto& expected = generated.getSong().motif().notes();
+  const auto& motif = supplied.getSong().motif().notes();
+  ASSERT_EQ(motif.size(), expected.size());
+  for (size_t i = 0; i < motif.size(); ++i) {
+    EXPECT_EQ(motif[i].start_tick, expected[i].start_tick) << "note " << i;
+    EXPECT_EQ(motif[i].note, expected[i].note) << "note " << i;
+  }
+}
+
 }  // namespace
 }  // namespace midisketch

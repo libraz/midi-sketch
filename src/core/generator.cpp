@@ -1525,6 +1525,11 @@ void Generator::setVocalNotes(const GeneratorParams& params, const std::vector<N
   acceptParams(params);
   initializeGenerationState();
 
+  // The supplied vocal belongs to the plan generateVocal() would have written it
+  // against, and the motif below is voiced against it as generateVocal()'s is.
+  registerPlannedHarmonyTimeline(song_.arrangement(), params_, getChordProgression(params_),
+                                 *harmony_context_);
+
   // RhythmSync: generate Motif first as coordinate axis
   // Motif must exist before vocal notes are set so accompaniment can reference it
   if (params_.paradigm == GenerationParadigm::RhythmSync) {
