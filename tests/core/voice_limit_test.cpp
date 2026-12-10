@@ -815,6 +815,132 @@ TEST(VoiceLimitRequantizeTest, AFrozenBarKeepsTheLengthWhenTheHarmonyHolds) {
          "fit has nothing to take from it";
 }
 
+namespace {
+
+/// @brief What a frozen aux copy across a mid-bar chord change was answered with.
+struct AuxAcrossChange {
+  Tick change;
+  ChordTones before;
+  ChordTones after;
+  std::vector<NoteEvent> bar1_notes;
+};
+
+/// @brief Freeze an aux bar whose copy sounds across a chord change no single
+///        tone of the first chord survives, and run the limiter over it.
+///
+/// Bar 1 is G and turns to a secondary dominant halfway through. The aux copies
+/// bar 0's single note, written at @p source_start for @p source_duration, into
+/// it. Two bass voices over the second half sit a semitone off the G tones
+/// nearest the copy, so no G tone holds across the change.
+AuxAcrossChange applyVoiceLimitToAuxAcrossChange(Tick source_start, Tick source_duration) {
+  auto params = makeVoiceLimitParams();
+  Section sec(SectionType::A);
+  sec.name = "A";
+  sec.bars = 2;
+  sec.start_bar = 0;
+  sec.start_tick = 0;
+  sec.max_moving_voices = 1;
+  std::vector<Section> sections{sec, makeClosingSection(2)};
+  Arrangement arrangement(sections);
+
+  HarmonyCoordinator harmony;
+  harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
+  AuxAcrossChange out{TICKS_PER_BAR + TICKS_PER_BAR / 2, {}, {}, {}};
+  const int8_t held = harmony.getChordDegreeAt(TICKS_PER_BAR);
+  harmony.registerSecondaryDominant(out.change, 2 * TICKS_PER_BAR,
+                                    static_cast<int8_t>((held + 1) % 7));
+  EXPECT_EQ(harmony.getNextChordChangeTick(TICKS_PER_BAR), out.change);
+  out.before = harmony.getChordTonesAt(TICKS_PER_BAR);
+  out.after = harmony.getChordTonesAt(out.change);
+
+  Coordinator coord;
+  coord.initialize(params, arrangement, &harmony, params.seed);
+
+  Song song;
+  for (int bar = 0; bar < 2; ++bar) {
+    for (int beat = 0; beat < 4; ++beat) {
+      song.vocal().addNote(NoteEventTestHelper::create(bar * TICKS_PER_BAR + beat * TICKS_PER_BEAT,
+                                                       TICKS_PER_BEAT,
+                                                       static_cast<uint8_t>(72 + bar), 90));
+    }
+  }
+  song.aux().addNote(NoteEventTestHelper::create(source_start, source_duration, 64, 80));
+  // Two onsets against bar 0's one: the aux is moving and gets frozen.
+  song.aux().addNote(NoteEventTestHelper::create(TICKS_PER_BAR, TICKS_PER_BAR / 2, 64, 80));
+  song.aux().addNote(NoteEventTestHelper::create(out.change, TICKS_PER_BAR / 2, 64, 80));
+  for (uint8_t pitch : {61, 68}) {
+    song.bass().addNote(NoteEventTestHelper::create(out.change, TICKS_PER_BAR / 2, pitch, 80));
+    harmony.registerNote(out.change, TICKS_PER_BAR / 2, pitch, TrackRole::Bass);
+  }
+
+  coord.applyVoiceLimit(song, sections);
+
+  for (const auto& note : song.aux().notes()) {
+    if (note.start_tick >= TICKS_PER_BAR && note.start_tick < 2 * TICKS_PER_BAR) {
+      out.bar1_notes.push_back(note);
+    }
+  }
+  std::sort(out.bar1_notes.begin(), out.bar1_notes.end(),
+            [](const NoteEvent& a, const NoteEvent& b) { return a.start_tick < b.start_tick; });
+  return out;
+}
+
+bool contains(const ChordTones& tones, int pitch_class) {
+  return std::find(tones.begin(), tones.end(), pitch_class) != tones.end();
+}
+
+}  // namespace
+
+TEST(VoiceLimitRequantizeTest, AFrozenNoteAcrossAChordChangeIsAnsweredPerChord) {
+  // A key tone that holds across the change is in neither chord at once; the
+  // copy has to change pitch where the harmony does.
+  const auto result = applyVoiceLimitToAuxAcrossChange(0, TICKS_PER_BAR);
+
+  // Bar 1's own notes are E over G too, so a bar the limit left alone fails
+  // the membership check below as surely as an unanswered copy does.
+  ASSERT_FALSE(result.bar1_notes.empty());
+  ASSERT_EQ(result.bar1_notes.front().start_tick, TICKS_PER_BAR);
+
+  Tick covered_to = TICKS_PER_BAR;
+  for (const auto& note : result.bar1_notes) {
+    EXPECT_EQ(note.start_tick, covered_to) << "the copy is answered, not shortened";
+    covered_to = note.start_tick + note.duration;
+    if (note.start_tick < result.change) {
+      EXPECT_TRUE(contains(result.before, note.note % 12))
+          << "aux " << static_cast<int>(note.note) << " from " << note.start_tick
+          << " sounds over the first chord without belonging to it";
+    }
+    if (covered_to > result.change) {
+      EXPECT_TRUE(contains(result.after, note.note % 12))
+          << "aux " << static_cast<int>(note.note) << " from " << note.start_tick
+          << " sounds over the second chord without belonging to it";
+    }
+  }
+  EXPECT_EQ(covered_to, 2 * TICKS_PER_BAR);
+}
+
+TEST(VoiceLimitRequantizeTest, AFrozenNotePushedAheadOfAChangeIsNotSplitIntoASliver) {
+  // The copy starts a few ticks before the change: an onset pushed ahead of
+  // it, not a note heard over the chord it leaves. A split there would leave a
+  // sliver over the first chord for the bass's own push to land on, so the
+  // copy stays one note.
+  constexpr Tick kPush = 20;
+  const Tick start_in_bar = TICKS_PER_BAR / 2 - kPush;
+  const auto result = applyVoiceLimitToAuxAcrossChange(start_in_bar, TICKS_PER_BAR / 2);
+
+  std::vector<NoteEvent> from_copy;
+  for (const auto& note : result.bar1_notes) {
+    if (note.start_tick >= TICKS_PER_BAR + start_in_bar) from_copy.push_back(note);
+  }
+  // The freeze has to have happened or the invariant below is vacuous: bar 1
+  // was written with an onset at the change and none before it.
+  ASSERT_FALSE(from_copy.empty());
+  ASSERT_EQ(from_copy.front().start_tick, TICKS_PER_BAR + start_in_bar);
+
+  EXPECT_EQ(from_copy.size(), 1u) << "the pushed copy was split at the change";
+  EXPECT_GT(from_copy.front().start_tick + from_copy.front().duration, result.change);
+}
+
 TEST(VoiceLimitRequantizeTest, AMotifThatVariesItsBarIsNeverFrozenAndTheLimitBindsElsewhere) {
   // How much a riff repeats and what it varies is the riff policy's to say. A
   // riff free to vary is varying its bar here, under a limit of one moving voice

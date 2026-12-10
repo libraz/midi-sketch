@@ -993,10 +993,14 @@ bool pitchClassTaken(const std::vector<uint8_t>* taken_pcs, uint8_t pitch) {
          taken_pcs->end();
 }
 
+/// @p scale_fallback admits a scale tone when no chord tone is consonant. A
+/// scale tone is judged against the chord at @p start only, so it is asked for
+/// a span inside one chord; a span across a change is answered per chord.
 int findConsonantChordTone(IHarmonyCoordinator& harmony, uint8_t snapped, uint8_t original,
                            Tick start, Tick duration, TrackRole role, uint8_t range_low = 0,
                            uint8_t range_high = 127,
-                           const std::vector<uint8_t>* taken_pcs = nullptr) {
+                           const std::vector<uint8_t>* taken_pcs = nullptr,
+                           bool scale_fallback = true) {
   auto chord_tones = harmony.getChordTonesAt(start);
   int orig_octave = original / 12;
   int vocal_ceiling = getVocalCeiling(harmony, start, duration, role);
@@ -1048,6 +1052,7 @@ int findConsonantChordTone(IHarmonyCoordinator& harmony, uint8_t snapped, uint8_
       return c.pitch;
     }
   }
+  if (!scale_fallback) return -1;
 
   // No consonant chord tone found. Before accepting a known clash, try scale
   // tones in range (a passing-tone pitch is far better than e.g. a minor 9th
@@ -1488,8 +1493,66 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
         bool cleared_candidate_is_consonant =
             harmony.isConsonantWithOtherTracks(candidate, note.start_tick, note.duration, fb.role);
         if (!cleared_candidate_is_consonant) {
-          int resolved = findConsonantChordTone(harmony, candidate, wanted, note.start_tick,
-                                                note.duration, fb.role, range_low, note_range_high);
+          // A note heard on both sides of a chord change is answered per chord:
+          // one pitch for the whole span only if it is a tone of the chord it
+          // starts on, otherwise a split at the change before the vocal ceiling
+          // is lifted. A side shorter than a passing tone is a pushed onset or
+          // an overhang, and splitting there leaves a sliver for the bass's
+          // later grid placement to land on.
+          const Tick boundary = harmony.getNextChordChangeTick(note.start_tick);
+          const Tick note_end = note.start_tick + note.duration;
+          const bool spans_change = boundary > note.start_tick && boundary < note_end;
+          const bool per_chord = spans_change &&
+                                 boundary - note.start_tick >= kPassingToneOverlap &&
+                                 note_end - boundary >= kPassingToneOverlap;
+          int resolved =
+              findConsonantChordTone(harmony, candidate, wanted, note.start_tick, note.duration,
+                                     fb.role, range_low, note_range_high, nullptr, !per_chord);
+          // Split at the boundary and resolve each segment against its own
+          // context; an unresolvable tail is dropped (a shorter pad note beats
+          // a sustained M7 against the new bass root).
+          auto splitAtBoundary = [&]() {
+            Tick head_dur = boundary - note.start_tick;
+            int head_res =
+                harmony.isConsonantWithOtherTracks(candidate, note.start_tick, head_dur, fb.role)
+                    ? candidate
+                    : findConsonantChordTone(harmony, candidate, wanted, note.start_tick, head_dur,
+                                             fb.role, range_low, note_range_high);
+            int tail_res =
+                findConsonantChordTone(harmony, candidate, wanted, boundary, note_end - boundary,
+                                       fb.role, range_low, note_range_high);
+            if (head_res >= 0 && head_res == tail_res) {
+              // One pitch satisfies both contexts: keep the full duration.
+              resolved = head_res;
+            } else if (head_res >= 0) {
+              resolved = head_res;
+              note.duration = head_dur;
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+              note.addTransformStep(TransformStepType::PostProcessDuration, 0, 0, -1, 0);
+#endif
+              if (tail_res >= 0) {
+                NoteEvent tail = note;
+                tail.start_tick = boundary;
+                tail.duration = note_end - boundary;
+                tail.note = static_cast<uint8_t>(tail_res);
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+                // The split exists because the two halves answer to different
+                // chords, and the tail's pitch was resolved against the one at
+                // the boundary. Copying the head's degree would have the tail
+                // name the chord it was split away from.
+                tail.prov_lookup_tick = boundary;
+                tail.prov_chord_degree = harmony.getChordDegreeAt(boundary);
+                if (tail.note != note.note) {
+                  tail.addTransformStep(TransformStepType::ChordToneSnap, note.note, tail.note, 0,
+                                        0);
+                }
+#endif
+                split_tails.push_back(tail);
+              }
+            }
+          };
+          if (resolved < 0 && per_chord) splitAtBoundary();
+
           if (resolved < 0 && note_range_high < range_high) {
             // No consonant pitch under the vocal ceiling (the ceiling can
             // pinch the range onto a single pitch that clashes with another
@@ -1499,59 +1562,13 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
             // medium band (excess >= 5 is a high-severity gate failure).
             uint8_t lifted_high = static_cast<uint8_t>(
                 std::min<int>(range_high, static_cast<int>(note_range_high) + 4));
-            resolved = findConsonantChordTone(harmony, candidate, wanted, note.start_tick,
-                                              note.duration, fb.role, range_low, lifted_high);
+            resolved =
+                findConsonantChordTone(harmony, candidate, wanted, note.start_tick, note.duration,
+                                       fb.role, range_low, lifted_high, nullptr, !per_chord);
           }
-          // A note crossing a mid-bar chord change may have no single pitch
-          // consonant over BOTH harmonic contexts (every candidate clashes
-          // somewhere in the span: e.g. a bar-long pad over Am→F with a
-          // moving vocal). Split at the boundary and resolve each segment
-          // against its own context; an unresolvable tail is dropped (a
-          // shorter pad note beats a sustained M7 against the new bass root).
-          if (resolved < 0) {
-            Tick note_end = note.start_tick + note.duration;
-            Tick boundary = harmony.getNextChordChangeTick(note.start_tick);
-            if (boundary > note.start_tick && boundary < note_end) {
-              Tick head_dur = boundary - note.start_tick;
-              int head_res =
-                  harmony.isConsonantWithOtherTracks(candidate, note.start_tick, head_dur, fb.role)
-                      ? candidate
-                      : findConsonantChordTone(harmony, candidate, wanted, note.start_tick,
-                                               head_dur, fb.role, range_low, note_range_high);
-              int tail_res =
-                  findConsonantChordTone(harmony, candidate, wanted, boundary, note_end - boundary,
-                                         fb.role, range_low, note_range_high);
-              if (head_res >= 0 && head_res == tail_res) {
-                // One pitch satisfies both contexts: keep the full duration.
-                resolved = head_res;
-              } else if (head_res >= 0) {
-                resolved = head_res;
-                note.duration = head_dur;
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-                note.addTransformStep(TransformStepType::PostProcessDuration, 0, 0, -1, 0);
-#endif
-                if (tail_res >= 0) {
-                  NoteEvent tail = note;
-                  tail.start_tick = boundary;
-                  tail.duration = note_end - boundary;
-                  tail.note = static_cast<uint8_t>(tail_res);
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-                  // The split exists because the two halves answer to different
-                  // chords, and the tail's pitch was resolved against the one at
-                  // the boundary. Copying the head's degree would have the tail
-                  // name the chord it was split away from.
-                  tail.prov_lookup_tick = boundary;
-                  tail.prov_chord_degree = harmony.getChordDegreeAt(boundary);
-                  if (tail.note != note.note) {
-                    tail.addTransformStep(TransformStepType::ChordToneSnap, note.note, tail.note, 0,
-                                          0);
-                  }
-#endif
-                  split_tails.push_back(tail);
-                }
-              }
-            }
-          }
+          // A note too short on one side to be answered per chord is still
+          // split as the last resort.
+          if (resolved < 0 && spans_change && !per_chord) splitAtBoundary();
 
           if (resolved >= 0) {
             candidate = static_cast<uint8_t>(resolved);
