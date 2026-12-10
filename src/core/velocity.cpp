@@ -63,10 +63,17 @@ int sectionEnergyRank(const Section& section) {
 /// landing; so is any section a blueprint marks as the climax. A verse that
 /// follows a chorus is not one of these even when the two carry the same
 /// declared energy, and forcing it to enter as loudly would erase the drop the
-/// arrangement wants there.
-bool isArrivalSection(const Section& section) {
+/// arrangement wants there. A pre-chorus that follows a chorus is the step back
+/// before the next one, so it is not an arrival either unless the form declares
+/// it above the chorus.
+bool isArrivalSection(const Section& section, const Section& prev) {
   if (isOchisabiSection(section)) return false;
-  return isHighEnergySection(section.type) || section.modifier == SectionModifier::Climactic;
+  if (section.modifier == SectionModifier::Climactic) return true;
+  if (section.type == SectionType::B && prev.type == SectionType::Chorus &&
+      sectionEnergyRank(section) <= sectionEnergyRank(prev)) {
+    return false;
+  }
+  return isHighEnergySection(section.type);
 }
 
 /// @brief Mean velocity of every note the given tracks start inside a window.
@@ -533,7 +540,7 @@ void enforceSectionEntryLift(std::vector<MidiTrack*>& tracks, const std::vector<
   for (size_t idx = 1; idx < sections.size(); ++idx) {
     const Section& section = sections[idx];
     const Section& prev = sections[idx - 1];
-    if (!isArrivalSection(section)) {
+    if (!isArrivalSection(section, prev)) {
       continue;  // Only an arrival has to land; a verse may enter softly.
     }
     if (sectionEnergyRank(section) < sectionEnergyRank(prev)) {

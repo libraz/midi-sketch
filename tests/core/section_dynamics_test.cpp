@@ -258,6 +258,41 @@ TEST(SectionDynamicsTest, EntryLiftLeavesAnEnergyDropAlone) {
             meanVelocity(track, 0, TICKS_PER_BAR));
 }
 
+TEST(SectionDynamicsTest, EntryLiftLeavesAPreChorusAfterAChorusOfEqualEnergyAlone) {
+  // A pre-chorus after a chorus is the step back before the next chorus, the
+  // same case as a verse after a chorus at the same declared energy.
+  Section chorus = neutralSection(SectionType::Chorus, 0);
+  chorus.energy = SectionEnergy::High;
+  Section pre_chorus = neutralSection(SectionType::B, TICKS_PER_BAR);
+  pre_chorus.energy = SectionEnergy::High;
+
+  MidiTrack track;
+  fillBar(track, 0, 110);
+  fillBar(track, TICKS_PER_BAR, 70);
+  std::vector<MidiTrack*> tracks = {&track};
+
+  enforceSectionEntryLift(tracks, {chorus, pre_chorus});
+
+  EXPECT_FLOAT_EQ(meanVelocity(track, TICKS_PER_BAR, 2 * TICKS_PER_BAR), 70.0f);
+}
+
+TEST(SectionDynamicsTest, EntryLiftRaisesAPreChorusDeclaredAboveTheChorusBeforeIt) {
+  Section chorus = neutralSection(SectionType::Chorus, 0);
+  chorus.energy = SectionEnergy::High;
+  Section pre_chorus = neutralSection(SectionType::B, TICKS_PER_BAR);
+  pre_chorus.energy = SectionEnergy::Peak;
+
+  MidiTrack track;
+  fillBar(track, 0, 110);
+  fillBar(track, TICKS_PER_BAR, 70);
+  std::vector<MidiTrack*> tracks = {&track};
+
+  enforceSectionEntryLift(tracks, {chorus, pre_chorus});
+
+  EXPECT_GE(meanVelocity(track, TICKS_PER_BAR, 2 * TICKS_PER_BAR),
+            meanVelocity(track, 0, TICKS_PER_BAR));
+}
+
 // ============================================================================
 // End-to-end: generated songs enter their choruses at full strength
 // ============================================================================
