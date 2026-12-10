@@ -8,6 +8,7 @@
 #include "core/arrangement.h"
 #include "core/chord.h"
 #include "core/harmonic_rhythm.h"
+#include "core/harmony_timeline_planner.h"
 #include "core/i_harmony_context.h"
 #include "core/rng_util.h"
 #include "core/section_properties.h"
@@ -88,7 +89,7 @@ void planAndRegisterSecondaryDominants(const Arrangement& arrangement,
       // --- Within-bar secondary dominant (RNG-dependent) ---
       // Only mid-section bars are eligible; final 2 bars are covered by
       // section-boundary logic.
-      if (bar < section.bars - 2) {
+      if (bar < section.bars - kSectionCadenceBars) {
         // Derive both chords from the shared timeline rather than from the
         // raw progression index.  In B sections the timeline has two chord
         // entries per bar, so bar % progression.length names different

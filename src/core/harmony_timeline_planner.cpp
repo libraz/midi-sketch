@@ -22,9 +22,6 @@ namespace midisketch {
 
 namespace {
 
-/// Bars a chorus closes on; they stay as planned rather than restating the loop.
-constexpr int kChorusCadenceBars = 2;
-
 /// @brief Bars one statement of the chorus loop lasts, or 0 when the section has none.
 ///
 /// The loop is the shortest whole number of bars the progression cycles in,
@@ -72,12 +69,12 @@ void planAndRegisterCadenceFixes(const Arrangement& arrangement, const Generator
   for (size_t index = 0; index < sections.size(); ++index) {
     const Section& section = sections[index];
     SectionType next = index + 1 < sections.size() ? sections[index + 1].type : SectionType::Outro;
-    if (section.bars < 2 ||
+    if (section.bars < kSectionCadenceBars ||
         !chord_voicing::needsCadenceFix(section.bars, progression.length, section.type, next)) {
       continue;
     }
 
-    Tick ii_start = section.start_tick + (section.bars - 2) * TICKS_PER_BAR;
+    Tick ii_start = section.start_tick + (section.bars - kSectionCadenceBars) * TICKS_PER_BAR;
     Tick v_start = ii_start + TICKS_PER_BAR;
     ChordExtension ii_extension =
         params.chord_extension.enable_7th ? ChordExtension::Min7 : ChordExtension::None;
@@ -377,11 +374,41 @@ void restateChorusLoops(const Arrangement& arrangement, const GeneratorParams& p
   for (const auto& section : arrangement.sections()) {
     if (section.type != SectionType::Chorus) continue;
     int statement = chorusStatementBars(section, progression, params.mood);
-    int free_from = static_cast<int>(section.bars) - kChorusCadenceBars;
+    int free_from = static_cast<int>(section.bars) - kSectionCadenceBars;
     for (int bar = statement; statement > 0 && bar < free_from; bar += statement) {
       int bars = std::min(statement, free_from - bar);
       harmony.restateChordSpan(section.start_tick, section.start_tick + bar * TICKS_PER_BAR,
                                bars * TICKS_PER_BAR);
+    }
+  }
+}
+
+/// @brief Make every later occurrence of a section state its first occurrence's harmony.
+///
+/// The planners decide by position on song-wide streams, so without this each
+/// occurrence of a section draws its own secondary dominants and colours, and a
+/// melody restated over a later occurrence meets different chords. Only
+/// occurrences at the same harmonic pace are restated (a different pace is a
+/// designed contrast), over the bars both share up to the cadence bars.
+void restateSectionOccurrences(const Arrangement& arrangement, Mood mood,
+                               IHarmonyCoordinator& harmony) {
+  const auto& sections = arrangement.sections();
+  for (size_t index = 0; index < sections.size(); ++index) {
+    const Section& section = sections[index];
+    const HarmonicRhythmInfo pace = HarmonicRhythmInfo::forSection(section, mood);
+    for (size_t earlier = 0; earlier < index; ++earlier) {
+      const Section& first = sections[earlier];
+      if (first.type != section.type) continue;
+      const HarmonicRhythmInfo first_pace = HarmonicRhythmInfo::forSection(first, mood);
+      if (first_pace.density != pace.density || first_pace.subdivision != pace.subdivision ||
+          first_pace.double_at_phrase_end != pace.double_at_phrase_end) {
+        continue;
+      }
+      int bars = static_cast<int>(std::min(first.bars, section.bars)) - kSectionCadenceBars;
+      if (bars > 0) {
+        harmony.restateChordSpan(first.start_tick, section.start_tick, bars * TICKS_PER_BAR);
+      }
+      break;
     }
   }
 }
@@ -405,6 +432,7 @@ void registerPlannedHarmonyTimeline(const Arrangement& arrangement, const Genera
   planAndRegisterTritoneSubstitutions(arrangement, params, harmony);
   planAndRegisterChordExtensions(arrangement, params, harmony);
   restateChorusLoops(arrangement, params, progression, harmony);
+  restateSectionOccurrences(arrangement, params.mood, harmony);
 }
 
 std::vector<uint8_t> restatedLoopBars(const Section& section, uint8_t bar,
@@ -412,7 +440,7 @@ std::vector<uint8_t> restatedLoopBars(const Section& section, uint8_t bar,
   std::vector<uint8_t> bars;
   if (section.type != SectionType::Chorus) return bars;
   int statement = chorusStatementBars(section, progression, mood);
-  int free_from = static_cast<int>(section.bars) - kChorusCadenceBars;
+  int free_from = static_cast<int>(section.bars) - kSectionCadenceBars;
   if (statement <= 0 || bar >= free_from || free_from <= statement) return bars;
   for (int sibling = bar % statement; sibling < free_from; sibling += statement) {
     bars.push_back(static_cast<uint8_t>(sibling));

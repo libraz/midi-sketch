@@ -30,6 +30,13 @@ struct ChordProgression;
 struct Section;
 enum class Mood : uint8_t;
 
+/// @brief Bars a section closes on, which the planners keep for its cadence.
+///
+/// The cadence fix writes its ii-V over them and the boundary dominant into a
+/// chorus takes the last half of them, so a within-bar secondary dominant and
+/// every restatement of earlier harmony stop short of them.
+inline constexpr int kSectionCadenceBars = 2;
+
 /// @brief Register every generation-time harmony decision on the timeline.
 ///
 /// The planners run in a fixed order and it is load-bearing: secondary

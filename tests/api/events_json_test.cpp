@@ -5,9 +5,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/section_properties.h"
@@ -262,26 +264,49 @@ TEST(EventsJsonTest, ChordTimelineCoversFullSong) {
       << total_ticks_str << ")";
 }
 
+// Every chord entry the harmony registers as a secondary dominant is its own
+// flagged entry in the timeline; merging never hides one. One song can carry
+// none, so the property is asked over a window of songs.
 TEST(EventsJsonTest, SecondaryDominantFlagInTimeline) {
-  // Use RhythmSync blueprint which is more likely to have secondary dominants
-  MidiSketch sketch;
-  sketch.generate(makeRhythmSyncParams(12345));
-  std::string json = sketch.getEventsJson();
+  int flagged = 0;
+  for (uint32_t seed = 12345; seed < 12353; ++seed) {
+    MidiSketch sketch;
+    sketch.generate(makeRhythmSyncParams(seed));
+    const std::string json = sketch.getEventsJson();
+    const IHarmonyContext& harmony = sketch.getHarmonyContext();
 
-  // Find the chords section
-  size_t chords_pos = json.find("\"chords\"");
-  ASSERT_NE(chords_pos, std::string::npos);
+    size_t pos = json.find("\"chords\"");
+    ASSERT_NE(pos, std::string::npos);
+    std::vector<std::pair<Tick, bool>> entries;
+    const std::string tick_key = "\"tick\":";
+    const std::string flag_key = "\"isSecondaryDominant\":";
+    while ((pos = json.find(tick_key, pos)) != std::string::npos) {
+      const Tick tick =
+          static_cast<Tick>(std::strtoul(json.c_str() + pos + tick_key.size(), nullptr, 10));
+      const size_t flag = json.find(flag_key, pos);
+      ASSERT_NE(flag, std::string::npos);
+      entries.emplace_back(tick, json.compare(flag + flag_key.size(), 4, "true") == 0);
+      pos = flag;
+    }
 
-  // Look for isSecondaryDominant:true within the chords section
-  size_t chords_end = json.rfind("]");
-  ASSERT_NE(chords_end, std::string::npos);
-
-  // Search for "isSecondaryDominant":true in the chords section
-  size_t pos = json.find("\"isSecondaryDominant\":true", chords_pos);
-  bool found_sec_dom = (pos != std::string::npos && pos < chords_end);
-
-  EXPECT_TRUE(found_sec_dom) << "RhythmSync blueprint (seed=12345) should have at least one "
-                                "secondary dominant in chord timeline";
+    for (const auto& [tick, is_flagged] : entries) {
+      EXPECT_EQ(is_flagged, harmony.isSecondaryDominantAt(tick))
+          << "seed " << seed << " tick " << tick;
+      flagged += is_flagged;
+    }
+    // Each secondary dominant the harmony registers starts an entry of its own.
+    for (Tick tick = 0, next; tick < entries.back().first; tick = next) {
+      next = harmony.getNextChordEntryTick(tick);
+      if (next == 0 || next <= tick) break;
+      if (!harmony.isSecondaryDominantAt(next)) continue;
+      const bool listed = std::any_of(entries.begin(), entries.end(), [next](const auto& e) {
+        return e.first == next && e.second;
+      });
+      EXPECT_TRUE(listed) << "seed " << seed << ": the secondary dominant at tick " << next
+                          << " has no flagged entry of its own";
+    }
+  }
+  EXPECT_GT(flagged, 0) << "no song in the window flags a secondary dominant";
 }
 
 TEST(EventsJsonTest, ChordTimelineHasMultipleEntries) {

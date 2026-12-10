@@ -272,8 +272,11 @@ TEST_F(GuitarTimelineHarmonyTest, StatesTheAlterationAndNeverTheToneItMovedAwayF
 // guitar cannot state it in every span - a seventh that falls outside the
 // practical strum range or clashes with a sounding voice is dropped from the
 // voicing - but a guitar that builds its chord from the bare scale degree never
-// states one at all, so every song must sound at least one.
+// states one at all, so every song whose strums meet a registered seventh must
+// sound at least one. A song can register none: a later section restates the
+// first occurrence's harmony, extensions included.
 TEST_F(GuitarTimelineHarmonyTest, StatesTheSeventhTheTimelineRegistered) {
+  int songs_meeting_a_seventh = 0;
   for (Mood mood : kMoods) {
     for (uint32_t seed : kSeeds) {
       params_.mood = mood;
@@ -301,14 +304,15 @@ TEST_F(GuitarTimelineHarmonyTest, StatesTheSeventhTheTimelineRegistered) {
         if (stated.count(seventh) != 0) spans_stating_seventh++;
       }
 
-      ASSERT_GT(seventh_spans, 0) << "mood " << static_cast<int>(mood) << " seed " << seed
-                                  << ": no registered seventh reached a strum boundary, so the "
-                                     "assertion below would hold vacuously";
+      if (seventh_spans == 0) continue;
+      songs_meeting_a_seventh++;
       EXPECT_GT(spans_stating_seventh, 0)
           << "mood " << static_cast<int>(mood) << " seed " << seed << ": the guitar strummed "
           << seventh_spans << " seventh chords without sounding a seventh";
     }
   }
+  ASSERT_GT(songs_meeting_a_seventh, 0)
+      << "no registered seventh reached a strum boundary in any song, so the check is vacuous";
 }
 
 }  // namespace
