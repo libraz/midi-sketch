@@ -129,7 +129,7 @@ void generateWithVoiceLimit(const GeneratorParams& params, uint8_t max_moving_vo
   harmony.initialize(modified_arrangement, progression, params.mood);
 
   // Step 4: Re-initialize coordinator with modified arrangement
-  out_coord.initialize(params, modified_arrangement, &harmony);
+  out_coord.initialize(params, modified_arrangement, &harmony, params.seed);
 
   // Step 5: Generate - this calls applyVoiceLimit internally
   out_coord.generateAllTracks(out_song);
@@ -465,7 +465,7 @@ std::vector<NoteEvent> applyVoiceLimitToFrozenAux(Song& song) {
   harmony.initialize(arrangement, progression, params.mood);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
 
   buildMovingBarsSong(song, TrackRole::Aux);
   coord.applyVoiceLimit(song, sections);
@@ -502,7 +502,7 @@ std::vector<NoteEvent> applyVoiceLimitToFrozenHighTrack(Song& song, TrackRole ro
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
 
   const Tick last_beat = 3 * TICKS_PER_BEAT;
   song.track(mover).addNote(NoteEventTestHelper::create(last_beat, TICKS_PER_BEAT, 60, 80));
@@ -571,7 +571,7 @@ std::vector<NoteEvent> applyVoiceLimitToLongAuxNote(Song& song) {
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
 
   // Vocal moves every bar, so it outranks the aux and stays unfrozen.
   for (int bar = 0; bar < 3; ++bar) {
@@ -755,7 +755,7 @@ std::vector<NoteEvent> applyVoiceLimitToChordBarWithMidBarChange(Song& song, uin
   EXPECT_EQ(harmony.getNextChordChangeTick(TICKS_PER_BAR), change);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
 
   // Vocal moves every bar and outranks the chord track, so the chord bar is the
   // one that freezes.
@@ -828,7 +828,7 @@ TEST(VoiceLimitRequantizeTest, AMotifThatVariesItsBarIsNeverFrozenAndTheLimitBin
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
   ASSERT_EQ(coord.getRiffPolicy(), RiffPolicy::Free);
 
   Song song;
@@ -904,7 +904,7 @@ TEST(VoiceLimitRequantizeTest, AScheduledEntryIsNeitherFrozenNorCountedWhileMute
   HarmonyCoordinator harmony;
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
 
   Song song;
   // Vocal moves every bar; the chord's rhythm changes at bar 1 only, the

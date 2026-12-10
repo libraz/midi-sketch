@@ -308,6 +308,10 @@ class Generator {
   /// Only generateVocal() has run since the parameters were accepted, so adding the
   /// accompaniment completes the song generate() would have produced.
   bool vocal_first_pending_ = false;
+  /// Seed of the harmony plan the vocal was written against: the generation seed,
+  /// or a RhythmSync take's seed, which re-plans. Every accompaniment pass plans
+  /// under it, so the accompaniment seed changes the playing, never the harmony.
+  uint32_t harmony_plan_seed_ = 0;
 
   /// Modulation set by setModulationTiming() and not yet consumed by a generation
   std::optional<std::pair<ModulationTiming, int8_t>> pending_modulation_;

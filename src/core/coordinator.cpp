@@ -98,7 +98,7 @@ void Coordinator::initialize(const GeneratorParams& params) {
 }
 
 void Coordinator::initialize(const GeneratorParams& params, const Arrangement& arrangement,
-                             IHarmonyCoordinator* harmony) {
+                             IHarmonyCoordinator* harmony, uint32_t plan_seed) {
   params_ = params;
   warnings_.clear();
 
@@ -148,8 +148,12 @@ void Coordinator::initialize(const GeneratorParams& params, const Arrangement& a
   // generateVocal path) must reset the chord tracker before this overload runs.
   // The standard full-generation path re-initializes the tracker in
   // initializeGenerationState(), so it is registered exactly once.
+  // The plan is drawn under plan_seed, the seed the vocal was planned under;
+  // params_.seed keeps seeding the tracks.
   const auto& progression = midisketch::getChordProgression(params_);
-  registerPlannedHarmonyTimeline(arrangement_, params_, progression, *harmony);
+  GeneratorParams plan_params = params_;
+  plan_params.seed = plan_seed;
+  registerPlannedHarmonyTimeline(arrangement_, plan_params, progression, *harmony);
 
   // Set track priorities in external harmony coordinator
   auto* harmony_coord = dynamic_cast<HarmonyCoordinator*>(harmony);

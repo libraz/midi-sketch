@@ -2213,7 +2213,7 @@ void renderSongWithBlueprint(const ProductionBlueprint& blueprint, Song& out_son
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
 
   out_song.setArrangement(arrangement);
   coord.generateAllTracks(out_song);
@@ -2281,7 +2281,7 @@ TEST_F(ProductionBlueprintTest, AuxFollowsTheSectionMaskIntoAnOutro) {
       harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
       Coordinator coord;
-      coord.initialize(params, arrangement, &harmony);
+      coord.initialize(params, arrangement, &harmony, params.seed);
 
       Song song;
       song.setArrangement(arrangement);
@@ -2863,7 +2863,7 @@ TEST_F(ProductionBlueprintTest, CoordinatorReportsTheBlueprintItIsRunning) {
     harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
     Coordinator coord;
-    coord.initialize(params, arrangement, &harmony);
+    coord.initialize(params, arrangement, &harmony, params.seed);
 
     EXPECT_EQ(coord.getBlueprintId(), id) << "Coordinator lost the identity of " << blueprint.name;
     EXPECT_EQ(coord.getBlueprint(), &blueprint);
@@ -2882,7 +2882,7 @@ TEST_F(ProductionBlueprintTest, CoordinatorRecoversTheBlueprintIdFromTheTableEnt
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
 
   EXPECT_EQ(coord.getBlueprintId(), 7);
 }

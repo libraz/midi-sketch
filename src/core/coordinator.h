@@ -102,11 +102,13 @@ class Coordinator {
   /// Used by Generator to share its harmony context and arrangement.
   /// This avoids duplicating state between Generator and Coordinator.
   ///
-  /// @param params Generation parameters
+  /// @param params Generation parameters; params.seed seeds the tracks
   /// @param arrangement Pre-built arrangement (with density progression, etc.)
   /// @param harmony Pointer to external harmony coordinator
+  /// @param plan_seed Seed the planned harmony timeline is drawn under: the seed
+  ///        the song's vocal was planned with, which an accompaniment re-roll keeps
   void initialize(const GeneratorParams& params, const Arrangement& arrangement,
-                  IHarmonyCoordinator* harmony);
+                  IHarmonyCoordinator* harmony, uint32_t plan_seed);
 
   /// @brief Validate all parameters for musical correctness.
   /// @return Validation result with warnings/errors

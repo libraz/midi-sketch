@@ -319,7 +319,7 @@ TEST(CoordinatorTest, ExternalInitializePlansChordExtensionsIntoHarmony) {
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
 
   EXPECT_TRUE(harmony.hasChordExtensionAt(0));
   EXPECT_EQ(harmony.getChordExtensionAt(0), ChordExtension::Maj7);
@@ -433,7 +433,7 @@ TEST(CoordinatorTest, GenerateAllTracksMarksPriorityTargetsGenerated) {
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
 
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
   Song song;
   coord.generateAllTracks(song);
 
@@ -906,7 +906,7 @@ std::vector<NoteEvent> renderFullBand(uint32_t seed, TrackRole role, size_t mask
   HarmonyCoordinator harmony;
   harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
   Coordinator coord;
-  coord.initialize(params, arrangement, &harmony);
+  coord.initialize(params, arrangement, &harmony, params.seed);
   Song song;
   song.setArrangement(arrangement);
   coord.generateAllTracks(song);

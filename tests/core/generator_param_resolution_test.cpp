@@ -507,5 +507,81 @@ TEST(GeneratorExplicitChoiceTest, AnExplicitZeroProbabilitySilencesAMoodFamilyIt
   EXPECT_EQ(params.chord_extension.seventh_probability, 0.0f);
 }
 
+// The harmony plan belongs to the song: once the vocal is written against a
+// plan, an accompaniment pass is voiced against the same plan whatever its seed.
+struct BeatHarmony {
+  int8_t degree;
+  bool secondary_dominant;
+};
+
+std::vector<BeatHarmony> beatHarmony(const MidiSketch& sketch) {
+  // Beat onsets never fall on the last eighth, where the chord track's
+  // anticipation rewrites the timeline after the vocal is written.
+  std::vector<BeatHarmony> beats;
+  const IHarmonyContext& harmony = sketch.getHarmonyContext();
+  for (Tick tick = 0; tick < sketch.getSong().arrangement().totalTicks(); tick += TICKS_PER_BEAT) {
+    beats.push_back({harmony.getChordDegreeAt(tick), harmony.isSecondaryDominantAt(tick)});
+  }
+  return beats;
+}
+
+SongConfig vocalFirstConfig(uint8_t style, uint8_t blueprint, uint32_t seed) {
+  SongConfig config = createDefaultSongConfig(style);
+  config.blueprint_id = blueprint;
+  config.seed = seed;
+  return config;
+}
+
+AccompanimentConfig accompanimentSeed(uint32_t seed) {
+  AccompanimentConfig config;
+  config.present_fields = AccompanimentConfig::Seed;
+  config.seed = seed;
+  return config;
+}
+
+void expectVocalPlan(const std::vector<BeatHarmony>& vocal, const MidiSketch& sketch) {
+  const std::vector<BeatHarmony> band = beatHarmony(sketch);
+  ASSERT_EQ(band.size(), vocal.size());
+  int dominants = 0;
+  for (size_t beat = 0; beat < vocal.size(); ++beat) {
+    dominants += vocal[beat].secondary_dominant;
+    EXPECT_EQ(band[beat].secondary_dominant, vocal[beat].secondary_dominant) << "beat " << beat;
+    EXPECT_EQ(band[beat].degree, vocal[beat].degree) << "beat " << beat;
+  }
+  EXPECT_GT(dominants, 0) << "the vocal's plan must hold a secondary dominant to keep";
+}
+
+TEST(GeneratorHarmonyPlanTest, AnAccompanimentSeedKeepsTheVocalsSecondaryDominants) {
+  MidiSketch sketch;
+  sketch.generateVocal(vocalFirstConfig(0, 0, 1001));
+  const std::vector<BeatHarmony> vocal = beatHarmony(sketch);
+
+  sketch.generateAccompanimentForVocal(accompanimentSeed(2001));
+  expectVocalPlan(vocal, sketch);
+}
+
+TEST(GeneratorHarmonyPlanTest, AnAccompanimentAtTheVocalSeedIsTheUnconfiguredCompletion) {
+  MidiSketch configured;
+  configured.generateVocal(vocalFirstConfig(0, 0, 1001));
+  configured.generateAccompanimentForVocal(accompanimentSeed(1001));
+
+  MidiSketch unconfigured;
+  unconfigured.generateVocal(vocalFirstConfig(0, 0, 1001));
+  unconfigured.generateAccompanimentForVocal();
+
+  for (TrackRole role : {TrackRole::Vocal, TrackRole::Bass, TrackRole::Chord, TrackRole::Motif,
+                         TrackRole::Aux, TrackRole::Drums}) {
+    const auto& a = configured.getSong().track(role).notes();
+    const auto& b = unconfigured.getSong().track(role).notes();
+    ASSERT_EQ(a.size(), b.size()) << static_cast<int>(role);
+    for (size_t i = 0; i < a.size(); ++i) {
+      EXPECT_EQ(a[i].start_tick, b[i].start_tick);
+      EXPECT_EQ(a[i].note, b[i].note);
+      EXPECT_EQ(a[i].duration, b[i].duration);
+      EXPECT_EQ(a[i].velocity, b[i].velocity);
+    }
+  }
+}
+
 }  // namespace
 }  // namespace midisketch

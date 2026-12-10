@@ -582,6 +582,7 @@ uint16_t Generator::initializeGenerationState() {
   // that actually drove this generation.
   params_.seed = seed;
   generation_seed_ = seed;
+  harmony_plan_seed_ = seed;
   song_.setMelodySeed(seed);
   song_.setMotifSeed(seed);
 
@@ -642,7 +643,8 @@ uint16_t Generator::initializeGenerationState() {
 
 void Generator::generateAllTracksViaCoordinator() {
   // Initialize Coordinator with external dependencies
-  coordinator_->initialize(params_, song_.arrangement(), harmony_context_.get());
+  coordinator_->initialize(params_, song_.arrangement(), harmony_context_.get(),
+                           harmony_plan_seed_);
 
   // Generate all tracks in paradigm-determined order
   coordinator_->generateAllTracks(song_);
@@ -1135,6 +1137,7 @@ void Generator::regenerateVocalTake(uint32_t seed, bool regenerate_motif) {
     song_.setMotifSeed(seed);
     song_.clearTrack(TrackRole::Motif);
     clearAccompanimentTracks();
+    harmony_plan_seed_ = seed;
     registerPlannedHarmonyTimeline(song_.arrangement(), params_, getChordProgression(params_),
                                    *harmony_context_);
     generateMotif(seed);
@@ -1478,9 +1481,8 @@ void Generator::regenerateAccompaniment(const AccompanimentConfig& config) {
   applyAccompanimentConfig(config);
 
   // Resolve the auto seed once and propagate it to the shared generation
-  // parameters. Coordinator derives planned harmony sub-streams from
-  // params_.seed, so leaving the previous value here would make explicit and
-  // automatic accompaniment APIs disagree.
+  // parameters, which seed the accompaniment tracks; the harmony stays planned
+  // under harmony_plan_seed_.
   uint32_t seed = resolveSeed(config.seed);
   params_.seed = seed;
   vocal_first_pending_ = false;
