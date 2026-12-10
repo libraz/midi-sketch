@@ -784,30 +784,28 @@ namespace {
 
 /// @brief Priority order for voice limiting (highest to lowest).
 ///
-/// Freezing a bar means playing the previous one again, so the order asks which
-/// part can repeat a bar without the repetition being heard as a fault. That is
-/// not the same as which part matters least. A comping figure repeats bar after
-/// bar by design and is barely marked by another copy; a strummed guitar is a
+/// The limit thins parts whose bar-to-bar change is the part's own choice. A part
+/// whose change is dictated by something else stays out of it, because a frozen
+/// bar of such a part only replaces what its writer derived with a copy re-snapped
+/// to the new chord:
+/// - Bass: follows the chord, so its pitch class changes at every chord change.
+/// - Arpeggio: a broken chord, which follows the chord the same way.
+/// - Motif: how much a riff repeats is already decided by the riff policy, per blueprint.
+/// - Drums and SE are not part of the harmony the limit thins.
+///
+/// Within the list, freezing a bar means playing the previous one again, so the
+/// order asks which part can repeat a bar without the repetition being heard as a
+/// fault. A comping figure repeats bar after bar by design; a strummed guitar is a
 /// part a listener follows for variation, and freezing it is what makes an
-/// arrangement sound like a loop.
-///
-/// The reference corpus states the same order in numbers: across its songs the
-/// backing parts repeat their bar most, and the rhythm guitar repeats its bar
-/// least of everything that is not the vocal or the riff.
-///
-/// The bass is not in the list: it follows the chord, so its pitch class changes
-/// at every chord change and it is never the moving voice the limit thins. A
-/// frozen bass bar only replaced the writer's inversions and approach notes.
-///
-/// The motif is not in the list either: how much a riff repeats and what it
-/// varies is already decided by the riff policy, per blueprint. A frozen motif
-/// bar kept the riff's rhythm and replaced the variation the policy asked for
-/// with the previous bar's pitches.
+/// arrangement sound like a loop. The reference corpus states the same order: its
+/// backing parts repeat their bar most, its rhythm guitar least.
 ///
 /// The vocal stays highest and is never frozen while anything else is moving.
-/// Tracks not in this list (Bass, Motif, Drums, SE) are excluded from voice limiting.
 constexpr TrackRole kVoiceLimitPriority[] = {
-    TrackRole::Vocal, TrackRole::Guitar, TrackRole::Aux, TrackRole::Chord, TrackRole::Arpeggio,
+    TrackRole::Vocal,
+    TrackRole::Guitar,
+    TrackRole::Aux,
+    TrackRole::Chord,
 };
 constexpr size_t kVoiceLimitTrackCount =
     sizeof(kVoiceLimitPriority) / sizeof(kVoiceLimitPriority[0]);
@@ -1363,9 +1361,8 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
         }
       }
 
-      // Re-quantization must share the generator's physical model.  Keeping
-      // duplicate ranges here previously truncated valid high Arpeggio and
-      // Guitar notes whenever a bar was frozen.
+      // Re-quantization must share the generator's physical model: a duplicate
+      // range here truncates valid high Guitar notes whenever a bar is frozen.
       const ITrackBase* track_generator = getTrackGenerator(fb.role);
       const PhysicalModel model =
           track_generator ? track_generator->getPhysicalModel() : PhysicalModel{};
@@ -1380,11 +1377,11 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
       // burying the melody (see scripts/check_pitch_crossing.py). The ceiling is
       // applied per-note below (not per-bar) so it mirrors the per-overlap
       // crossing criterion exactly.
-      // Guitar belongs here for the same reason as the other three: the crossing
+      // Guitar belongs here for the same reason as the other two: the crossing
       // criterion this ceiling mirrors counts guitar notes above the vocal, and
       // the guitar's own range reaches well into the vocal register.
-      bool is_accompaniment = (fb.role == TrackRole::Chord || fb.role == TrackRole::Arpeggio ||
-                               fb.role == TrackRole::Aux || fb.role == TrackRole::Guitar);
+      bool is_accompaniment = (fb.role == TrackRole::Chord || fb.role == TrackRole::Aux ||
+                               fb.role == TrackRole::Guitar);
       // A chord voice states a tone of the chord or nothing. A melodic part may
       // pass through a scale tone; a chord that does is a different chord.
       const bool is_chord = fb.role == TrackRole::Chord;

@@ -32,10 +32,13 @@ namespace test {
 
 namespace {
 
-/// @brief Tracks subject to voice limiting. The bass follows the chord and the
-///        riff policy owns the motif's repetition, so neither is limited.
+/// @brief Tracks subject to voice limiting. The bass and the arpeggio follow the
+///        chord and the riff policy owns the motif's repetition, so none of them is limited.
 constexpr TrackRole kLimitedTracks[] = {
-    TrackRole::Vocal, TrackRole::Chord, TrackRole::Aux, TrackRole::Arpeggio, TrackRole::Guitar,
+    TrackRole::Vocal,
+    TrackRole::Chord,
+    TrackRole::Aux,
+    TrackRole::Guitar,
 };
 constexpr size_t kLimitedTrackCount = sizeof(kLimitedTracks) / sizeof(kLimitedTracks[0]);
 
@@ -187,11 +190,10 @@ TEST(VoiceLimitTest, MaxMovingVoicesFreezesFromTheBottomOfThePriorityOrder) {
   // of that order, so a part is reached only once every part below it that was
   // moving has already been frozen.
   //
-  // The arpeggio sits at the bottom because a figure that plays its bar again is
-  // how it is written; the guitar sits directly under the vocal because a
-  // strummed part repeating its bar is what makes an arrangement sound like a
-  // loop. So the guitar cannot be frozen in a song where the arpeggio was left
-  // alone.
+  // The chord sits at the bottom because a comping figure that plays its bar
+  // again is how it is written; the guitar sits directly under the vocal because
+  // a strummed part repeating its bar is what makes an arrangement sound like a
+  // loop. So the guitar cannot be frozen in a song where the chord was left alone.
   //
   // The guitar has to be sounding for that last part to be asked at all. The
   // shared fixture leaves it off and picks a mood whose instrument set has no
@@ -228,23 +230,27 @@ TEST(VoiceLimitTest, MaxMovingVoicesFreezesFromTheBottomOfThePriorityOrder) {
   }
 
   // A limit that never bound would make the order below unfalsifiable.
-  ASSERT_FALSE(unlimited_song.arpeggio().empty());
-  EXPECT_TRUE(differs(unlimited_song.arpeggio(), limited_song.arpeggio()))
+  ASSERT_FALSE(unlimited_song.chord().empty());
+  EXPECT_TRUE(differs(unlimited_song.chord(), limited_song.chord()))
       << "the limit did not bind, so nothing here says which part is frozen first";
 
   ASSERT_FALSE(unlimited_song.guitar().empty())
       << "no guitar was written, so its place in the order was never asked";
   if (differs(unlimited_song.guitar(), limited_song.guitar())) {
-    EXPECT_TRUE(differs(unlimited_song.arpeggio(), limited_song.arpeggio()))
-        << "the guitar was frozen while the arpeggio, which is below it in the order, was not";
+    EXPECT_TRUE(differs(unlimited_song.chord(), limited_song.chord()))
+        << "the guitar was frozen while the chord, which is below it in the order, was not";
   }
 }
 
-TEST(VoiceLimitTest, TheBassPlaysItsWritersLineUnderALimitThatBinds) {
-  // The bass follows the chord, so its pitch class changes at every chord change
-  // and it is never the moving voice a limit thins. A frozen bass bar would only
-  // replace the writer's inversions and approach notes with a copy of the bar
-  // before it, re-pitched to the new root.
+namespace {
+
+/// @brief Expect a part that follows the chord to play its writer's notes under
+///        a limit of one moving voice that binds on the limited parts.
+///
+/// Such a part's pitch class changes at every chord change, so it is never the
+/// moving voice a limit thins. A frozen bar would only replace what its writer
+/// derived with a copy of the bar before it, re-snapped to the new chord.
+void expectWritersLineUnderABindingLimit(TrackRole follower) {
   auto params = makeVoiceLimitParams();
 
   Song unlimited_song;
@@ -255,7 +261,7 @@ TEST(VoiceLimitTest, TheBassPlaysItsWritersLineUnderALimitThatBinds) {
   Coordinator limited_coord;
   generateWithVoiceLimit(params, 1, limited_song, limited_coord);
 
-  // The limit has to bind on another part, or the bass was never in reach of it.
+  // The limit has to bind on another part, or the follower was never in reach of it.
   bool another_part_frozen = false;
   for (TrackRole role : kLimitedTracks) {
     const auto& a = unlimited_song.track(role).notes();
@@ -270,7 +276,7 @@ TEST(VoiceLimitTest, TheBassPlaysItsWritersLineUnderALimitThatBinds) {
       }
     }
   }
-  ASSERT_TRUE(another_part_frozen) << "the limit froze nothing, so the bass was never asked";
+  ASSERT_TRUE(another_part_frozen) << "the limit froze nothing, so the follower was never asked";
 
   // The chord root has to change from bar to bar, or a copied bar would be the writer's anyway.
   int root_changes = 0;
@@ -286,14 +292,25 @@ TEST(VoiceLimitTest, TheBassPlaysItsWritersLineUnderALimitThatBinds) {
   }
   ASSERT_GT(root_changes, 0);
 
-  const auto& writer = unlimited_song.bass().notes();
-  const auto& heard = limited_song.bass().notes();
-  ASSERT_EQ(writer.size(), heard.size()) << "a bass bar was frozen";
+  const auto& writer = unlimited_song.track(follower).notes();
+  const auto& heard = limited_song.track(follower).notes();
+  ASSERT_FALSE(writer.empty()) << "the follower wrote nothing, so it was never asked";
+  ASSERT_EQ(writer.size(), heard.size()) << "a bar of the follower was frozen";
   for (size_t idx = 0; idx < writer.size(); ++idx) {
     EXPECT_EQ(writer[idx].start_tick, heard[idx].start_tick) << "note " << idx;
     EXPECT_EQ(writer[idx].note, heard[idx].note)
         << "note " << idx << " at tick " << writer[idx].start_tick;
   }
+}
+
+}  // namespace
+
+TEST(VoiceLimitTest, TheBassPlaysItsWritersLineUnderALimitThatBinds) {
+  expectWritersLineUnderABindingLimit(TrackRole::Bass);
+}
+
+TEST(VoiceLimitTest, TheArpeggioPlaysItsWritersFigureUnderALimitThatBinds) {
+  expectWritersLineUnderABindingLimit(TrackRole::Arpeggio);
 }
 
 TEST(VoiceLimitTest, MaxMovingVoicesOnlyAffectsConstrainedSections) {
@@ -685,15 +702,25 @@ TEST(VoiceLimitRequantizeTest, RequantizedPitchStaysBelowConcurrentVocal) {
   }
 }
 
-TEST(VoiceLimitRequantizeTest, UsesArpeggioPhysicalModelRange) {
+TEST(VoiceLimitRequantizeTest, AnArpeggioMovingBesideALimitedPartIsNeitherCountedNorFrozen) {
+  // The arpeggio follows the chord, so it is outside the limit: with the aux also
+  // moving under a limit of one, the aux alone is the moving voice and nothing
+  // is frozen. The arpeggio's bar 1 is the note its writer wrote.
   Song song;
   const auto bar1_notes =
       applyVoiceLimitToFrozenHighTrack(song, TrackRole::Arpeggio, 107, TrackRole::Aux);
 
   ASSERT_EQ(bar1_notes.size(), 1u);
-  EXPECT_EQ(bar1_notes.front().note, 107)
-      << "B7 is a G-major chord tone and must not be truncated to the old C7 ceiling";
-  EXPECT_LE(bar1_notes.front().note, PhysicalModels::kArpeggioSynth.pitch_high);
+  EXPECT_EQ(bar1_notes.front().note, 60) << "the arpeggio's bar was replaced by a copy";
+  EXPECT_EQ(bar1_notes.front().start_tick, TICKS_PER_BAR);
+  std::vector<uint8_t> aux_bar1;
+  for (const auto& note : song.aux().notes()) {
+    if (note.start_tick >= TICKS_PER_BAR && note.start_tick < 2 * TICKS_PER_BAR) {
+      aux_bar1.push_back(note.note);
+    }
+  }
+  EXPECT_EQ(aux_bar1, (std::vector<uint8_t>{62}))
+      << "the aux was frozen for a budget the arpeggio does not take";
 }
 
 TEST(VoiceLimitRequantizeTest, KeepsAGuitarNoteInsideThePhysicalModel) {
