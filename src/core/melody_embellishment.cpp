@@ -239,8 +239,13 @@ std::vector<NoteEvent> MelodicEmbellisher::embellish(
 
     // Suspension, neighbour and appoggiatura split this note, so the ornament
     // lies inside its span: testing the note protects the same ticks that
-    // passing and anticipation protect by testing the ornament they add.
-    const bool in_protected_close = overlaps_protected_range(current);
+    // passing and anticipation protect by testing the ornament they add. A note
+    // followed by a beat or more of silence closes a line the phrase plan does
+    // not know about, and is a close as well.
+    const bool ends_a_line =
+        next == nullptr ||
+        next->start_tick >= current.start_tick + current.duration + TICKS_PER_BEAT;
+    const bool in_protected_close = ends_a_line || overlaps_protected_range(current);
 
     // === Check for NCT opportunity ===
     // NCT selection uses cumulative probability distribution:

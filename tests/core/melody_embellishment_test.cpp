@@ -44,6 +44,9 @@ TEST(MelodicEmbellisherTest, GeneratesSuspensionAtChordBoundary) {
   std::vector<NoteEvent> skeleton;
   skeleton.push_back(NoteEventTestHelper::create(TICKS_PER_BAR - TICK_EIGHTH, TICK_EIGHTH, 65, 80));
   skeleton.push_back(NoteEventTestHelper::create(TICKS_PER_BAR, TICK_QUARTER, 64, 80));
+  // The line goes on: a note that ends the line is a close and is never split.
+  skeleton.push_back(
+      NoteEventTestHelper::create(TICKS_PER_BAR + TICK_QUARTER, TICK_QUARTER, 62, 80));
 
   EmbellishmentConfig config;
   config.chord_tone_ratio = 0.0f;
@@ -61,12 +64,13 @@ TEST(MelodicEmbellisherTest, GeneratesSuspensionAtChordBoundary) {
 
   auto result = MelodicEmbellisher::embellish(skeleton, config, harmony, 0, rng);
 
-  ASSERT_EQ(result.size(), 3u);
+  ASSERT_EQ(result.size(), 4u);
   EXPECT_EQ(result[0].note, 65);
   EXPECT_EQ(result[1].start_tick, TICKS_PER_BAR);
   EXPECT_EQ(result[1].note, 65);
   EXPECT_EQ(result[2].note, 64);
   EXPECT_EQ(result[1].start_tick + result[1].duration, result[2].start_tick);
+  EXPECT_EQ(result[3].note, 62);
 }
 
 TEST(MelodicEmbellisherTest, PassingToneDoesNotFillProtectedBreathRange) {
@@ -113,7 +117,10 @@ TEST(MelodicEmbellisherTest, SplittingFiguresLeaveAProtectedCloseUnsplit) {
     } else {
       skeleton.push_back(NoteEventTestHelper::create(TICKS_PER_BAR, TICK_HALF, 64, 80));
     }
-    const NoteEvent& target = skeleton.back();
+    const NoteEvent target = skeleton.back();
+    // The line goes on past the target, so only the range below protects it.
+    skeleton.push_back(
+        NoteEventTestHelper::create(target.start_tick + target.duration, TICK_QUARTER, 62, 80));
 
     EmbellishmentConfig config;
     config.chord_tone_ratio = 0.0f;
@@ -137,6 +144,47 @@ TEST(MelodicEmbellisherTest, SplittingFiguresLeaveAProtectedCloseUnsplit) {
     auto result = MelodicEmbellisher::embellish(skeleton, config, harmony, 0, rng, close);
     EXPECT_EQ(result.size(), skeleton.size()) << "a protected close must stay one note";
   }
+}
+
+// A note followed by a beat or more of silence, or by nothing, closes a line
+// the phrase plan does not know about and stays one note; the same note with
+// the line going straight on is split, so the close is what holds it.
+TEST(MelodicEmbellisherTest, ANoteBeforeABeatOfSilenceIsAClose) {
+  EmbellishmentConfig config;
+  config.chord_tone_ratio = 0.0f;
+  config.passing_tone_ratio = 0.0f;
+  config.anticipation_ratio = 0.0f;
+  config.suspension_ratio = 0.0f;
+  config.neighbor_tone_ratio = 1.0f;
+  config.appoggiatura_ratio = 0.0f;
+  config.syncopation_level = 0.0f;
+  config.max_consecutive_ncts = 4;
+  BoundaryHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+
+  const NoteEvent target = NoteEventTestHelper::create(TICK_QUARTER, TICK_HALF, 64, 80);
+  const Tick target_end = target.start_tick + target.duration;
+  auto run = [&](std::vector<NoteEvent> skeleton) {
+    std::mt19937 rng(7);
+    return MelodicEmbellisher::embellish(skeleton, config, harmony, 0, rng);
+  };
+  auto target_pieces = [&](const std::vector<NoteEvent>& result) {
+    int pieces = 0;
+    for (const auto& note : result) {
+      if (note.start_tick >= target.start_tick && note.start_tick < target_end) ++pieces;
+    }
+    return pieces;
+  };
+
+  const auto goes_on = run({target, NoteEventTestHelper::create(target_end, TICK_QUARTER, 62, 80)});
+  ASSERT_GT(target_pieces(goes_on), 1) << "fixture must let the figure fire";
+
+  const auto silence =
+      run({target, NoteEventTestHelper::create(target_end + TICKS_PER_BEAT, TICK_QUARTER, 62, 80)});
+  EXPECT_EQ(target_pieces(silence), 1) << "a beat of silence after it makes the note a close";
+
+  const auto last = run({target});
+  EXPECT_EQ(target_pieces(last), 1) << "the last note is a close";
 }
 
 // ============================================================================

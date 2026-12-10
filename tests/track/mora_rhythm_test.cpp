@@ -230,18 +230,46 @@ TEST(MoraTimedRhythmTest, MoreMoraeThanGridSlotsStillCompleteTheFinalWord) {
   }
 }
 
-TEST(MoraTimedRhythmTest, SparseMoraeReachTheEndOfThePhraseOnTheEighthGrid) {
-  // Nine morae over eight beats are under one a beat: laid on eighths across
-  // the span, the last word starts on the last beat and the phrase is sung out.
+TEST(MoraTimedRhythmTest, SparseWordsClusterOnEighthsAndHoldTheirLastMora) {
+  // Under one mora a beat, each word is sung as a cluster on consecutive
+  // eighths (a mora that is not word-initial follows the previous one by an
+  // eighth and the previous one lasts that eighth), the room up to the next
+  // word is the word-final mora's less the articulation gap, and the last
+  // mora holds to the end of the phrase.
+  for (int morae : {5, 6, 7, 9}) {
+    for (uint32_t seed = 0; seed < 32; ++seed) {
+      SCOPED_TRACE(testing::Message() << "morae " << morae << " seed " << seed);
+      std::mt19937 rng(seed);
+      const auto notes = generateMoraTimedRhythm(8, static_cast<uint8_t>(morae), 1.0f, rng);
+      ASSERT_GE(notes.size(), static_cast<size_t>(morae));
+      for (size_t i = 0; i < notes.size(); ++i) {
+        EXPECT_EQ(notes[i].beat * 2, std::round(notes[i].beat * 2));
+        if (i + 1 == notes.size()) continue;
+        const float ioi = notes[i + 1].beat - notes[i].beat;
+        if (!notes[i + 1].strong) {
+          EXPECT_FLOAT_EQ(ioi, 0.5f) << "inside a word at " << notes[i].beat;
+          EXPECT_FLOAT_EQ(notes[i].eighths, 1.0f) << "inside a word at " << notes[i].beat;
+        } else {
+          EXPECT_FLOAT_EQ(notes[i].eighths / 2, ioi * 0.75f) << "word end at " << notes[i].beat;
+        }
+      }
+      EXPECT_FLOAT_EQ(notes.back().beat + notes.back().eighths / 2, 8.0f);
+    }
+  }
+}
+
+TEST(MoraTimedRhythmTest, DenseMoraeStillSpreadOnSixteenths) {
+  // Over two morae a beat there is no room to cluster: the morae stay spread
+  // across the phrase on the sixteenth grid as before.
   for (uint32_t seed = 0; seed < 32; ++seed) {
     std::mt19937 rng(seed);
-    const auto notes = generateMoraTimedRhythm(8, 9, 1.0f, rng);
-    ASSERT_GE(notes.size(), 9u) << seed;
-    for (const auto& note : notes) {
-      EXPECT_EQ(note.beat * 2, std::round(note.beat * 2)) << seed;
+    const auto notes = generateMoraTimedRhythm(4, 12, 1.0f, rng);
+    ASSERT_GE(notes.size(), 12u) << seed;
+    for (size_t i = 0; i + 1 < notes.size(); ++i) {
+      const float ioi = notes[i + 1].beat - notes[i].beat;
+      EXPECT_TRUE(std::fabs(ioi - 0.25f) < 1e-4f || std::fabs(ioi - 0.5f) < 1e-4f)
+          << seed << " at " << notes[i].beat;
     }
-    EXPECT_FLOAT_EQ(notes.back().beat, 7.0f) << seed;
-    EXPECT_FLOAT_EQ(notes.back().beat + notes.back().eighths / 2, 8.0f) << seed;
   }
 }
 

@@ -625,6 +625,48 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
   // line starts three thirty-seconds after the grid it was written against.
   constexpr float kArticulationGapRatio = 0.25f;
 
+  // Where the phrase has room, a word is sung as one cluster on consecutive
+  // eighths from the slot its first mora would have had, and the room it does
+  // not use is the word-final mora's to hold. Spreading every mora across the
+  // phrase instead stretched the syllables inside a word into held notes.
+  if (!dense) {
+    auto slot = [&](int mora) {
+      return static_cast<float>(mora * grid_slots / total_morae) * grid_beats;
+    };
+    int first = 0;
+    for (size_t group_idx = 0; group_idx < word_groups.size(); ++group_idx) {
+      const int group_size = word_groups[group_idx];
+      const bool is_last_group = (group_idx == word_groups.size() - 1);
+      const float anchor = slot(first);
+      const float next_anchor = is_last_group ? end_beat : slot(first + group_size);
+      const bool clusters =
+          anchor + 0.5f * static_cast<float>(group_size - 1) <= next_anchor - 0.5f;
+      for (int mora_idx = 0; mora_idx < group_size; ++mora_idx) {
+        const float onset =
+            clusters ? anchor + 0.5f * static_cast<float>(mora_idx) : slot(first + mora_idx);
+        if (onset >= end_beat - 0.1f) break;
+        float duration;
+        if (mora_idx + 1 < group_size) {
+          duration = clusters ? 0.5f : slot(first + mora_idx + 1) - onset;
+        } else {
+          const float span = next_anchor - onset;
+          duration = is_last_group ? span * (1.5f + rng_util::rollFloat(rng, 0.0f, 1.0f) * 0.5f)
+                                   : span - span * kArticulationGapRatio;
+        }
+        duration = std::min(duration, end_beat - onset);
+        if (duration > 0.1f) {
+          RhythmNote note;
+          note.beat = onset;
+          note.eighths = duration * 2.0f;
+          note.strong = (mora_idx == 0);
+          rhythm.push_back(note);
+        }
+      }
+      first += group_size;
+    }
+    return rhythm;
+  }
+
   float current_beat = 0.0f;
   int mora_index = 0;
 

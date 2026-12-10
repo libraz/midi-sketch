@@ -830,6 +830,35 @@ TEST(MelodyDesignerTest, MoraTimedPhraseUsesPlannedMoraCount) {
       << "MoraTimed must consume PhrasePlan's target_note_count rather than template rhythm";
 }
 
+TEST(MelodyDesignerTest, MoraTimedPhraseWithRoomHoldsOnlyWhereAWordEnds) {
+  // Six or seven morae over eight beats leave room to sing each word as one
+  // cluster. A note held a beat or more is then the end of a word, released
+  // before the next one; a held note run straight into the next is a syllable
+  // stretched inside a word.
+  const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::PlateauTalk);
+  auto ctx = createTestContext();
+  ctx.is_mora_timed = true;
+  HarmonyContext harmony;
+  int held = 0;
+  for (uint8_t morae : {6, 7}) {
+    for (uint32_t seed = 0; seed < 32; ++seed) {
+      SCOPED_TRACE(testing::Message() << "morae " << int(morae) << " seed " << seed);
+      MelodyDesigner designer;
+      std::mt19937 rng(seed);
+      const auto result =
+          designer.generateMelodyPhrase(tmpl, 0, 8, ctx, -1, 0, harmony, rng, morae);
+      for (size_t i = 0; i + 1 < result.notes.size(); ++i) {
+        const NoteEvent& note = result.notes[i];
+        if (note.duration < TICKS_PER_BEAT) continue;
+        ++held;
+        EXPECT_GE(result.notes[i + 1].start_tick, note.start_tick + note.duration + TICK_SIXTEENTH)
+            << "held note at " << note.start_tick << " runs into the next mora";
+      }
+    }
+  }
+  EXPECT_GT(held, 0) << "no held note to ask the property of";
+}
+
 TEST(MelodyDesignerTest, GenerateMelodyPhraseContinuity) {
   MelodyDesigner designer;
   std::mt19937 rng(42);
