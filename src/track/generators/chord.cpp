@@ -834,21 +834,18 @@ void tryAnticipation(ChordBarContext& ctx) {
   Chord next_chord = getExtendedChord(next_degree, incoming_extension);
 
   VoicedChord ant_voicing;
-  ant_voicing.count = std::min(next_chord.note_count, (uint8_t)4);
+  ant_voicing.count = 0;
+  const uint8_t ant_voices = std::min(next_chord.note_count, (uint8_t)4);
   const uint8_t effective_high = getEffectiveChordHigh(ctx.bar_vocal_high);
   const int reference_pitch = ctx.voicing.count > 0 ? ctx.voicing.pitches[0] : next_root;
   const int ant_root = chord_voicing::nearestPitchClassInRegister(next_root % 12, reference_pitch,
                                                                   CHORD_LOW, effective_high);
-  for (size_t idx = 0; idx < ant_voicing.count; ++idx) {
-    int pitch = ant_root + next_chord.intervals[idx];
-    while (pitch > effective_high && pitch - 12 >= CHORD_LOW) {
-      pitch -= 12;
-    }
-    while (pitch < CHORD_LOW && pitch + 12 <= effective_high) {
-      pitch += 12;
-    }
-    pitch = std::clamp(pitch, static_cast<int>(CHORD_LOW), static_cast<int>(effective_high));
-    ant_voicing.pitches[idx] = static_cast<uint8_t>(pitch);
+  for (size_t idx = 0; idx < ant_voices; ++idx) {
+    // A tone with no octave between the floor and the ceiling is dropped: the
+    // voicing never sounds a pitch the chord does not have.
+    const int pitch = chordToneInRange(ant_root + next_chord.intervals[idx], effective_high);
+    if (pitch < 0) continue;
+    ant_voicing.pitches[ant_voicing.count++] = static_cast<uint8_t>(pitch);
   }
 
   uint8_t vel = calculateVelocity(ctx.section->type, 0, ctx.params.mood);

@@ -64,6 +64,12 @@ uint8_t getEffectiveChordHigh(uint8_t vocal_ceiling) {
   return (vocal_ceiling > 0 && vocal_ceiling < CHORD_HIGH) ? vocal_ceiling : CHORD_HIGH;
 }
 
+int chordToneInRange(int pitch, uint8_t high) {
+  while (pitch > high && pitch - 12 >= CHORD_LOW) pitch -= 12;
+  while (pitch < CHORD_LOW && pitch + 12 <= high) pitch += 12;
+  return (pitch < CHORD_LOW || pitch > high) ? -1 : pitch;
+}
+
 uint8_t getVocalCeilingForRange(const IHarmonyContext& harmony, Tick start, Tick end,
                                 uint8_t fallback_ceiling) {
   constexpr uint8_t kMinChordCeiling = CHORD_LOW + 12;
@@ -197,13 +203,10 @@ VoicedChord buildFallbackVoicing(const Chord& chord, uint8_t root, uint8_t vocal
       chosen = candidate;
       break;
     }
-    if (chosen < 0) {
-      int raw = base;
-      while (raw > effective_high && raw - 12 >= CHORD_LOW) {
-        raw -= 12;
-      }
-      chosen = std::clamp(raw, static_cast<int>(CHORD_LOW), static_cast<int>(effective_high));
-    }
+    // A tone with no octave between the floor and the ceiling is dropped: the
+    // voicing never sounds a pitch the chord does not have.
+    if (chosen < 0) chosen = chordToneInRange(base, effective_high);
+    if (chosen < 0) continue;
     fallback.pitches[fallback.count++] = static_cast<uint8_t>(chosen);
   }
   chord_voicing::normalizeVoicing(fallback);

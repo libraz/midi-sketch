@@ -478,6 +478,67 @@ TEST_F(ChordTrackTest, LowLocalVocalCeilingKeepsChordMidRegister) {
       << "A low local vocal note should not octave-drop the whole chord voicing into bass range";
 }
 
+TEST_F(ChordTrackTest, AToneWithNoOctaveUnderTheCeilingIsDroppedNotClamped) {
+  // Under a ceiling of D3 the E and G of C major have no octave between C3 and
+  // the ceiling. Pinning them to the ceiling would sound D, a tone the chord
+  // does not have; the voicing keeps the C alone instead.
+  constexpr uint8_t kCeiling = 50;
+  const chord_voicing::VoicedChord fallback = buildFallbackVoicing(getChordNotes(0), 60, kCeiling);
+  ASSERT_GE(fallback.count, 1u);
+  for (uint8_t i = 0; i < fallback.count; ++i) {
+    const int pitch = fallback.pitches[i];
+    EXPECT_TRUE(pitch % 12 == 0 || pitch % 12 == 4 || pitch % 12 == 7) << "pitch " << pitch;
+    EXPECT_GE(pitch, CHORD_LOW);
+    EXPECT_LE(pitch, kCeiling);
+  }
+
+  // The anticipation places the next chord's tones through the same rule.
+  EXPECT_EQ(chordToneInRange(60, kCeiling), 48);
+  EXPECT_EQ(chordToneInRange(64, kCeiling), -1);
+  EXPECT_EQ(chordToneInRange(67, kCeiling), -1);
+  EXPECT_EQ(chordToneInRange(43, CHORD_HIGH), 55) << "a tone below the floor folds up";
+  EXPECT_EQ(chordToneInRange(76, CHORD_HIGH), 76);
+}
+
+/// The track's notes whose pitch class is not a tone of the chord sounding at their onset.
+std::vector<NoteEvent> notesOutsideTheirChord(const MidiTrack& track,
+                                              const IHarmonyContext& harmony) {
+  std::vector<NoteEvent> outside;
+  for (const auto& note : track.notes()) {
+    bool member = false;
+    for (int pitch_class : harmony.getChordTonesAt(note.start_tick)) {
+      member = member || (pitch_class >= 0 && pitch_class == note.note % 12);
+    }
+    if (!member) outside.push_back(note);
+  }
+  return outside;
+}
+
+constexpr uint32_t kLowVocalSeeds = 20;
+
+// Every chord-track note is a tone of the chord sounding at its onset, over a
+// seed window, at the default range and with the vocal window lowered until
+// the chord register is squeezed under it.
+TEST_F(ChordTrackTest, TheChordTrackSoundsOnlyTonesOfItsChordUnderALowVocal) {
+  for (const auto& [low, high] : {std::pair<uint8_t, uint8_t>{57, 79}, {47, 69}}) {
+    params_.vocal_low = low;
+    params_.vocal_high = high;
+    size_t notes = 0;
+    for (uint32_t seed = 1; seed <= kLowVocalSeeds; ++seed) {
+      params_.seed = seed;
+      Generator gen;
+      gen.generate(params_);
+      notes += gen.getSong().chord().notes().size();
+      for (const auto& note :
+           notesOutsideTheirChord(gen.getSong().chord(), gen.getHarmonyContext())) {
+        ADD_FAILURE() << "range " << int(low) << "-" << int(high) << " seed " << seed << " tick "
+                      << note.start_tick << " pitch " << int(note.note);
+      }
+    }
+    EXPECT_GT(notes, 0u);
+  }
+}
+
 TEST_F(ChordTrackTest, ChordHasNotes) {
   Generator gen;
   gen.generate(params_);

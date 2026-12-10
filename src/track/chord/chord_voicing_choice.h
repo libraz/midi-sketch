@@ -38,6 +38,13 @@ class IHarmonyContext;
 /// @return Effective upper pitch limit
 uint8_t getEffectiveChordHigh(uint8_t vocal_ceiling);
 
+/// @brief The octave of a chord tone that lies between CHORD_LOW and @p high.
+///
+/// Folds down while above @p high, then up while below CHORD_LOW.
+/// @return The folded pitch, or -1 when no octave of the tone fits: such a
+///         voice is dropped, never clamped onto a pitch the chord does not have.
+int chordToneInRange(int pitch, uint8_t high);
+
 /// @brief The vocal's local ceiling over a span, ignoring isolated low ornaments.
 ///
 /// A single low note in the melody would otherwise collapse the whole chord
