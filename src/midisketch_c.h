@@ -25,13 +25,13 @@ extern "C" {
 /**
  * @brief Pitch spaces.
  *
- * Notes read or supplied as music (midisketch_set_vocal_notes_from_json(),
- * midisketch_get_midi(), midisketch_get_events()) are in sounding pitch, which the
- * generator's internal C-major pitch maps to as
+ * Notes read or supplied as music (midisketch_set_vocal_notes_from_json(), the
+ * melody JSON, midisketch_get_midi(), midisketch_get_events()) are in sounding pitch,
+ * which the generator's internal C-major pitch maps to as
  * `sounding = internal + key + (modulation_tick > 0 && start_tick >= modulation_tick
  * ? modulation_semitones : 0)`. Analysis surfaces (midisketch_get_dissonance(), the
- * piano roll) stay in the internal key and state that offset; so do the melody JSON
- * and the vocal_low / vocal_high bounds.
+ * piano roll) stay in the internal key and state that offset; so do the vocal_low /
+ * vocal_high bounds.
  */
 
 // ============================================================================
@@ -672,7 +672,7 @@ MidiSketchError midisketch_set_vocal_notes_from_json(MidiSketchHandle handle, co
  *
  * JSON format: {"seed": N, "notes": [{...}, ...]}
  * Each note: {"start_tick": N, "duration": N, "pitch": N, "velocity": N}
- * pitch is an internal C-major pitch (see Pitch spaces).
+ * pitch is a sounding pitch (see Pitch spaces).
  * The returned pointer remains valid until the next call on the same thread.
  *
  * @param handle MidiSketch handle
@@ -683,7 +683,7 @@ const char* midisketch_get_melody_json(MidiSketchHandle handle);
 /**
  * @brief Restore a vocal melody previously returned by midisketch_get_melody_json().
  *
- * Pitches are in the internal C-major space midisketch_get_melody_json() returns.
+ * Pitches are sounding pitches, as midisketch_get_melody_json() returns them.
  * Accompaniment generated afterwards keeps each note's pitch, onset and length;
  * only velocity is shaped.
  *
@@ -691,7 +691,8 @@ const char* midisketch_get_melody_json(MidiSketchHandle handle);
  * @param json JSON string with seed and notes
  * @param json_length Length of the JSON string
  * @return MIDISKETCH_OK on success, MIDISKETCH_ERROR_INVALID_PARAM when nothing has
- *         been generated on this handle yet
+ *         been generated on this handle yet or a pitch sounds below the key and the
+ *         modulation at its onset; a refused call leaves the song unchanged
  */
 MidiSketchError midisketch_set_melody_from_json(MidiSketchHandle handle, const char* json,
                                                 size_t json_length);

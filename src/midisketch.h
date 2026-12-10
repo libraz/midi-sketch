@@ -15,12 +15,12 @@ namespace midisketch {
 
 /// @brief High-level API wrapping Generator and MidiWriter.
 ///
-/// Notes read or supplied as music (setVocalNotes(), getMidi(), getEventsJson())
-/// are in sounding pitch, which the generator's internal C-major pitch maps to as
-/// `sounding = internal + key + (modulation_tick > 0 && start_tick >= modulation_tick
-/// ? modulation_semitones : 0)`. Analysis surfaces (the dissonance report, the piano
-/// roll) stay in the internal key and state that offset; so do MelodyData and the
-/// vocal_low / vocal_high bounds.
+/// Notes read or supplied as music (setVocalNotes(), getMelody(), setMelody(),
+/// getMidi(), getEventsJson()) are in sounding pitch, which the generator's internal
+/// C-major pitch maps to as `sounding = internal + key + (modulation_tick > 0 &&
+/// start_tick >= modulation_tick ? modulation_semitones : 0)`. Analysis surfaces (the
+/// dissonance report, the piano roll) stay in the internal key and state that offset;
+/// so do the vocal_low / vocal_high bounds.
 class MidiSketch {
  public:
   MidiSketch();
@@ -115,20 +115,21 @@ class MidiSketch {
 
   /**
    * @brief Get current melody data (seed + notes).
-   * @return MelodyData for saving/comparing candidates
+   * @return MelodyData for saving/comparing candidates, in sounding pitches
    */
   MelodyData getMelody() const;
 
   /**
    * @brief Set melody from saved MelodyData.
    *
-   * Pitches are internal C-major pitches, as getMelody() returns them
-   * (sounding = pitch + key, plus the modulation after the key change).
+   * Pitches are sounding pitches, as getMelody() returns them.
    * The saved metadata is marked non-replayable. Accompaniment generated
    * afterwards keeps each note's pitch, onset and length; only velocity is shaped.
    * @param melody MelodyData to apply to vocal track
+   * @return false, with the song unchanged, when a pitch sounds below the key and
+   *         the modulation at its onset
    */
-  void setMelody(const MelodyData& melody);
+  bool setMelody(const MelodyData& melody);
 
   /**
    * @brief Set custom vocal notes for accompaniment generation.

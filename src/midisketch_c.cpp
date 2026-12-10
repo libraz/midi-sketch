@@ -1025,8 +1025,7 @@ MidiSketchError midisketch_set_melody_from_json(MidiSketchHandle handle, const c
   }
 
   auto* sketch = asSketch(handle);
-  sketch->setMelody(melody);
-  return MIDISKETCH_OK;
+  return sketch->setMelody(melody) ? MIDISKETCH_OK : MIDISKETCH_ERROR_INVALID_PARAM;
 }
 
 const char* midisketch_version(void) { return midisketch::MidiSketch::version(); }

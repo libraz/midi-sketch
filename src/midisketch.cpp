@@ -258,12 +258,15 @@ void MidiSketch::generateWithVocal(const SongConfig& config) {
 
 MelodyData MidiSketch::getMelody() const {
   const Song& song = generator_.getSong();
-  return MelodyData{song.melodySeed(), song.vocal().notes()};
+  MelodyData melody{song.melodySeed(), song.vocal().notes()};
+  generator_.toSoundingPitches(melody.notes);
+  return melody;
 }
 
-void MidiSketch::setMelody(const MelodyData& melody) {
-  generator_.setMelody(melody);
+bool MidiSketch::setMelody(const MelodyData& melody) {
+  if (!generator_.setMelody(melody)) return false;
   rebuildMidi();
+  return true;
 }
 
 bool MidiSketch::setVocalNotes(const SongConfig& config, const std::vector<NoteEvent>& notes) {

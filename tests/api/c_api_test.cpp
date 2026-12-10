@@ -780,6 +780,35 @@ TEST(CApiTest, ASuppliedPitchBelowTheKeyIsRefusedAndLeavesNoSong) {
   midisketch_destroy(handle);
 }
 
+// The melody JSON carries the pitches the events sound, so a melody read and
+// written back leaves the song as it was; one it cannot place changes nothing.
+TEST(CApiTest, TheMelodyJsonIsInTheKeyTheSongSoundsIn) {
+  MidiSketchHandle handle = midisketch_create();
+  const std::string config = kKeyedConfig;
+  ASSERT_EQ(midisketch_generate_from_json(handle, config.c_str(), config.size()), MIDISKETCH_OK);
+  const std::string events = eventsJson(handle);
+  ASSERT_GT(modulationTickOf(events), 0u);
+  const std::string melody = midisketch_get_melody_json(handle);
+  std::vector<int> melody_pitches;
+  for (size_t pos = melody.find("\"pitch\":"); pos != std::string::npos;
+       pos = melody.find("\"pitch\":", pos + 1)) {
+    melody_pitches.push_back(std::atoi(melody.c_str() + pos + 8));
+  }
+  EXPECT_EQ(melody_pitches, trackPitches(events, "Vocal"));
+
+  const std::string unplaceable =
+      R"({"seed":1,"notes":[{"start_tick":0,"duration":480,"pitch":4,"velocity":100}]})";
+  EXPECT_EQ(midisketch_set_melody_from_json(handle, unplaceable.c_str(), unplaceable.size()),
+            MIDISKETCH_ERROR_INVALID_PARAM);
+  EXPECT_EQ(eventsJson(handle), events);
+  EXPECT_EQ(midisketch_get_melody_json(handle), melody);
+
+  ASSERT_EQ(midisketch_set_melody_from_json(handle, melody.c_str(), melody.size()), MIDISKETCH_OK);
+  EXPECT_EQ(trackNotes(eventsJson(handle), "Vocal"), trackNotes(events, "Vocal"));
+  EXPECT_EQ(midisketch_get_melody_json(handle), melody);
+  midisketch_destroy(handle);
+}
+
 TEST(CApiTest, EveryScalarTypeRejectsTokensItCannotRepresent) {
   // An integer, a boolean and a float field all refuse the same unrepresentable
   // tokens rather than each applying its own leniency.

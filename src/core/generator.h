@@ -130,9 +130,11 @@ class Generator {
 
   /**
    * @brief Set melody from saved MelodyData.
-   * @param melody Saved melody data to restore
+   * @param melody Saved melody data to restore, in sounding pitches
+   * @return false, with the song unchanged, when a note sounds below the key and
+   *         the modulation at its onset and so has no internal pitch
    */
-  void setMelody(const MelodyData& melody);
+  bool setMelody(const MelodyData& melody);
 
   /**
    * @brief Set custom vocal notes for accompaniment generation.
@@ -147,6 +149,13 @@ class Generator {
    *         modulation at its onset and so has no internal pitch
    */
   bool setVocalNotes(const GeneratorParams& params, const std::vector<NoteEvent>& notes);
+
+  /// Rewrites internal pitches into the pitches the song sounds at.
+  void toSoundingPitches(std::vector<NoteEvent>& notes) const;
+
+  /// Rewrites sounding pitches into the internal key; false, with @p notes
+  /// unchanged, when one of them has no internal pitch.
+  bool toInternalPitches(std::vector<NoteEvent>& notes) const;
 
   /**
    * @brief Regenerate accompaniment tracks with a new seed.
@@ -349,10 +358,6 @@ class Generator {
 
   /// @brief Invalidate cached vocal analysis (call when vocal track changes).
   void invalidateVocalAnalysisCache() { vocal_analysis_cache_.reset(); }
-
-  /// Rewrites sounding pitches into the internal key; false, with @p notes
-  /// unchanged, when one of them has no internal pitch.
-  bool toInternalPitches(std::vector<NoteEvent>& notes) const;
 
   /// @name Generation Phase Helpers
   /// @{

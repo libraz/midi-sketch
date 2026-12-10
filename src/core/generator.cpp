@@ -1516,7 +1516,9 @@ void Generator::generateAccompanimentForVocal(const AccompanimentConfig& config)
   generateAccompanimentForVocal();
 }
 
-void Generator::setMelody(const MelodyData& melody) {
+bool Generator::setMelody(const MelodyData& melody) {
+  std::vector<NoteEvent> internal = melody.notes;
+  if (!toInternalPitches(internal)) return false;
   replayable_ = false;
   vocal_first_pending_ = false;
   song_.setMelodySeed(melody.seed);
@@ -1525,12 +1527,19 @@ void Generator::setMelody(const MelodyData& melody) {
   song_.clearTrack(TrackRole::Vocal);
   song_.clearTrack(TrackRole::Aux);
   invalidateVocalAnalysisCache();
-  for (const auto& note : melody.notes) {
+  for (const auto& note : internal) {
     song_.vocal().addNote(note);
   }
   song_.markVocalSupplied();
   harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
   generateAux();  // Regenerate aux based on restored vocal
+  return true;
+}
+
+void Generator::toSoundingPitches(std::vector<NoteEvent>& notes) const {
+  for (auto& note : notes) {
+    note.note = transposeAndModulate(note.note, params_.key, song_.modulationAt(note.start_tick));
+  }
 }
 
 bool Generator::toInternalPitches(std::vector<NoteEvent>& notes) const {

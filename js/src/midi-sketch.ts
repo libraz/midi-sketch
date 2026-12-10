@@ -241,7 +241,8 @@ export class MidiSketch {
   /**
    * Get the current vocal melody for saving or comparing candidates.
    *
-   * The returned value can be restored later with setMelody().
+   * Pitches are sounding pitches, as getEvents() returns them. The returned value
+   * can be restored later with setMelody().
    */
   getMelody(): MelodyData {
     const json = getApi().getMelodyJson(this.handle);
@@ -278,8 +279,11 @@ export class MidiSketch {
   /**
    * Restore a vocal melody previously returned by getMelody().
    *
-   * Accompaniment generated afterwards keeps each note's pitch, onset and
-   * length; only velocity is shaped.
+   * Pitches are sounding pitches (see NoteInput.pitch). Accompaniment generated
+   * afterwards keeps each note's pitch, onset and length; only velocity is shaped.
+   *
+   * @throws {MidiSketchGenerationError} If nothing has been generated yet or a pitch
+   *   sounds below the key and the modulation at its onset; the song is then unchanged
    */
   setMelody(melody: MelodyData): void {
     const json = JSON.stringify({

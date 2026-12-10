@@ -384,6 +384,32 @@ describe('MidiSketch JS API', () => {
       }
     });
 
+    it('reads and restores a melody in the pitches getEvents() returns', () => {
+      const sketch = new MidiSketch();
+      try {
+        sketch.generateFromConfig(keyed());
+        const melody = sketch.getMelody();
+        const sung = vocalOf(sketch);
+        expect(melody.notes.map(({ velocity: _, ...n }) => n)).toEqual(sung);
+
+        const before = sketch.getEvents();
+        expect(() =>
+          sketch.setMelody({
+            seed: 1,
+            notes: [{ startTick: 0, duration: 480, pitch: 4, velocity: 100 }],
+          }),
+        ).toThrow(MidiSketchGenerationError);
+        expect(sketch.getEvents()).toEqual(before);
+        expect(sketch.getMelody()).toEqual(melody);
+
+        sketch.setMelody(melody);
+        expect(sketch.getMelody()).toEqual(melody);
+        expect(vocalOf(sketch)).toEqual(sung);
+      } finally {
+        sketch.destroy();
+      }
+    });
+
     it('refuses a pitch below the key and leaves no song', () => {
       const sketch = new MidiSketch();
       try {

@@ -271,11 +271,10 @@ export interface NoteInput {
   /** Note duration in ticks */
   duration: number;
   /**
-   * MIDI pitch (0-127). setVocalNotes() takes it sounding, as getEvents() returns it;
-   * MelodyData carries the generator's internal C-major pitch, which sounds at
-   * `pitch + key + (modulation_tick > 0 && startTick >= modulation_tick ?
-   * modulation_semitones : 0)`. Analysis surfaces (getDissonanceReport(), the piano
-   * roll) are in that internal key too.
+   * Sounding MIDI pitch (0-127), as getEvents() and getMelody() return it. The
+   * generator's internal C-major pitch sounds at `internal + key + (modulation_tick > 0
+   * && startTick >= modulation_tick ? modulation_semitones : 0)`; analysis surfaces
+   * (getDissonanceReport(), the piano roll) are in that internal key.
    */
   pitch: number;
   /** Note velocity (0-127) */
