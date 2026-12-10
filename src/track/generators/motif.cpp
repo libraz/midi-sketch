@@ -516,13 +516,14 @@ MotifPitchResult calculateMotifPitch(const NoteEvent& note, const MotifNoteConte
   MotifPitchResult result = {0, 0, 0, false, false, 0, 0};
 
   if (ctx.is_rhythm_lock_global) {
-    // Coordinate axis mode: preserve riff shape via cycle-unit diatonic transposition,
-    // then correct avoid notes against the current chord.
+    // Coordinate axis mode: cycle-unit diatonic transposition, register and section
+    // shifts, then avoid-note correction against the current chord.
     int pitch = static_cast<int>(note.note);
 
     // --- Step 1: Cycle-unit diatonic transposition ---
     // Use chord at riff cycle start to transpose the entire riff diatonically.
-    // This preserves the riff's interval relationships while following the chord progression.
+    // Degree intervals hold here; the semitone shifts, snap and per-note fold below
+    // can change them.
     Tick cycle_start = ctx.absolute_tick - note.start_tick;
     int8_t cycle_degree = harmony->getChordDegreeAt(cycle_start);
     uint8_t cycle_root_midi = degreeToRoot(cycle_degree, Key::C);

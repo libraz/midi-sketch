@@ -50,12 +50,12 @@ enum class MotifRhythmTemplate : uint8_t {
 
 /// @brief Motif melodic motion.
 enum class MotifMotion : uint8_t {
-  Stepwise,    ///< Scale steps only (2nd intervals)
-  GentleLeap,  ///< Up to 3rd intervals
-  WideLeap,    ///< Up to 5th intervals (more dramatic)
+  Stepwise,    ///< Steps of up to two scale degrees; the forced phrase endings may leap
+  GentleLeap,  ///< Steps of up to three scale degrees (a fourth)
+  WideLeap,    ///< Steps of up to five scale degrees (a sixth)
   NarrowStep,  ///< Tight scale-degree motion (±1 degree, jazzy/tense feel)
   Disjunct,    ///< Irregular leaps (experimental, avant-garde)
-  Ostinato     ///< All notes same pitch class (root), with root/5th variation
+  Ostinato     ///< Root on alternate notes, the 5th and 3rd between them
 };
 
 /// @brief Motif repetition scope.
