@@ -65,10 +65,8 @@ uint8_t getEffectiveChordHigh(uint8_t vocal_ceiling) {
 }
 
 uint8_t chordCeilingUnderVocal(uint8_t vocal_ceiling) {
-  constexpr int kMinChordCeiling = CHORD_LOW + 12;
   if (vocal_ceiling == 0) return 0;
-  return static_cast<uint8_t>(
-      std::clamp(static_cast<int>(vocal_ceiling), kMinChordCeiling, static_cast<int>(CHORD_HIGH)));
+  return std::min(CHORD_HIGH, ceilingKeepingAnOctave(vocal_ceiling, CHORD_LOW));
 }
 
 int chordToneInRange(int pitch, uint8_t high) {

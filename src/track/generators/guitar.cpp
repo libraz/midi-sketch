@@ -327,7 +327,8 @@ static uint8_t calculateGuitarVelocity(uint8_t base, SectionType section, Guitar
 /// vocal sounding at this onset; @p section_high is the section-wide bound a
 /// blueprint asks for with guitar_below_vocal, which also applies while the
 /// vocal rests. Every style resolves its pitches through this one function so
-/// the bound cannot depend on which pattern happens to be playing.
+/// the bound cannot depend on which pattern happens to be playing. The result
+/// never drops below an octave above kGuitarLow, so every chord tone keeps a place.
 ///
 /// @param harmony Harmony context for vocal pitch lookup
 /// @param onset_start Start tick of the note onset window
@@ -336,8 +337,10 @@ static uint8_t calculateGuitarVelocity(uint8_t base, SectionType section, Guitar
 /// @return Effective maximum pitch for guitar at this onset
 static uint8_t getEffectiveHighForVocal(const IHarmonyContext& harmony, Tick onset_start,
                                         Tick onset_end, uint8_t section_high) {
-  return std::min(section_high, resolveVocalCeiling(harmony, onset_start, onset_end, kGuitarLow,
-                                                    kGuitarHigh, VocalCeilingMargin::kGuitar));
+  return ceilingKeepingAnOctave(
+      std::min(section_high, resolveVocalCeiling(harmony, onset_start, onset_end, kGuitarLow,
+                                                 kGuitarHigh, VocalCeilingMargin::kGuitar)),
+      kGuitarLow);
 }
 
 /// Create a guitar note, refusing a resolution that lands on the vocal's own pitch.

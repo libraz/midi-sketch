@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -23,6 +24,7 @@
 #include "core/generator.h"
 #include "core/i_harmony_coordinator.h"
 #include "core/i_track_base.h"
+#include "core/json_helpers.h"
 #include "core/note_source.h"
 #include "core/pitch_utils.h"
 #include "core/preset_data.h"
@@ -32,6 +34,7 @@
 #include "core/structure.h"
 #include "core/timing_constants.h"
 #include "core/track_separation.h"
+#include "midisketch.h"
 #include "test_support/generator_test_fixture.h"
 #include "test_support/stub_harmony_context.h"
 #include "track/accompaniment_ceiling.h"
@@ -189,6 +192,13 @@ TEST(AccompanimentCeilingTest, NeverLeavesTheTrackRange) {
   EXPECT_EQ(
       resolveVocalCeiling(at_low, 0, 480, kGuitarRangeLow, kGuitarRangeHigh, kMinorThirdMargin),
       kGuitarRangeLow);
+}
+
+TEST(AccompanimentCeilingTest, KeepsAnOctaveAboveTheTrackFloor) {
+  EXPECT_EQ(ceilingKeepingAnOctave(46, kGuitarRangeLow), kGuitarRangeLow + 12)
+      << "a ceiling six semitones over the floor would leave out half the pitch classes";
+  EXPECT_EQ(ceilingKeepingAnOctave(kGuitarRangeLow + 12, kGuitarRangeLow), kGuitarRangeLow + 12);
+  EXPECT_EQ(ceilingKeepingAnOctave(72, kGuitarRangeLow), 72);
 }
 
 // ============================================================================
@@ -1872,4 +1882,49 @@ TEST(SeparateGuitarFromBassTest, AHeldBassNoteWithNothingStruckOnTheBeatIsAsked)
 
 TEST(SeparateGuitarFromBassTest, ABassNoteThatEndedBeforeTheGuitarEntersIsNotAsked) {
   EXPECT_EQ(guitarPitchOver(43, TICK_QUARTER - 10, 0, kStraight), 40);
+}
+
+// Under a low vocal the guitar sounds only tones of the key or of the chord at
+// its onset. The guitar ceiling follows the vocal's lowest note, so a vocal
+// window this low squeezes it toward the instrument's floor; a pitch with no
+// octave left there must not be pushed to the edge of the range. The songs take
+// the vocal-first flow a studio song takes, every blueprint over a seed window.
+TEST(GuitarLowVocalTest, SoundsOnlyTonesOfTheKeyOrItsChordUnderALowVocal) {
+  constexpr int kScale[] = {0, 2, 4, 5, 7, 9, 11};
+  size_t notes = 0;
+  for (int blueprint = 0; blueprint < 10; ++blueprint) {
+    for (int seed = 1; seed <= 3; ++seed) {
+      const std::string song =
+          R"({"style_preset_id": 8, "blueprint_id": )" + std::to_string(blueprint) +
+          R"(, "key": 0, "bpm": 110, "seed": )" + std::to_string(1000 + seed) +
+          R"(, "chord_progression_id": 3, "form": 5, "target_duration_seconds": 150,)"
+          R"( "vocal_low": 47, "vocal_high": 69})";
+      const std::string accompaniment =
+          R"({"seed": )" + std::to_string(2000 + seed) +
+          R"(, "drums_enabled": true, "guitar_enabled": true, "humanize": false})";
+      MidiSketch sketch;
+      SongConfig config = createDefaultSongConfig(8);
+      config.readFrom(json::Parser(song));
+      sketch.generateVocal(config);
+      AccompanimentConfig accompaniment_config;
+      accompaniment_config.readFrom(json::Parser(accompaniment));
+      sketch.generateAccompanimentForVocal(accompaniment_config);
+
+      const IHarmonyContext& harmony = sketch.getHarmonyContext();
+      for (const auto& note : sketch.getSong().guitar().notes()) {
+        ++notes;
+        const int pitch_class = note.note % 12;
+        bool allowed =
+            std::find(std::begin(kScale), std::end(kScale), pitch_class) != std::end(kScale);
+        for (int tone : harmony.getChordTonesAt(note.start_tick)) {
+          allowed = allowed || tone == pitch_class;
+        }
+        if (!allowed) {
+          ADD_FAILURE() << "blueprint " << blueprint << " seed " << seed << " tick "
+                        << note.start_tick << " pitch " << int(note.note);
+        }
+      }
+    }
+  }
+  EXPECT_GT(notes, 0u);
 }

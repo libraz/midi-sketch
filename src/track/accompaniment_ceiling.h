@@ -62,6 +62,21 @@ inline uint8_t resolveVocalCeiling(const IHarmonyContext& harmony, Tick start, T
 }
 
 /**
+ * @brief Raise a ceiling to one octave above @p range_low.
+ *
+ * A track folded by octaves under a ceiling less than an octave above its floor
+ * loses whole pitch classes, and a chord tone with no octave left is dropped.
+ * Under a low vocal the track therefore sits above the vocal's lowest notes
+ * rather than losing those tones.
+ *
+ * @param ceiling Ceiling derived from the vocal.
+ * @param range_low Track's lowest playable pitch.
+ */
+inline uint8_t ceilingKeepingAnOctave(uint8_t ceiling, uint8_t range_low) {
+  return std::max(ceiling, static_cast<uint8_t>(range_low + 12));
+}
+
+/**
  * @brief Whether the vocal sounds exactly @p pitch anywhere in [start, end).
  *
  * The cross-track consonance check treats a unison as consonant, so a resolver
