@@ -17,24 +17,16 @@ namespace drums {
 
 /// @brief The beat grid that every drum voice places its onsets on.
 ///
-/// Groove feel, swing amount and time feel are resolved together, once per
-/// bar, so that two kit pieces naming the same subdivision always land on the
-/// same tick. The played tick is a function of the nominal grid position and
-/// this grid alone; no voice may derive a timing offset of its own.
+/// Groove feel and swing amount are resolved together, once per bar, so that
+/// two kit pieces naming the same subdivision always land on the same tick.
+/// The played tick is a function of the nominal grid position and this grid
+/// alone; no voice may derive a timing offset of its own.
 ///
 /// Positions that do not fall on the nominal 16th grid (the shuffled tom
-/// pickups) keep their distance from the subdivision they decorate and only
-/// follow the grid's time feel.
-///
-/// A note never leaves the bar it belongs to. The bar is the unit every later
-/// pass indexes by - texture thinning, bar-keyed rewrites - so a
-/// pushed downbeat sits on the bar line rather than at the end of the previous
-/// bar.
+/// pickups) are played where they are written.
 struct GrooveGrid {
   DrumGrooveFeel groove = DrumGrooveFeel::Straight;  ///< Groove feel of the section
   float swing_amount = 0.0f;                         ///< Bar swing before groove resolution
-  TimeFeel time_feel = TimeFeel::OnBeat;             ///< Time feel of the section
-  uint16_t bpm = 0;                                  ///< Tempo; scales the time feel offset
   Tick bar_start = 0;                                ///< First tick of the bar this grid covers
 
   /// @brief Place a nominal grid position on this grid.
@@ -51,11 +43,8 @@ struct GrooveGrid {
 /// @param section Section the bar belongs to
 /// @param bar Bar index within the section
 /// @param groove Groove feel resolved for the section
-/// @param time_feel Time feel resolved for the section
-/// @param bpm Tempo in BPM
 /// @return Grid for the bar
-GrooveGrid makeGrooveGrid(const Section& section, uint8_t bar, DrumGrooveFeel groove,
-                          TimeFeel time_feel, uint16_t bpm);
+GrooveGrid makeGrooveGrid(const Section& section, uint8_t bar, DrumGrooveFeel groove);
 
 /// @brief Where the rhythm section plays a written tick.
 ///
@@ -65,11 +54,10 @@ GrooveGrid makeGrooveGrid(const Section& section, uint8_t bar, DrumGrooveFeel gr
 ///
 /// @param sections Sections of the arrangement
 /// @param params Generation parameters the section groove is resolved from
-/// @param bpm Tempo in BPM
 /// @param written Tick on the straight grid
 /// @return Tick the rhythm section plays it at; the written tick outside every section
 Tick rhythmSectionTick(const std::vector<Section>& sections, const GeneratorParams& params,
-                       uint16_t bpm, Tick written);
+                       Tick written);
 
 }  // namespace drums
 }  // namespace midisketch

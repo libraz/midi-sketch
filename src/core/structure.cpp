@@ -910,13 +910,12 @@ std::vector<Section> flowSections(const ProductionBlueprint& blueprint) {
     section.modifier = slot.modifier;
     section.modifier_intensity = slot.modifier_intensity;
 
-    // Transfer new fields (exit_pattern, time_feel, harmonic_rhythm, drop_style)
+    // Transfer new fields (exit_pattern, harmonic_rhythm, drop_style)
     // Only override exit_pattern if explicitly set (not None)
     // Otherwise let assignExitPatterns() set it based on section context
     if (slot.exit_pattern != ExitPattern::None) {
       section.exit_pattern = slot.exit_pattern;
     }
-    section.time_feel = slot.time_feel;
     section.harmonic_rhythm = slot.harmonic_rhythm;
     section.drop_style = slot.drop_style;
 
@@ -1127,7 +1126,6 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
     section.phrase_tail_rest = slot.phrase_tail_rest;
     section.max_moving_voices = slot.max_moving_voices;
     section.guide_tone_rate = slot.guide_tone_rate;
-    section.time_feel = slot.time_feel;
     section.drop_style = slot.drop_style;
     section.peak_level = ending->peak_level;
     section.entry_pattern = slot.entry_pattern;

@@ -115,7 +115,7 @@ void addKickAnchorIfAbsent(MidiTrack& track, Tick start, Tick duration) {
 bool shouldThinRhythmSyncTexture(const NoteEvent& note) {
   Tick pos = positionInBar(note.start_tick);
   // Classify by the subdivision the note names, not by the tick it is played
-  // at: swing and time feel move a note away from its nominal position, and a
+  // at: swing moves a note away from its nominal position, and a
   // texture rule that reads the played tick would thin a different slot in a
   // swung bar than in a straight one.
   int sixteenth = std::min(15, static_cast<int>((pos + SIXTEENTH / 2) / SIXTEENTH));
@@ -249,10 +249,6 @@ DrumSectionContext computeSectionContext(const Section& section, const DrumGener
   ctx.has_drums = true;
   ctx.style = style;
   ctx.groove = resolveSectionDrumGroove(params.mood, params.paradigm, section.swing_amount);
-  // A blueprint can deliberately change its feel between sections (for example,
-  // a laid-back verse followed by a pushed final chorus). The arrangement is
-  // the source of truth, and the whole kit shares the one value.
-  ctx.time_feel = section.time_feel;
   ctx.is_background_motif = params.composition_style == CompositionStyle::BackgroundMotif;
 
   // Section note density is a blueprint control the same way it is for the
@@ -515,8 +511,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
     // Add crash cymbal accent at start of Chorus
     const bool answers_break = (sec_idx > 0) && (sec_idx - 1 == break_section_index);
     if ((ctx.add_crash_accent || answers_break) && sec_idx > 0) {
-      const GrooveGrid entry_grid =
-          makeGrooveGrid(section, 0, ctx.groove, ctx.time_feel, params.bpm);
+      const GrooveGrid entry_grid = makeGrooveGrid(section, 0, ctx.groove);
       const Tick entry_tick = entry_grid.resolve(section.start_tick);
       addCrashIfAbsent(track, entry_tick, TICKS_PER_BEAT / 2);
       entry_accents.push_back(entry_tick);
@@ -535,7 +530,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
       Tick bar_end = bar_start + TICKS_PER_BAR;
       bool is_section_last_bar = (bar == section.bars - 1);
       // One grid per bar; every voice below places its onsets through it.
-      const GrooveGrid grid = makeGrooveGrid(section, bar, ctx.groove, ctx.time_feel, params.bpm);
+      const GrooveGrid grid = makeGrooveGrid(section, bar, ctx.groove);
 
       if (isEndingBar(section, bar)) {
         // The kit ends the song on one kick and crash and plays nothing after.
@@ -547,8 +542,8 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
 
       const bool is_break_bar = (sec_idx == break_section_index) && is_section_last_bar;
       if (is_break_bar) {
-        // Resolved through the grid so a swung or laid-back offbeat sitting
-        // just before the last beat still counts as played, not held.
+        // Resolved through the grid so a swung offbeat sitting just before
+        // the last beat still counts as played, not held.
         const Tick hold_start = grid.resolve(bar_end - kPreChorusBreakBeats * TICKS_PER_BEAT);
         break_windows.emplace_back(hold_start, bar_end);
       }

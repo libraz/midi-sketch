@@ -126,7 +126,7 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
 
   // Apply enhanced FinalHit for sections with that exit pattern
   const auto rhythm_grid = [&](Tick written) {
-    return drums::rhythmSectionTick(sections, ctx.params, ctx.song.bpm(), written);
+    return drums::rhythmSectionTick(sections, ctx.params, written);
   };
   for (const auto& section : sections) {
     if (section.exit_pattern == ExitPattern::FinalHit) {

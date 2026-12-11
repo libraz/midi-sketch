@@ -436,7 +436,6 @@ TEST_F(ProductionBlueprintTest, IdolHyperBuildsARepriseAndInstrumentalBreak) {
 
   EXPECT_FALSE(hasTrack(sections[2].track_mask, TrackMask::Guitar));
   EXPECT_TRUE(hasTrack(sections[5].track_mask, TrackMask::Guitar));
-  EXPECT_NE(sections[2].time_feel, sections[5].time_feel);
   EXPECT_NE(sections[2].swing_amount, sections[5].swing_amount);
 
   const Section& mix_break = sections[8];
@@ -1581,28 +1580,8 @@ TEST_F(ProductionBlueprintTest, BgmOnlyWithTraditionalNoMotif) {
 }
 
 // ============================================================================
-// SectionSlot Extended Fields Tests (exit_pattern, time_feel, etc.)
+// SectionSlot Extended Fields Tests (exit_pattern, drop_style, etc.)
 // ============================================================================
-
-TEST_F(ProductionBlueprintTest, BalladHasLaidBackTimeFeel) {
-  // Ballad blueprint should have LaidBack time_feel for relaxed feel
-  const auto& bp = getProductionBlueprint(3);  // Ballad
-  ASSERT_NE(bp.section_flow, nullptr);
-
-  // Intro should have LaidBack time_feel
-  EXPECT_EQ(bp.section_flow[0].time_feel, TimeFeel::LaidBack);
-
-  // A section should have LaidBack time_feel
-  bool found_a_with_laidback = false;
-  for (uint8_t i = 0; i < bp.section_count; ++i) {
-    if (bp.section_flow[i].type == SectionType::A &&
-        bp.section_flow[i].time_feel == TimeFeel::LaidBack) {
-      found_a_with_laidback = true;
-      break;
-    }
-  }
-  EXPECT_TRUE(found_a_with_laidback) << "Ballad A sections should have LaidBack time_feel";
-}
 
 TEST_F(ProductionBlueprintTest, BalladOutroHasFadeoutExitPattern) {
   // Ballad blueprint should have explicit Fadeout exit pattern on Outro
@@ -1647,21 +1626,6 @@ TEST_F(ProductionBlueprintTest, BalladBSectionHasSubtleDropStyle) {
   EXPECT_TRUE(found_b_with_subtle) << "Ballad B sections should have Subtle drop_style";
 }
 
-TEST_F(ProductionBlueprintTest, IdolHyperHasPushedTimeFeel) {
-  // IdolHyper blueprint should have Pushed time_feel for driving energy
-  const auto& bp = getProductionBlueprint(5);  // IdolHyper
-  ASSERT_NE(bp.section_flow, nullptr);
-
-  int pushed_count = 0;
-  for (uint8_t i = 0; i < bp.section_count; ++i) {
-    if (bp.section_flow[i].time_feel == TimeFeel::Pushed) {
-      pushed_count++;
-    }
-  }
-  // Most sections should have Pushed time_feel
-  EXPECT_GE(pushed_count, bp.section_count / 2) << "IdolHyper should have mostly Pushed time_feel";
-}
-
 TEST_F(ProductionBlueprintTest, IdolHyperBuildsTheFirstRefrainAndVariesTheSecondLift) {
   const auto& bp = getProductionBlueprint(5);  // IdolHyper
   ASSERT_NE(bp.section_flow, nullptr);
@@ -1679,17 +1643,6 @@ TEST_F(ProductionBlueprintTest, IdolHyperBuildsTheFirstRefrainAndVariesTheSecond
   EXPECT_FALSE(prechoruses[1]->phrase_tail_rest);
 }
 
-TEST_F(ProductionBlueprintTest, IdolCoolPopHasPushedTimeFeel) {
-  // IdolCoolPop blueprint should have Pushed time_feel throughout
-  const auto& bp = getProductionBlueprint(7);  // IdolCoolPop
-  ASSERT_NE(bp.section_flow, nullptr);
-
-  for (uint8_t i = 0; i < bp.section_count; ++i) {
-    EXPECT_EQ(bp.section_flow[i].time_feel, TimeFeel::Pushed)
-        << "IdolCoolPop section " << int(i) << " should have Pushed time_feel";
-  }
-}
-
 TEST_F(ProductionBlueprintTest, IdolCoolPopBSectionHasDramaticDrop) {
   // IdolCoolPop B section should have Dramatic drop style
   const auto& bp = getProductionBlueprint(7);  // IdolCoolPop
@@ -1704,27 +1657,6 @@ TEST_F(ProductionBlueprintTest, IdolCoolPopBSectionHasDramaticDrop) {
     }
   }
   EXPECT_TRUE(found_dramatic_b) << "IdolCoolPop B section should have Dramatic drop_style";
-}
-
-TEST_F(ProductionBlueprintTest, IdolEmoHasMixedTimeFeel) {
-  // IdolEmo should have LaidBack for intimate sections, Pushed for climax
-  const auto& bp = getProductionBlueprint(8);  // IdolEmo
-  ASSERT_NE(bp.section_flow, nullptr);
-
-  bool found_laidback = false;
-  bool found_pushed = false;
-
-  for (uint8_t i = 0; i < bp.section_count; ++i) {
-    if (bp.section_flow[i].time_feel == TimeFeel::LaidBack) {
-      found_laidback = true;
-    }
-    if (bp.section_flow[i].time_feel == TimeFeel::Pushed) {
-      found_pushed = true;
-    }
-  }
-
-  EXPECT_TRUE(found_laidback) << "IdolEmo should have LaidBack sections";
-  EXPECT_TRUE(found_pushed) << "IdolEmo should have Pushed sections (climax)";
 }
 
 TEST_F(ProductionBlueprintTest, IdolEmoOutroHasFadeout) {
@@ -1768,18 +1700,6 @@ TEST_F(ProductionBlueprintTest, LastChorusHasFinalHitExitPattern) {
 // ============================================================================
 // buildStructureFromBlueprint() Transfer Tests
 // ============================================================================
-
-TEST_F(ProductionBlueprintTest, BuildStructureTransfersTimeFeel) {
-  // Verify time_feel is transferred from SectionSlot to Section
-  const auto& bp = getProductionBlueprint(3);  // Ballad (has LaidBack)
-  auto sections = buildStructureFromBlueprint(bp);
-
-  ASSERT_FALSE(sections.empty());
-
-  // First section (Intro) should have LaidBack time_feel
-  EXPECT_EQ(sections[0].time_feel, TimeFeel::LaidBack)
-      << "time_feel should be transferred from SectionSlot";
-}
 
 TEST_F(ProductionBlueprintTest, BuildStructureTransfersHarmonicRhythm) {
   // Verify harmonic_rhythm is transferred from SectionSlot to Section
@@ -1866,14 +1786,6 @@ TEST_F(ProductionBlueprintTest, ChorusDropStyleEnumValues) {
   EXPECT_EQ(static_cast<uint8_t>(ChorusDropStyle::Brief), 5);
 }
 
-TEST_F(ProductionBlueprintTest, TimeFeelEnumValues) {
-  // Verify enum values match specification
-  EXPECT_EQ(static_cast<uint8_t>(TimeFeel::OnBeat), 0);
-  EXPECT_EQ(static_cast<uint8_t>(TimeFeel::LaidBack), 1);
-  EXPECT_EQ(static_cast<uint8_t>(TimeFeel::Pushed), 2);
-  EXPECT_EQ(static_cast<uint8_t>(TimeFeel::Triplet), 3);
-}
-
 TEST_F(ProductionBlueprintTest, ExitPatternEnumValues) {
   // Verify enum values match specification
   EXPECT_EQ(static_cast<uint8_t>(ExitPattern::None), 0);
@@ -1906,7 +1818,6 @@ TEST_F(ProductionBlueprintTest, SectionSlotDefaultValues) {
   EXPECT_EQ(slot.modifier, SectionModifier::None);
   EXPECT_EQ(slot.modifier_intensity, 100);
   EXPECT_EQ(slot.exit_pattern, ExitPattern::None);
-  EXPECT_EQ(slot.time_feel, TimeFeel::OnBeat);
   EXPECT_FLOAT_EQ(slot.harmonic_rhythm, 0.0f);
   EXPECT_EQ(slot.drop_style, ChorusDropStyle::None);
 }
@@ -1915,7 +1826,7 @@ TEST_F(ProductionBlueprintTest, SectionSlotDefaultValues) {
 // Integration Tests - Full Generation with Extended Section Fields
 // ============================================================================
 
-TEST_F(ProductionBlueprintTest, BalladGenerationPreservesTimeFeel) {
+TEST_F(ProductionBlueprintTest, BalladGeneration) {
   // Verify Ballad blueprint generation works with new fields
   Generator gen;
   GeneratorParams params;
@@ -1945,8 +1856,8 @@ TEST_F(ProductionBlueprintTest, IdolHyperGenerationWithPrechorusContrast) {
   EXPECT_FALSE(song.drums().empty()) << "IdolHyper should generate drums";
 }
 
-TEST_F(ProductionBlueprintTest, IdolCoolPopGenerationWithPushedFeel) {
-  // Verify IdolCoolPop blueprint generation works with Pushed time_feel
+TEST_F(ProductionBlueprintTest, IdolCoolPopGeneration) {
+  // Verify IdolCoolPop blueprint generation works
   Generator gen;
   GeneratorParams params;
   params.blueprint_id = 7;  // IdolCoolPop

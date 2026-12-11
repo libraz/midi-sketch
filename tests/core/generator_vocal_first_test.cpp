@@ -18,7 +18,6 @@
 #include "core/types.h"
 #include "test_support/generator_test_fixture.h"
 #include "test_support/test_constants.h"
-#include "track/drums/groove_grid.h"
 
 namespace midisketch {
 namespace {
@@ -834,64 +833,6 @@ uint8_t refinedPitchAgainst(const GeneratorParams& params, const NoteEvent& sung
   }
   gen.refineVocalForAccompaniment(2);
   return gen.getSong().vocal().notes().front().note;
-}
-
-// The rhythm section's grid plays a pushed beat a few ticks ahead of where it
-// is written, so a bass note starts under the tail of the vocal note that
-// releases on that beat. That overlap is the feel rather than two voices
-// sounding together, and the refinement does not move the vocal for it.
-TEST_F(GeneratorVocalFirstTest, RefinementLeavesTheOverlapTheRhythmGridMakes) {
-  const uint8_t sung_pitch = 71;  // B4
-  const uint8_t bass_pitch = 41;  // F2, a tritone two octaves below
-
-  // A beat some blueprint's grid plays early, under a chord that does not own
-  // the tritone, where nothing the blueprint voices first moves the vocal.
-  Tick written = 0;
-  Tick played = 0;
-  for (uint8_t blueprint = 0; blueprint < getProductionBlueprintCount() && played == written;
-       ++blueprint) {
-    params_.blueprint_id = blueprint;
-    Generator probe;
-    probe.setVocalNotes(params_, {NoteEventBuilder::create(0, TICKS_PER_BEAT, sung_pitch, 100)});
-    const auto& sections = probe.getSong().arrangement().sections();
-    for (const auto& section : sections) {
-      for (Tick beat = section.start_tick + TICKS_PER_BEAT; beat < section.endTick();
-           beat += TICKS_PER_BEAT) {
-        const Tick on_grid =
-            drums::rhythmSectionTick(sections, probe.getParams(), probe.getSong().bpm(), beat);
-        if (on_grid >= beat ||
-            !isClashingPair(sung_pitch, TrackRole::Vocal, bass_pitch, TrackRole::Bass,
-                            &probe.getHarmonyContext(), on_grid, on_grid)) {
-          continue;
-        }
-        const NoteEvent alone =
-            NoteEventBuilder::create(beat - TICKS_PER_BEAT, TICKS_PER_BEAT, sung_pitch, 100);
-        if (refinedPitchAgainst(params_, alone, {}, TrackRole::Bass) != sung_pitch) continue;
-        written = beat;
-        played = on_grid;
-        break;
-      }
-      if (played != written) break;
-    }
-  }
-  ASSERT_LT(played, written) << "some blueprint must push a beat under a chord the pair clashes on";
-
-  const NoteEvent sung =
-      NoteEventBuilder::create(written - TICKS_PER_BEAT, TICKS_PER_BEAT, sung_pitch, 100);
-  EXPECT_EQ(refinedPitchAgainst(params_, sung,
-                                {NoteEventBuilder::create(played, TICK_EIGHTH, bass_pitch, 90)},
-                                TrackRole::Bass),
-            sung_pitch)
-      << "a bass onset the grid plays " << (written - played)
-      << " ticks early is not a clash with the note releasing on that beat";
-
-  // The same pair with the bass entering a sixteenth before the release is sounding together.
-  EXPECT_NE(refinedPitchAgainst(
-                params_, sung,
-                {NoteEventBuilder::create(written - TICK_SIXTEENTH, TICK_EIGHTH, bass_pitch, 90)},
-                TrackRole::Bass),
-            sung_pitch)
-      << "an overlap the grid did not make is still refined";
 }
 
 // A vocal note that enters just ahead of a chord entry overlaps the chord's

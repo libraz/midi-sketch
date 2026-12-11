@@ -126,11 +126,6 @@ struct SectionSlot {
   /// Default: None (auto-assigned by assignExitPatterns based on section type)
   ExitPattern exit_pattern = ExitPattern::None;
 
-  /// @brief Time feel for this section.
-  /// Controls micro-timing (laid back, pushed, or on beat).
-  /// Default: OnBeat (use section type default)
-  TimeFeel time_feel = TimeFeel::OnBeat;
-
   /// @brief Harmonic rhythm: bars per chord change.
   /// - 0.5 = half-bar (2 chords per bar, dense)
   /// - 1.0 = one bar (1 chord per bar, standard)

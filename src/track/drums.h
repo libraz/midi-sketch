@@ -98,20 +98,6 @@ float calculateSwingAmount(SectionType section, int bar_in_section, int total_ba
 Tick getSwingOffsetContinuous(DrumGrooveFeel groove, Tick subdivision, SectionType section,
                               int bar_in_section, int total_bars, float swing_override = -1.0f);
 
-/**
- * @brief Apply time feel offset to a tick position.
- *
- * Applies micro-timing adjustments based on the time feel setting.
- * LaidBack pushes notes slightly behind the beat (relaxed feel),
- * while Pushed pulls notes slightly ahead (driving feel).
- *
- * @param base_tick Original tick position
- * @param feel Time feel setting
- * @param bpm Song tempo (affects the timing offset in ticks)
- * @return Adjusted tick position
- */
-Tick applyTimeFeel(Tick base_tick, TimeFeel feel, uint16_t bpm);
-
 // ============================================================================
 // Kick Pattern Pre-computation (for Bass-Kick sync)
 // ============================================================================

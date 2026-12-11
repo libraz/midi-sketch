@@ -67,8 +67,7 @@ struct DrumGenerationParams {
 struct DrumSectionContext {
   DrumStyle style = DrumStyle::Standard;
   DrumGrooveFeel groove = DrumGrooveFeel::Swing;
-  TimeFeel time_feel = TimeFeel::OnBeat;  ///< Feel shared by every voice in the section
-  float density_scale = 1.0f;             ///< Note-density scale from the section density percent
+  float density_scale = 1.0f;  ///< Note-density scale from the section density percent
   bool add_crash_accent;
   bool use_ride;
   bool motif_open_hh;

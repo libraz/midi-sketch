@@ -1116,136 +1116,6 @@ TEST_F(DrumsTest, BalladUsesHalfTimeGroove) {
 }
 
 // ============================================================================
-// Time Feel Integration Tests
-// ============================================================================
-
-TEST_F(DrumsTest, LaidBackMoodHasLaterTiming) {
-  // Ballad (LaidBack feel) vs EnergeticDance (Pushed feel)
-  // LaidBack notes should be slightly later than Pushed notes
-
-  Generator gen_ballad, gen_energetic;
-  params_.structure = StructurePattern::StandardPop;
-  params_.seed = 100;
-
-  params_.mood = Mood::Ballad;
-  gen_ballad.generate(params_);
-
-  params_.mood = Mood::EnergeticDance;
-  gen_energetic.generate(params_);
-
-  const auto& ballad_drums = gen_ballad.getSong().drums();
-  const auto& energetic_drums = gen_energetic.getSong().drums();
-
-  // Both should produce drums
-  EXPECT_GT(ballad_drums.notes().size(), 0);
-  EXPECT_GT(energetic_drums.notes().size(), 0);
-
-  // Find first kick in each. The sentinel has to be outside the tick range: a
-  // zero initialiser is also a legitimate first-kick position, so it cannot say
-  // whether a kick was found.
-  constexpr Tick kNoKick = std::numeric_limits<Tick>::max();
-  Tick ballad_first_kick = kNoKick;
-  Tick energetic_first_kick = kNoKick;
-  for (const auto& note : ballad_drums.notes()) {
-    if (note.note == KICK) {
-      ballad_first_kick = note.start_tick;
-      break;
-    }
-  }
-  for (const auto& note : energetic_drums.notes()) {
-    if (note.note == KICK) {
-      energetic_first_kick = note.start_tick;
-      break;
-    }
-  }
-
-  // The moods choose different patterns, so where the first kick lands is not
-  // fixed. That both time feels put one there at all is.
-  EXPECT_NE(ballad_first_kick, kNoKick) << "Ballad produced no kick";
-  EXPECT_NE(energetic_first_kick, kNoKick) << "EnergeticDance produced no kick";
-}
-
-TEST_F(DrumsTest, TimeFeelDoesNotBreakGeneration) {
-  // Verify all moods with time feel still generate valid drums
-  std::vector<Mood> moods_with_time_feel = {
-      Mood::Ballad,           // LaidBack
-      Mood::Chill,            // LaidBack
-      Mood::CityPop,          // LaidBack
-      Mood::EnergeticDance,   // Pushed
-      Mood::AnimeHighEnergy,  // Pushed
-      Mood::ElectroPop,       // Pushed
-      Mood::StraightPop,      // OnBeat
-  };
-
-  for (Mood mood : moods_with_time_feel) {
-    Generator gen;
-    params_.mood = mood;
-    params_.seed = 42;
-    gen.generate(params_);
-
-    const auto& drums = gen.getSong().drums();
-    EXPECT_GT(drums.notes().size(), 0)
-        << "Mood " << static_cast<int>(mood) << " should generate drums";
-
-    const Tick total = gen.getSong().arrangement().totalTicks();
-    for (const auto& note : drums.notes()) {
-      EXPECT_LT(note.start_tick, total)
-          << "Mood " << static_cast<int>(mood) << " placed a note past the end of the song";
-    }
-  }
-}
-
-TEST(DrumTrackRegressionTest, SectionTimeFeelOverridesMoodAndClampsPushedDownbeat) {
-  auto generate_kicks = [](TimeFeel time_feel) {
-    Section chorus(SectionType::Chorus);
-    chorus.name = "Chorus";
-    chorus.start_tick = 0;
-    chorus.bars = 1;
-    chorus.track_mask = TrackMask::Drums;
-    chorus.time_feel = time_feel;
-
-    Song song;
-    song.setArrangement(Arrangement({chorus}));
-
-    GeneratorParams params;
-    params.mood = Mood::Ballad;  // Mood default is LaidBack, unlike two cases below.
-    params.bpm = 120;
-    params.blueprint_id = 0;
-    params.humanize = false;
-
-    std::mt19937 rng(42);
-    MidiTrack track;
-    generateDrumsTrack(track, song, params, rng);
-
-    std::vector<Tick> kicks;
-    for (const auto& note : track.notes()) {
-      if (note.note == KICK) kicks.push_back(note.start_tick);
-    }
-    return kicks;
-  };
-
-  const auto on_beat_kicks = generate_kicks(TimeFeel::OnBeat);
-  const auto laid_back_kicks = generate_kicks(TimeFeel::LaidBack);
-  const auto pushed_kicks = generate_kicks(TimeFeel::Pushed);
-
-  ASSERT_FALSE(on_beat_kicks.empty());
-  ASSERT_EQ(laid_back_kicks.size(), on_beat_kicks.size());
-  ASSERT_EQ(pushed_kicks.size(), on_beat_kicks.size());
-
-  constexpr uint16_t kBpm = 120;
-  const Tick laid_back_offset = applyTimeFeel(0, TimeFeel::LaidBack, kBpm);
-  const Tick pushed_offset = TICKS_PER_BEAT - applyTimeFeel(TICKS_PER_BEAT, TimeFeel::Pushed, kBpm);
-  ASSERT_GT(laid_back_offset, 0u);
-  ASSERT_GT(pushed_offset, 0u);
-
-  for (size_t i = 0; i < on_beat_kicks.size(); ++i) {
-    EXPECT_EQ(laid_back_kicks[i], on_beat_kicks[i] + laid_back_offset);
-    EXPECT_EQ(pushed_kicks[i],
-              on_beat_kicks[i] > pushed_offset ? on_beat_kicks[i] - pushed_offset : 0u);
-  }
-}
-
-// ============================================================================
 // C5: computeKickPattern - Standard style kick density
 // ============================================================================
 
@@ -2368,13 +2238,11 @@ TEST_F(DrumsTest, IdolHyperRhythmSyncUsesBlueprintSwing) {
       ++swung_choruses;
 
       // Ask the section's own grid where a straight 16th lands, then look for a
-      // note there. The grid also carries the section time feel, so the expected
-      // tick is not a fixed offset from the straight grid.
-      const drums::GrooveGrid grid =
-          drums::makeGrooveGrid(sec, 0,
-                                drums::resolveSectionDrumGroove(
-                                    params_.mood, GenerationParadigm::RhythmSync, sec.swing_amount),
-                                sec.time_feel, params_.bpm);
+      // note there.
+      const drums::GrooveGrid grid = drums::makeGrooveGrid(
+          sec, 0,
+          drums::resolveSectionDrumGroove(params_.mood, GenerationParadigm::RhythmSync,
+                                          sec.swing_amount));
       const Tick swung_sixteenth = grid.resolve(grid.bar_start + TICK_SIXTEENTH) % TICKS_PER_BEAT;
       ASSERT_NE(swung_sixteenth, TICK_SIXTEENTH)
           << "IdolHyper RhythmSync should preserve blueprint swing instead of forcing Straight";
@@ -2402,7 +2270,6 @@ TEST(DrumSwingConsistencyTest, AuxiliaryShakerUsesSharedSwingGrid) {
   drums::GrooveGrid grid;
   grid.groove = DrumGrooveFeel::Swing;
   grid.swing_amount = 0.5f;
-  grid.bpm = 120;
   drums::generateAuxPercussionForBar(track, 0, config, DrumRole::Full, 120, grid);
 
   bool found_first_swung_sixteenth = false;
@@ -3189,12 +3056,8 @@ TEST_F(DrumsTest, RhythmLockVocalSyncKeepsKickAnchors) {
       }
       for (uint8_t bar = 0; bar < sec.bars; ++bar) {
         Tick bar_start = sec.start_tick + bar * TICKS_PER_BAR;
-        // The anchors sit on the section's own grid, which carries its time
-        // feel, so the expected tick is the resolved one rather than the
-        // straight beat.
-        const Tick downbeat = applyTimeFeel(bar_start, sec.time_feel, params_.bpm);
-        const Tick beat3 =
-            applyTimeFeel(bar_start + TICKS_PER_BEAT * 2, sec.time_feel, params_.bpm);
+        const Tick downbeat = bar_start;
+        const Tick beat3 = bar_start + TICKS_PER_BEAT * 2;
         EXPECT_TRUE(hasKickNear(track, downbeat))
             << "RhythmLock seed " << seed << " missing downbeat kick at tick " << downbeat << " in "
             << sec.name;
@@ -3465,8 +3328,7 @@ TEST(DrumGrooveGridTest, EveryVoicePlacesOnsetsOnTheSectionGrid) {
       ASSERT_FALSE(track.notes().empty());
 
       drums::GrooveGrid grid = drums::makeGrooveGrid(
-          chorus, 0, drums::resolveSectionDrumGroove(mood, GenerationParadigm::Traditional, swing),
-          chorus.time_feel, 120);
+          chorus, 0, drums::resolveSectionDrumGroove(mood, GenerationParadigm::Traditional, swing));
 
       std::set<Tick> allowed;
       for (Tick nominal = 0; nominal < TICKS_PER_BEAT; nominal += TICK_SIXTEENTH) {
@@ -3518,8 +3380,7 @@ TEST(DrumGrooveGridTest, TransitionFillSharesTheGridWithTheHiHat) {
 
   drums::GrooveGrid grid = drums::makeGrooveGrid(
       verse, verse.bars - 1,
-      drums::resolveSectionDrumGroove(params.mood, params.paradigm, verse.swing_amount),
-      verse.time_feel, params.bpm);
+      drums::resolveSectionDrumGroove(params.mood, params.paradigm, verse.swing_amount));
   const Tick swung_offbeat = grid.resolve(grid.bar_start + TICK_EIGHTH) % TICKS_PER_BEAT;
   ASSERT_NE(swung_offbeat, TICK_EIGHTH) << "This section must actually swing for the test to bite";
 
@@ -3543,51 +3404,6 @@ TEST(DrumGrooveGridTest, TransitionFillSharesTheGridWithTheHiHat) {
         << ") ignores the section grid; the swung eighth is " << swung_offbeat;
   }
   EXPECT_GT(checked, 0) << "The fill should place off-beat snares to check";
-}
-
-TEST(DrumGrooveGridTest, TimeFeelMovesTheWholeKitAndSurvivesSwing) {
-  // A section time feel displaces every kit piece by one offset, and swing
-  // quantization afterwards must not discard it.
-  auto ticks_by_voice = [](TimeFeel feel) {
-    Section chorus(SectionType::Chorus);
-    chorus.name = "Chorus";
-    chorus.start_tick = 0;
-    chorus.bars = 4;
-    chorus.track_mask = TrackMask::Drums;
-    chorus.swing_amount = 0.5f;
-    chorus.time_feel = feel;
-
-    const MidiTrack track =
-        generateSectionDrums(chorus, Mood::CityPop, GenerationParadigm::Traditional, 0, 99);
-
-    std::map<uint8_t, std::vector<Tick>> by_voice;
-    for (const auto& note : track.notes()) {
-      by_voice[note.note].push_back(note.start_tick);
-    }
-    return by_voice;
-  };
-
-  const auto on_beat = ticks_by_voice(TimeFeel::OnBeat);
-  const auto laid_back = ticks_by_voice(TimeFeel::LaidBack);
-  const Tick expected_offset =
-      applyTimeFeel(TICKS_PER_BAR, TimeFeel::LaidBack, 120) - TICKS_PER_BAR;
-  ASSERT_GT(expected_offset, 0u);
-  ASSERT_FALSE(on_beat.empty());
-
-  int compared = 0;
-  for (const auto& [voice, straight_ticks] : on_beat) {
-    const auto it = laid_back.find(voice);
-    ASSERT_NE(it, laid_back.end()) << "Voice " << static_cast<int>(voice) << " disappeared";
-    ASSERT_EQ(it->second.size(), straight_ticks.size())
-        << "Voice " << static_cast<int>(voice) << " changed its note count";
-    for (size_t i = 0; i < straight_ticks.size(); ++i) {
-      ++compared;
-      EXPECT_EQ(it->second[i], straight_ticks[i] + expected_offset)
-          << "Voice " << static_cast<int>(voice) << " note " << i
-          << " did not take the section time feel";
-    }
-  }
-  EXPECT_GT(compared, 0);
 }
 
 // ============================================================================
@@ -3873,8 +3689,7 @@ TEST_F(DrumsTest, BassResolvesItsOffBeatsOnTheKitGrid) {
 
       const drums::GrooveGrid grid = drums::makeGrooveGrid(
           section, 0,
-          drums::resolveSectionDrumGroove(params_.mood, params_.paradigm, section.swing_amount),
-          section.time_feel, gen.getSong().bpm());
+          drums::resolveSectionDrumGroove(params_.mood, params_.paradigm, section.swing_amount));
 
       std::set<Tick> straight;
       std::set<Tick> resolved;

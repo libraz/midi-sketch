@@ -654,17 +654,16 @@ void Generator::generateAllTracksViaCoordinator() {
     resolveArpeggioChordClashes();
   }
 
-  // The bass shares the rhythm section's grid. Swing and time feel are
-  // properties of the arrangement rather than of humanization, so the bass
-  // takes them whenever the kit does, and it takes them from the same place:
-  // each note asks the grid the drums used for its bar, at the same amount.
+  // The bass shares the rhythm section's grid. Swing is a property of the
+  // arrangement rather than of humanization, so the bass takes it whenever
+  // the kit does, and from the same place: each note asks the grid the drums
+  // used for its bar, at the same amount.
   // Scaling the amount down for the bass would separate it from the kick,
   // which this grid places at the full amount, so no role factor is applied.
   placeBassOnGrid(
       song_.bass().notes(),
       [&](Tick written) {
-        return drums::rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(),
-                                        written);
+        return drums::rhythmSectionTick(song_.arrangement().sections(), params_, written);
       },
       *harmony_context_, song_.arrangement().totalTicks());
 }
@@ -879,8 +878,7 @@ void Generator::applyPostProcessingEffects() {
     PostProcessor::fixTrackReferenceClashes(song_.guitar(), song_.aux(), TrackRole::Guitar,
                                             harmony_context_.get());
     separateGuitarFromBass(song_.guitar(), song_.bass(), *harmony_context_, [&](Tick written) {
-      return drums::rhythmSectionTick(song_.arrangement().sections(), params_, song_.bpm(),
-                                      written);
+      return drums::rhythmSectionTick(song_.arrangement().sections(), params_, written);
     });
     removeComfortClashesAgainstReference(song_.guitar(), song_.vocal(), *harmony_context_);
     removeComfortClashesAgainstReference(song_.guitar(), song_.motif(), *harmony_context_);
@@ -1337,12 +1335,7 @@ std::vector<Generator::VocalClash> Generator::detectVocalAccompanimentClashes() 
         int actual_interval = std::abs(static_cast<int>(v_pitch) - static_cast<int>(a_pitch));
         Tick overlap_start = std::max(v_start, a_start);
         Tick overlap_duration = std::min(v_end, a_end) - overlap_start;
-        // An onset the rhythm grid plays ahead of the vocal's release is the feel, not a pair.
-        const bool grid_made_overlap =
-            a_start > v_start && a_start >= drums::rhythmSectionTick(song_.arrangement().sections(),
-                                                                     params_, song_.bpm(), v_end);
         bool is_dissonant =
-            !grid_made_overlap &&
             !isToleratedMelodicTension(actual_interval, overlap_duration, v_pitch, a_pitch,
                                        overlap_start, TrackRole::Vocal, tc.role) &&
             isClashingPair(v_pitch, TrackRole::Vocal, a_pitch, tc.role, harmony_context_.get(),

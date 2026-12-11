@@ -104,49 +104,6 @@ Tick getSwingOffsetContinuous(DrumGrooveFeel groove, Tick subdivision, SectionTy
   return swingOffsetForEighth(swing_amount);
 }
 
-// ============================================================================
-// Time Feel Implementation
-// ============================================================================
-
-Tick applyTimeFeel(Tick base_tick, TimeFeel feel, uint16_t bpm) {
-  if (feel == TimeFeel::OnBeat) {
-    return base_tick;
-  }
-
-  // Calculate offset in ticks based on target milliseconds and BPM
-  // At 120 BPM: 1 beat = 500ms, 1 tick = 500/480 ms ≈ 1.04ms
-  // For laid back: +10ms = +9-10 ticks at 120 BPM
-  // For pushed: -7ms = -6-7 ticks at 120 BPM
-  // Scale with BPM: faster tempo means a larger tick offset for the same ms
-
-  // ticks_per_ms = (TICKS_PER_BEAT * bpm) / 60000
-  // offset_ticks = offset_ms * ticks_per_ms = offset_ms * TICKS_PER_BEAT * bpm / 60000
-  // Simplified: offset_ticks = offset_ms * bpm / 125 (since 60000/480 = 125)
-
-  int offset_ticks = 0;
-  switch (feel) {
-    case TimeFeel::LaidBack:
-      // +10ms equivalent: relaxed, behind the beat
-      offset_ticks = static_cast<int>((10 * bpm) / 125);
-      break;
-    case TimeFeel::Pushed:
-      // -7ms equivalent: driving, ahead of the beat
-      offset_ticks = -static_cast<int>((7 * bpm) / 125);
-      break;
-    case TimeFeel::Triplet:
-      // Triplet grid quantization is not applied here; onsets stay on the base tick.
-      return base_tick;
-    default:
-      break;
-  }
-
-  // Ensure we don't go negative
-  if (offset_ticks < 0 && static_cast<Tick>(-offset_ticks) > base_tick) {
-    return 0;
-  }
-  return base_tick + offset_ticks;
-}
-
 void generateDrumsTrack(MidiTrack& track, const Song& song, const GeneratorParams& params,
                         std::mt19937& rng) {
   // Delegate to unified implementation without vocal sync

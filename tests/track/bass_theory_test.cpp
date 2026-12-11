@@ -1292,20 +1292,25 @@ TEST_F(BassChordToneTest, RhythmLockNonChordToneRatioAcrossSeeds) {
 }
 
 TEST_F(BassChordToneTest, CollisionAvoidanceShouldPreferChordTones) {
+  // The ranking is asked at every bass onset that is not an approach note,
+  // since a generated song carries no non-approach non-chord tone to ask it at.
   Generator gen;
   gen.generate(params_);
-
-  const auto& song = gen.getSong();
   const auto& harmony = gen.getHarmonyContext();
-
-  auto non_chord_tones = findNonChordToneNotes(song, harmony);
 
   int candidate_analysis_count = 0;
   int chord_tone_preferred_count = 0;
   int non_chord_tone_preferred_count = 0;
 
-  for (const auto& info : non_chord_tones) {
-    if (info.is_approach_note) continue;
+  for (const auto& note : gen.getSong().bass().notes()) {
+    if (note.start_tick % TICKS_PER_BAR >= 3 * TICKS_PER_BEAT) continue;
+    NonChordToneInfo info;
+    info.tick = note.start_tick;
+    info.bar = note.start_tick / TICKS_PER_BAR;
+    info.beat = (note.start_tick % TICKS_PER_BAR) / TICKS_PER_BEAT + 1;
+    info.chord_degree = harmony.getChordDegreeAt(note.start_tick);
+    const ChordTones sounding = harmony.getChordTonesAt(note.start_tick);
+    info.chord_tones.assign(sounding.begin(), sounding.end());
 
     uint8_t root_pitch = static_cast<uint8_t>(degreeToRoot(info.chord_degree, Key::C));
     while (root_pitch > BASS_HIGH) root_pitch -= 12;
