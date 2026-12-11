@@ -106,23 +106,12 @@ TEST_F(Midi2WriterTest, SameTickEventsWriteNoteOffThenCCThenNoteOn) {
   EXPECT_LT(cc, note_on);
 }
 
-TEST_F(Midi2WriterTest, BuildClipPreservesPitchBendAndTrackName) {
+TEST_F(Midi2WriterTest, BuildClipPreservesTrackName) {
   MidiTrack track;
   track.addNote(NoteEventBuilder::create(0, 480, 60, 100));
-  track.addPitchBend(120, 2048);
 
   writer_.buildClip(track, "Lead", VOCAL_CH, VOCAL_PROG, 120, Key::C);
   const auto data = writer_.toBytes();
-
-  const uint32_t expected_bend = ump::makePitchBend(0, VOCAL_CH, 10240);
-  bool found_bend = false;
-  for (size_t offset = 8; offset + 3 < data.size(); offset += 4) {
-    const uint32_t word = (static_cast<uint32_t>(data[offset]) << 24) |
-                          (static_cast<uint32_t>(data[offset + 1]) << 16) |
-                          (static_cast<uint32_t>(data[offset + 2]) << 8) | data[offset + 3];
-    if (word == expected_bend) found_bend = true;
-  }
-  EXPECT_TRUE(found_bend);
 
   const auto payload = collectSysEx8Payload(data);
   const std::string payload_text(payload.begin(), payload.end());

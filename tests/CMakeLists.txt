@@ -93,7 +93,6 @@ set(TEST_SOURCES
   core/harmonic_rhythm_subdivision_test.cpp
   core/swing_quantize_test.cpp
   core/exit_pattern_test.cpp
-  core/pitch_bend_test.cpp
   core/secondary_dominant_test.cpp
   core/slash_chord_test.cpp
   core/motif_motion_test.cpp

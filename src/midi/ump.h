@@ -93,9 +93,6 @@ uint32_t makeProgramChange(uint8_t group, uint8_t channel, uint8_t program);
 // Returns: [MT=2][Group][Status=B][Channel][CC#][Value]
 uint32_t makeControlChange(uint8_t group, uint8_t channel, uint8_t cc, uint8_t value);
 
-// Build MIDI 1.0 Channel Voice Pitch Bend message (14-bit unsigned value).
-uint32_t makePitchBend(uint8_t group, uint8_t channel, uint16_t value);
-
 // Build Delta Clockstamp message (32-bit UMP, utility message)
 // Returns: [MT=0][Group][Status=4][0][Ticks:16]
 // For ticks > 0xFFFF, use writeDeltaClockstampLarge

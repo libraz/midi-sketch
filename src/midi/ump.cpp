@@ -38,14 +38,6 @@ uint32_t makeControlChange(uint8_t group, uint8_t channel, uint8_t cc, uint8_t v
          (0xB << 20) | ((channel & 0x0F) << 16) | ((cc & 0x7F) << 8) | (value & 0x7F);
 }
 
-uint32_t makePitchBend(uint8_t group, uint8_t channel, uint16_t value) {
-  value = std::min<uint16_t>(value, 0x3FFF);
-  const uint8_t lsb = value & 0x7F;
-  const uint8_t msb = (value >> 7) & 0x7F;
-  return (static_cast<uint32_t>(MessageType::Midi1ChannelVoice) << 28) | ((group & 0x0F) << 24) |
-         (0xE << 20) | ((channel & 0x0F) << 16) | (static_cast<uint32_t>(lsb) << 8) | msb;
-}
-
 uint32_t makeDeltaClockstamp(uint8_t group, uint16_t ticks) {
   // [MT=0:4][Group:4][Status=4:4][0:4][Ticks:16]
   // Status 0x4 = Delta Clockstamp (JR Clock)

@@ -1495,7 +1495,6 @@ TEST(VocalPhysicsParamsTest, UltraVocaloidNoPhysics) {
   auto params = getVocalPhysicsParams(VocalStylePreset::UltraVocaloid);
   EXPECT_FLOAT_EQ(params.timing_scale, 0.0f);
   EXPECT_FLOAT_EQ(params.breath_scale, 0.0f);
-  EXPECT_FLOAT_EQ(params.pitch_bend_scale, 0.0f);
   EXPECT_FALSE(params.requires_breath);
   EXPECT_EQ(params.max_phrase_bars, 255);  // Essentially no forced breath
 }
@@ -1507,8 +1506,6 @@ TEST(VocalPhysicsParamsTest, VocaloidPartialPhysics) {
   EXPECT_LT(params.timing_scale, 1.0f);
   EXPECT_GT(params.breath_scale, 0.0f);
   EXPECT_LT(params.breath_scale, 1.0f);
-  EXPECT_GT(params.pitch_bend_scale, 0.0f);
-  EXPECT_LT(params.pitch_bend_scale, 1.0f);
   EXPECT_TRUE(params.requires_breath);
 }
 
@@ -1517,7 +1514,6 @@ TEST(VocalPhysicsParamsTest, StandardFullPhysics) {
   auto params = getVocalPhysicsParams(VocalStylePreset::Standard);
   EXPECT_FLOAT_EQ(params.timing_scale, 1.0f);
   EXPECT_FLOAT_EQ(params.breath_scale, 1.0f);
-  EXPECT_FLOAT_EQ(params.pitch_bend_scale, 1.0f);
   EXPECT_TRUE(params.requires_breath);
   EXPECT_EQ(params.max_phrase_bars, 8);
 }
@@ -1525,9 +1521,8 @@ TEST(VocalPhysicsParamsTest, StandardFullPhysics) {
 TEST(VocalPhysicsParamsTest, BalladEnhancedPhysics) {
   // Ballad should have enhanced human physics (more expressive)
   auto params = getVocalPhysicsParams(VocalStylePreset::Ballad);
-  EXPECT_GT(params.timing_scale, 1.0f);      // More timing variation
-  EXPECT_GT(params.breath_scale, 1.0f);      // Longer breaths
-  EXPECT_GT(params.pitch_bend_scale, 1.0f);  // More pitch expression
+  EXPECT_GT(params.timing_scale, 1.0f);  // More timing variation
+  EXPECT_GT(params.breath_scale, 1.0f);  // Longer breaths
   EXPECT_TRUE(params.requires_breath);
   EXPECT_LT(params.max_phrase_bars, 8);  // Shorter phrases for emotional phrasing
 }
@@ -1537,15 +1532,13 @@ TEST(VocalPhysicsParamsTest, IdolReducedPhysics) {
   auto params = getVocalPhysicsParams(VocalStylePreset::Idol);
   EXPECT_LT(params.timing_scale, 1.0f);
   EXPECT_LT(params.breath_scale, 1.0f);
-  EXPECT_LT(params.pitch_bend_scale, 1.0f);
   EXPECT_TRUE(params.requires_breath);
 }
 
-TEST(VocalPhysicsParamsTest, RockStandardTimingStrongerBend) {
-  // Rock should have standard timing but stronger pitch expression
+TEST(VocalPhysicsParamsTest, RockKeepsStandardTiming) {
+  // Rock keeps standard timing
   auto params = getVocalPhysicsParams(VocalStylePreset::Rock);
   EXPECT_FLOAT_EQ(params.timing_scale, 1.0f);
-  EXPECT_GT(params.pitch_bend_scale, 1.0f);  // More aggressive pitch expression
   EXPECT_TRUE(params.requires_breath);
 }
 

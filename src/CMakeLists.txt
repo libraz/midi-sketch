@@ -46,7 +46,6 @@ set(MIDISKETCH_CORE_SOURCES
   core/euclidean_rhythm.cpp
   core/emotion_curve.cpp
   core/swing_quantize.cpp
-  core/pitch_bend_curves.cpp
   core/note_creator.cpp
   core/post_processing_pipeline.cpp
   core/note_timeline_utils.cpp

@@ -635,15 +635,14 @@ enum class VocalStylePreset : uint8_t;
 /// @brief Vocal physics scaling parameters.
 ///
 /// Controls how much human singing physics are applied to vocal generation.
-/// Human singers have natural timing delays for high notes, breath pauses,
-/// and pitch instability. Vocaloid and UltraVocaloid styles reduce these
+/// Human singers have natural timing delays for high notes and breath pauses.
+/// Vocaloid and UltraVocaloid styles reduce these
 /// effects for a more mechanical, precise sound.
 struct VocalPhysicsParams {
-  float timing_scale = 1.0f;      ///< Timing delay scale (0=mechanical, 1=human)
-  float breath_scale = 1.0f;      ///< Breath duration scale
-  float pitch_bend_scale = 1.0f;  ///< Pitch bend depth scale
-  bool requires_breath = true;    ///< Whether breath gaps are meaningful
-  uint8_t max_phrase_bars = 8;    ///< Maximum bars before forced breath
+  float timing_scale = 1.0f;    ///< Timing delay scale (0=mechanical, 1=human)
+  float breath_scale = 1.0f;    ///< Breath duration scale
+  bool requires_breath = true;  ///< Whether breath gaps are meaningful
+  uint8_t max_phrase_bars = 8;  ///< Maximum bars before forced breath
 };
 
 /// @brief Get vocal physics parameters for a given vocal style.
@@ -666,19 +665,19 @@ inline VocalPhysicsParams getVocalPhysicsParams(VocalStylePreset style) {
 
   switch (style_val) {
     case 3:  // UltraVocaloid - completely mechanical, no human physics
-      return {0.0f, 0.0f, 0.0f, false, 255};
+      return {0.0f, 0.0f, false, 255};
     case 2:  // Vocaloid - 50% human physics imitation
-      return {0.5f, 0.3f, 0.5f, true, 12};
+      return {0.5f, 0.3f, true, 12};
     case 5:  // Ballad - enhanced human expression
-      return {1.2f, 1.3f, 1.1f, true, 4};
+      return {1.2f, 1.3f, true, 4};
     case 4:  // Idol - slightly more agile
-      return {0.8f, 0.8f, 0.7f, true, 6};
+      return {0.8f, 0.8f, true, 6};
     case 6:  // Rock - standard with stronger dynamics
-      return {1.0f, 0.9f, 1.2f, true, 8};
+      return {1.0f, 0.9f, true, 8};
     case 13:  // KPop - agile, moderate expression
-      return {0.9f, 0.7f, 0.8f, true, 6};
+      return {0.9f, 0.7f, true, 6};
     default:  // Standard, Auto, CityPop, Anime, extended styles
-      return {1.0f, 1.0f, 1.0f, true, 8};
+      return {1.0f, 1.0f, true, 8};
   }
 }
 

@@ -74,7 +74,7 @@ void Midi2Writer::writeTrackData(const MidiTrack& track, uint8_t group, uint8_t 
     ump::writeUint32BE(data_, ump::makeProgramChange(group, channel, program));
   }
 
-  // Convert notes, controllers, and pitch bends to one UMP event stream.
+  // Convert notes and controllers to one UMP event stream.
   struct Event {
     Tick time;
     uint8_t type;
@@ -82,8 +82,7 @@ void Midi2Writer::writeTrackData(const MidiTrack& track, uint8_t group, uint8_t 
     uint8_t data2;
   };
   std::vector<Event> events;
-  events.reserve(track.notes().size() * 2 + track.ccEvents().size() +
-                 track.pitchBendEvents().size());
+  events.reserve(track.notes().size() * 2 + track.ccEvents().size());
 
   const bool percussive = isPercussionChannel(channel);
   std::vector<SerializedNote> serialized;
@@ -105,11 +104,6 @@ void Midi2Writer::writeTrackData(const MidiTrack& track, uint8_t group, uint8_t 
   for (const auto& cc_evt : track.ccEvents()) {
     events.push_back({cc_evt.tick, 0xB0, cc_evt.cc, cc_evt.value});
   }
-  for (const auto& bend : track.pitchBendEvents()) {
-    const uint16_t value = static_cast<uint16_t>(bend.value + 8192);
-    events.push_back({bend.tick, 0xE0, static_cast<uint8_t>(value & 0x7F),
-                      static_cast<uint8_t>((value >> 7) & 0x7F)});
-  }
 
   // Sort events by time, with note-off before CC before note-on at same time.
   // This ensures proper handling of overlapping notes with same pitch:
@@ -127,12 +121,10 @@ void Midi2Writer::writeTrackData(const MidiTrack& track, uint8_t group, uint8_t 
           return 0;
         case 0xB0:
           return 1;
-        case 0xE0:
-          return 2;
         case 0x90:
-          return 3;
+          return 2;
         default:
-          return 3;
+          return 2;
       }
     };
     return type_order(a.type) < type_order(b.type);
@@ -152,10 +144,6 @@ void Midi2Writer::writeTrackData(const MidiTrack& track, uint8_t group, uint8_t 
       ump::writeUint32BE(data_, ump::makeNoteOff(group, channel, evt.data1, evt.data2));
     } else if (evt.type == 0xB0) {
       ump::writeUint32BE(data_, ump::makeControlChange(group, channel, evt.data1, evt.data2));
-    } else if (evt.type == 0xE0) {
-      const uint16_t value =
-          static_cast<uint16_t>(evt.data1) | (static_cast<uint16_t>(evt.data2) << 7);
-      ump::writeUint32BE(data_, ump::makePitchBend(group, channel, value));
     }
   }
 }
