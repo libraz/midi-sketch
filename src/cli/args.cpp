@@ -432,7 +432,7 @@ void printUsage(const char* program) {
   std::cout << "  --skip-vocal      Skip vocal in initial generation (for BGM-first workflow)\n";
   std::cout << "  --vocal-attitude N  Vocal attitude (0-2); the allowed set depends on the\n";
   std::cout << "                    style. 0=Clean prefers chord tones, 1=Expressive adds\n";
-  std::cout << "                    tensions and pitch bends, 2=Raw uses every scale tone;\n";
+  std::cout << "                    tensions, 2=Raw uses every scale tone;\n";
   std::cout << "                    skeleton-path phrases give 0 and 1 the same notes\n";
   std::cout << "  --vocal-low N     Vocal range low (internal C-major pitch, sounding = pitch\n";
   std::cout << "                    + key; default 60)\n";

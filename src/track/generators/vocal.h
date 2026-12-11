@@ -85,11 +85,10 @@ class VocalGenerator : public TrackBase {
 
   /// @brief Apply final post-processing to all collected vocal notes.
   /// @param notes All vocal notes collected from all sections
-  /// @param track MIDI track for pitch bend expression output
+  /// @param track MIDI track that receives the finished notes
   /// @param song Song for section arrangement data
   /// @param params Generation parameters
   /// @param harmony Harmony context for collision checks
-  /// @param rng Random number generator
   /// @param velocity_scale Velocity scaling factor
   /// @param effective_vocal_low Overall effective vocal low bound
   /// @param effective_vocal_high Overall effective vocal high bound
@@ -105,7 +104,7 @@ class VocalGenerator : public TrackBase {
 
   void postProcessVocalNotes(std::vector<NoteEvent>& notes, MidiTrack& track, const Song& song,
                              const GeneratorParams& params, IHarmonyContext& harmony,
-                             std::mt19937& rng, float velocity_scale, uint8_t effective_vocal_low,
+                             float velocity_scale, uint8_t effective_vocal_low,
                              uint8_t effective_vocal_high,
                              const std::vector<SectionCeiling>& section_ceilings,
                              std::vector<PhraseStart> phrase_starts,

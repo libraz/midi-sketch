@@ -318,9 +318,8 @@ export class SongConfigBuilder {
    * Set vocal attitude
    *
    * Clean prefers chord tones where a pitch is chosen from candidates, Expressive adds
-   * fallback tensions and pitch-bend expression, Raw allows all scale tones. Melodies built
-   * on the skeleton path pick pitches without the attitude, so Clean and Expressive can
-   * yield the same notes there.
+   * fallback tensions, Raw allows all scale tones. Melodies built on the skeleton path pick
+   * pitches without the attitude, so Clean and Expressive can yield the same notes there.
    *
    * @param attitude 0=Clean, 1=Expressive, 2=Raw
    */

@@ -36,10 +36,10 @@ export interface SongConfig {
   /** Add a short refrain repeat before the final chorus in implicit timed RhythmLock. */
   shortRefrainReturn?: boolean;
   /**
-   * Vocal attitude: 0=Clean (chord tones preferred, no pitch bends), 1=Expressive (adds
-   * fallback tensions and pitch bends), 2=Raw (all scale tones, stronger bends). It only
-   * changes notes where a pitch is chosen from a candidate set (locked-rhythm and fallback
-   * paths); skeleton-path phrases give Clean and Expressive the same notes.
+   * Vocal attitude: 0=Clean (chord tones preferred), 1=Expressive (adds fallback tensions),
+   * 2=Raw (all scale tones). It only changes notes where a pitch is chosen from a candidate
+   * set (locked-rhythm and fallback paths); skeleton-path phrases give Clean and Expressive
+   * the same notes.
    */
   vocalAttitude: number;
   /** Enable drums */

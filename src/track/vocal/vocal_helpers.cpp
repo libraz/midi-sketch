@@ -544,7 +544,6 @@ int copyHeadBars(std::vector<NoteEvent>& notes, Tick section_start, Tick offset,
     returned.duration = match->note.duration;
     returned.velocity = match->note.velocity;
     returned.is_syllabic_subdivision = match->note.is_syllabic_subdivision;
-    returned.bend_decisions = match->note.bend_decisions;
     returned.phrase_close = match->note.phrase_close;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     if (returned.note != note.note) {

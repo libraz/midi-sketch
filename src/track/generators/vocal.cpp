@@ -24,7 +24,6 @@
 #include "core/note_creator.h"
 #include "core/note_source.h"
 #include "core/note_timeline_utils.h"
-#include "core/pitch_bend_curves.h"
 #include "core/pitch_utils.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
@@ -55,8 +54,7 @@
 namespace midisketch {
 
 // Note: enforceVocalPitchConstraints, breakConsecutiveSamePitch,
-// breakSameDirectionLeapChains,
-// decideVocalPitchBends and renderVocalPitchBends are in track/vocal/vocal_post_process.cpp
+// and breakSameDirectionLeapChains are in track/vocal/vocal_post_process.cpp
 
 // ============================================================================
 // Rhythm Lock Support
@@ -185,7 +183,7 @@ MelodyDesigner::SectionContext VocalGenerator::buildSectionContext(
   // Drive feel for timing and syncopation modulation
   sctx.drive_feel = params.drive_feel;
 
-  // Vocal style for physics parameters (breath, timing, pitch bend)
+  // Vocal style for physics parameters (breath, timing)
   sctx.vocal_style = params.vocal_style;
 
   // Syllabic subdivision parameters
@@ -320,8 +318,8 @@ CachedRhythmPattern* VocalGenerator::resolveRhythmLock(
 
 void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, MidiTrack& track,
                                            const Song& song, const GeneratorParams& params,
-                                           IHarmonyContext& harmony, std::mt19937& rng,
-                                           float velocity_scale, uint8_t effective_vocal_low,
+                                           IHarmonyContext& harmony, float velocity_scale,
+                                           uint8_t effective_vocal_low,
                                            uint8_t effective_vocal_high,
                                            const std::vector<SectionCeiling>& section_ceilings,
                                            std::vector<PhraseStart> phrase_starts,
@@ -658,8 +656,6 @@ void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, Mi
   // Add notes to track
   // Note: Registration with HarmonyContext is handled by Coordinator after generateFullTrack()
   // to avoid double registration and ensure MidiTrack and HarmonyContext are in sync
-  // The gestures are drawn here; the generator renders them from the finished notes.
-  decideVocalPitchBends(all_notes, params, rng);
 
   // The chorus returns to its hook at the midpoint. Nothing after this writes a
   // vocal pitch, so what the head sings here is what the return sings.
@@ -1467,8 +1463,8 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   // This ensures consistent behavior and avoids double-modulation.
 
   // Final post-processing: sustain, groove, overlaps, breath, merge, velocity,
-  // pitch constraints, same-pitch breaks, and pitch bend expressions
-  postProcessVocalNotes(all_notes, track, song, params, harmony, rng, velocity_scale,
+  // pitch constraints and same-pitch breaks
+  postProcessVocalNotes(all_notes, track, song, params, harmony, velocity_scale,
                         effective_vocal_low, effective_vocal_high, section_ceilings,
                         std::move(phrase_starts), ctx.motif_track);
 }

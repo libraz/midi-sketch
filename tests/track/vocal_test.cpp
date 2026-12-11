@@ -3043,63 +3043,6 @@ TEST_F(VocalTest, MinimumDurationAcrossMultipleSeeds) {
 }
 
 // ============================================================================
-// Pitch Bend Expression Tests
-// ============================================================================
-
-TEST_F(VocalTest, ExpressiveAttitudeGeneratesPitchBends) {
-  // Expressive bends 50% of phrase starts and 40% of phrase ends, so a song
-  // with many phrases has bends.
-  params_.structure = StructurePattern::FullPop;
-  params_.seed = 99887;
-  params_.vocal_attitude = VocalAttitude::Expressive;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& vocal = gen.getSong().vocal();
-  ASSERT_FALSE(vocal.notes().empty());
-  EXPECT_GT(vocal.pitchBendEvents().size(), 0u) << "Expressive vocal must carry pitch bends";
-}
-
-TEST_F(VocalTest, RawAttitudeGeneratesMorePitchBends) {
-  // Raw bends more often than Expressive (80%/70% vs 50%/40%), so over a set of
-  // seeds it carries more bends in total.
-  params_.structure = StructurePattern::FullPop;
-  size_t raw_bends = 0;
-  size_t expressive_bends = 0;
-  for (uint32_t seed : {55667u, 99887u, 12345u, 777u, 31337u}) {
-    params_.seed = seed;
-    for (VocalAttitude attitude : {VocalAttitude::Raw, VocalAttitude::Expressive}) {
-      params_.vocal_attitude = attitude;
-      Generator gen;
-      gen.generate(params_);
-      const auto& vocal = gen.getSong().vocal();
-      ASSERT_FALSE(vocal.notes().empty()) << "seed " << seed;
-      (attitude == VocalAttitude::Raw ? raw_bends : expressive_bends) +=
-          vocal.pitchBendEvents().size();
-    }
-  }
-  ASSERT_GT(expressive_bends, 0u) << "Expressive vocals must carry pitch bends";
-  EXPECT_GT(raw_bends, expressive_bends);
-}
-
-TEST_F(VocalTest, CleanAttitudeDoesNotGeneratePitchBends) {
-  // Clean attitude should NOT generate pitch bend expressions
-  params_.structure = StructurePattern::FullPop;
-  params_.seed = 77889;
-  params_.vocal_attitude = VocalAttitude::Clean;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& vocal = gen.getSong().vocal();
-  EXPECT_FALSE(vocal.notes().empty());
-  EXPECT_TRUE(vocal.pitchBendEvents().empty())
-      << "Clean attitude should not generate pitch bends, but found "
-      << vocal.pitchBendEvents().size();
-}
-
-// ============================================================================
 // Occurrence-dependent phrase variation and embellishment density
 // ============================================================================
 
@@ -3423,153 +3366,6 @@ TEST(PhraseVariationNewTypes, NewVariationsAppearInSelection) {
 TEST(PhraseVariationNewTypes, VariationTypeCountMatchesEnum) {
   // Verify kVariationTypeCount matches the actual number of non-Exact values
   EXPECT_EQ(kVariationTypeCount, 11);
-}
-
-// ============================================================================
-// Section-aware vibrato and portamento pitch bend tests
-// ============================================================================
-
-TEST_F(VocalTest, ChorusVibratoWiderThanVerse) {
-  // Chorus sections get 1.5x vibrato depth, Bridge gets 1.3x.
-  // Verify that pitch bend amplitudes in Chorus are larger than in Verse.
-  params_.structure = StructurePattern::FullPop;
-  params_.seed = 12345;
-  params_.vocal_attitude = VocalAttitude::Expressive;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& vocal = gen.getSong().vocal();
-  EXPECT_FALSE(vocal.notes().empty());
-
-  const auto& bends = vocal.pitchBendEvents();
-  EXPECT_FALSE(bends.empty()) << "Expressive attitude should produce pitch bends";
-
-  // Classify pitch bends by section type
-  const auto& sections = gen.getSong().arrangement().sections();
-  int16_t max_chorus_amplitude = 0;
-  int16_t max_verse_amplitude = 0;
-
-  for (const auto& bend : bends) {
-    int16_t amplitude = static_cast<int16_t>(std::abs(bend.value));
-    for (const auto& sec : sections) {
-      if (bend.tick >= sec.start_tick && bend.tick < sec.endTick()) {
-        if (sec.type == SectionType::Chorus) {
-          max_chorus_amplitude = std::max(max_chorus_amplitude, amplitude);
-        } else if (sec.type == SectionType::A) {
-          max_verse_amplitude = std::max(max_verse_amplitude, amplitude);
-        }
-        break;
-      }
-    }
-  }
-
-  // With 1.5x multiplier on Chorus vibrato, chorus max amplitude should exceed verse
-  // Note: Due to stochastic note generation, this may not always hold for every seed
-  // Allow 1% tolerance since phrase timing variations can cause marginal differences
-  if (max_chorus_amplitude > 0 && max_verse_amplitude > 0) {
-    int16_t tolerance =
-        std::max(static_cast<int16_t>(1), static_cast<int16_t>(max_verse_amplitude / 100));
-    EXPECT_GE(max_chorus_amplitude + tolerance, max_verse_amplitude)
-        << "Chorus vibrato (1.5x) should produce equal or larger bend amplitudes than Verse";
-  } else {
-    // At minimum, we must have bends in chorus sections
-    EXPECT_GT(max_chorus_amplitude, 0) << "Chorus sections should have vibrato pitch bends";
-  }
-}
-
-TEST_F(VocalTest, RawAttitudePortamentoGeneratesPitchBends) {
-  // Raw attitude has 50% portamento probability for close intervals.
-  // Try multiple seeds to find one with sufficient portamento candidates.
-  int total_portamento_candidates = 0;
-  int total_bends = 0;
-
-  for (int seed : {33445, 12345, 55667, 77889, 99001}) {
-    params_.structure = StructurePattern::FullPop;
-    params_.seed = seed;
-    params_.vocal_attitude = VocalAttitude::Raw;
-
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& vocal = gen.getSong().vocal();
-    ASSERT_TRUE(test::hasNotes(vocal, "vocal")) << "seed " << seed;
-
-    const auto& notes = vocal.notes();
-    for (size_t idx = 0; idx + 1 < notes.size(); ++idx) {
-      Tick this_end = notes[idx].start_tick + notes[idx].duration;
-      Tick gap =
-          (notes[idx + 1].start_tick > this_end) ? (notes[idx + 1].start_tick - this_end) : 0;
-      int abs_diff =
-          std::abs(static_cast<int>(notes[idx + 1].note) - static_cast<int>(notes[idx].note));
-      if (abs_diff > 0 && abs_diff <= 5 && gap < TICK_EIGHTH) {
-        ++total_portamento_candidates;
-      }
-    }
-    total_bends += static_cast<int>(vocal.pitchBendEvents().size());
-  }
-
-  // Across 5 seeds, Raw attitude should produce portamento candidates and bends
-  EXPECT_GT(total_portamento_candidates, 0)
-      << "Raw attitude across 5 seeds should have portamento candidates";
-  EXPECT_GT(total_bends, 0) << "Raw attitude with portamento candidates should produce pitch bends";
-}
-
-TEST_F(VocalTest, ExpressivePortamentoGlideHasCenterReset) {
-  // Verify that portamento glides end with a center reset at the next note start,
-  // preventing pitch offset from leaking into subsequent notes.
-  // Test across multiple seeds to ensure robustness.
-  int total_center_resets = 0;
-  int total_bends = 0;
-
-  for (int seed : {44556, 12345, 78901}) {
-    params_.structure = StructurePattern::FullPop;
-    params_.seed = seed;
-    params_.vocal_attitude = VocalAttitude::Expressive;
-
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& vocal = gen.getSong().vocal();
-    const auto& bends = vocal.pitchBendEvents();
-    total_bends += static_cast<int>(bends.size());
-
-    const auto& notes = vocal.notes();
-    std::set<Tick> note_starts;
-    for (const auto& note : notes) {
-      note_starts.insert(note.start_tick);
-    }
-
-    for (const auto& bend : bends) {
-      if (bend.value == PitchBend::kCenter && note_starts.count(bend.tick) > 0) {
-        ++total_center_resets;
-      }
-    }
-  }
-
-  // Expressive attitude produces scoop-up, fall-off, vibrato, and portamento.
-  // All of these insert center resets at note boundaries.
-  EXPECT_GT(total_bends, 0) << "Expressive attitude should produce pitch bends across 3 seeds";
-  EXPECT_GT(total_center_resets, 0)
-      << "Pitch bend expressions should include center resets at note starts "
-      << "(from portamento/fall-off resets)";
-}
-
-TEST_F(VocalTest, CleanAttitudeNoPortamento) {
-  // Clean attitude (< Expressive) should skip all pitch bend expressions
-  // including the new portamento feature.
-  params_.structure = StructurePattern::FullPop;
-  params_.seed = 55667;
-  params_.vocal_attitude = VocalAttitude::Clean;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& vocal = gen.getSong().vocal();
-  EXPECT_FALSE(vocal.notes().empty());
-  EXPECT_TRUE(vocal.pitchBendEvents().empty())
-      << "Clean attitude should not generate any pitch bends (including portamento), but found "
-      << vocal.pitchBendEvents().size();
 }
 
 // ============================================================================
@@ -4547,7 +4343,7 @@ TEST(VocalLeadInTest, ALeadInIsWrittenUnderItsHookRatherThanClampedUnderIt) {
 }  // namespace midisketch
 
 // ============================================================================
-// Breath before a phrase, held runs and pitch-bend glides
+// Breath before a phrase and held runs
 // ============================================================================
 
 #include "core/note_source.h"
@@ -4752,34 +4548,6 @@ TEST(HeldRunTest, MovesTheWholeRunOrNothing) {
   const uint8_t held = notes[1].note;
   EXPECT_FALSE(moveHeldRun(notes, 1, 30, 1, 55, 84, harmony, TransformStepType::IntervalFix));
   for (size_t k = 1; k <= 4; ++k) EXPECT_EQ(notes[k].note, held);
-}
-
-TEST_F(VocalBreathGenerationTest, PortamentoNeverSaturatesTheBendRange) {
-  // A glide is written only for a step the +/-2 semitone bend range can reach,
-  // so a saturated bend value only ever appears on a whole-step glide.
-  params_.vocal_attitude = VocalAttitude::Raw;
-  size_t bends = 0;
-  for (uint32_t seed : {11u, 12u, 13u, 14u}) {
-    params_.seed = seed;
-    Generator gen;
-    gen.generate(params_);
-    const auto& vocal = gen.getSong().vocal();
-    bends += vocal.pitchBendEvents().size();
-    for (const auto& bend : vocal.pitchBendEvents()) {
-      if (bend.value != PitchBend::kMax && bend.value != PitchBend::kMin) continue;
-      bool whole_step_glide = false;
-      const auto& notes = vocal.notes();
-      for (size_t i = 0; i + 1 < notes.size(); ++i) {
-        const Tick end = notes[i].start_tick + notes[i].duration;
-        if (bend.tick + TICK_SIXTEENTH < end || bend.tick > end) continue;
-        if (std::abs(static_cast<int>(notes[i + 1].note) - static_cast<int>(notes[i].note)) == 2) {
-          whole_step_glide = true;
-        }
-      }
-      EXPECT_TRUE(whole_step_glide) << "seed " << seed << ": saturated bend at " << bend.tick;
-    }
-  }
-  ASSERT_GT(bends, 0u);
 }
 
 TEST(VocalIntroPickupTest, ArrangementPassesKeepThePickupSungOverAScheduledIntro) {

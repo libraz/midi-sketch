@@ -1,6 +1,6 @@
 /**
  * @file vocal_post_process.h
- * @brief Vocal post-processing: pitch constraints, monotony breaking, pitch bend.
+ * @brief Vocal post-processing: pitch constraints and monotony breaking.
  *
  * Extracted from vocal.cpp to improve modularity and testability.
  */
@@ -9,7 +9,6 @@
 #define MIDISKETCH_TRACK_VOCAL_VOCAL_POST_PROCESS_H
 
 #include <cstdint>
-#include <random>
 #include <vector>
 
 #include "core/basic_types.h"
@@ -22,7 +21,6 @@ struct GeneratorParams;
 struct NoteEvent;
 struct Section;
 class IHarmonyContext;
-class MidiTrack;
 
 /// @brief Apply pitch enforcement and interval fixes to vocal notes.
 /// @param all_notes All generated notes
@@ -99,28 +97,6 @@ void breakSameDirectionLeapChains(std::vector<NoteEvent>& all_notes, const IHarm
 void resolveNotesTheChordRefuses(std::vector<NoteEvent>& all_notes, const IHarmonyContext& harmony,
                                  uint8_t vocal_low, const std::vector<Section>* sections = nullptr,
                                  uint8_t ctx_max_leap = 9);
-
-/// @brief Draw which pitch-bend gestures each vocal note carries.
-///
-/// Records the draws in NoteEvent::bend_decisions and writes no event. Draws
-/// nothing below VocalAttitude::Expressive or for a style with no pitch bend.
-/// @param notes Vocal notes in onset order
-/// @param params Generation parameters
-/// @param rng Random number generator
-void decideVocalPitchBends(std::vector<NoteEvent>& notes, const GeneratorParams& params,
-                           std::mt19937& rng);
-
-/// @brief Replace the track's pitch bends with the gestures its notes carry.
-///
-/// A gesture is written only where the note still meets the condition it was
-/// drawn under, so the bends describe the notes as they are now. A glide
-/// reaches the next note's pitch exactly: it is written only for steps inside
-/// the +/-2 semitone bend range, and no vibrato bend falls inside its window.
-/// @param track Vocal track
-/// @param params Generation parameters
-/// @param sections Song sections for section-type aware vibrato (nullptr to skip)
-void renderVocalPitchBends(MidiTrack& track, const GeneratorParams& params,
-                           const std::vector<Section>* sections = nullptr);
 
 }  // namespace midisketch
 

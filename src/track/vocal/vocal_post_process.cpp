@@ -1,6 +1,6 @@
 /**
  * @file vocal_post_process.cpp
- * @brief Vocal post-processing: pitch constraints, monotony breaking, pitch bend.
+ * @brief Vocal post-processing: pitch constraints and monotony breaking.
  *
  * Extracted from vocal.cpp to improve modularity and testability.
  */
@@ -9,19 +9,14 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 #include "core/chord_utils.h"
 #include "core/i_harmony_context.h"
-#include "core/midi_track.h"
 #include "core/note_source.h"
 #include "core/note_timeline_utils.h"
-#include "core/pitch_bend_curves.h"
 #include "core/pitch_utils.h"
-#include "core/rng_util.h"
 #include "core/structure.h"
 #include "core/timing_constants.h"
-#include "core/velocity.h"
 #include "track/melody/melody_utils.h"
 #include "track/vocal/vocal_recitation.h"
 
@@ -400,168 +395,6 @@ void resolveNotesTheChordRefuses(std::vector<NoteEvent>& all_notes, const IHarmo
       note.recordPitchMove(TransformStepType::ChordToneSnap, before, note.note);
 #endif
       break;
-    }
-  }
-}
-
-namespace {
-
-constexpr Tick kPhraseGapThreshold = TICKS_PER_BEAT;
-constexpr Tick kVibratoMinDuration = TICKS_PER_BEAT / 2;
-constexpr Tick kVibratoDelay = TICKS_PER_BEAT / 4;
-/// The bend range PitchBend::kSemitone assumes; no RPN 0 widens it.
-constexpr int kBendRangeSemitones = 2;
-
-bool hasBend(const NoteEvent& note, BendDecision decision) {
-  return (note.bend_decisions & static_cast<uint8_t>(decision)) != 0;
-}
-
-bool vocalBendsEnabled(const GeneratorParams& params, const VocalPhysicsParams& physics) {
-  return params.vocal_attitude >= VocalAttitude::Expressive && physics.pitch_bend_scale > 0.0f;
-}
-
-/// One vocal note between its neighbours, read the way both the draw and the render read it.
-struct BendSite {
-  const NoteEvent* prev;
-  const NoteEvent& note;
-  const NoteEvent* next;
-
-  Tick end() const { return note.start_tick + note.duration; }
-  bool phraseStart() const {
-    return prev == nullptr ||
-           note.start_tick - (prev->start_tick + prev->duration) >= kPhraseGapThreshold;
-  }
-  bool phraseEnd() const {
-    return next == nullptr || next->start_tick - end() >= kPhraseGapThreshold;
-  }
-  bool takesScoop() const { return phraseStart() && note.duration >= TICK_EIGHTH; }
-  bool takesFall() const { return phraseEnd() && note.duration >= TICK_HALF; }
-  bool takesVibrato() const { return note.duration >= kVibratoMinDuration && !phraseEnd(); }
-  int stepToNext() const { return static_cast<int>(next->note) - static_cast<int>(note.note); }
-  /// A close note follows without a breath: where a glide is drawn.
-  bool takesGlideDraw() const {
-    if (next == nullptr) return false;
-    const Tick gap = next->start_tick > end() ? next->start_tick - end() : 0;
-    const int step = std::abs(stepToNext());
-    return step > 0 && step <= 5 && gap < TICK_EIGHTH;
-  }
-  /// A drawn glide the bend range can carry to the next pitch.
-  bool takesGlide() const {
-    return takesGlideDraw() && std::abs(stepToNext()) <= kBendRangeSemitones &&
-           note.duration > TICK_SIXTEENTH;
-  }
-};
-
-}  // namespace
-
-void decideVocalPitchBends(std::vector<NoteEvent>& notes, const GeneratorParams& params,
-                           std::mt19937& rng) {
-  const VocalPhysicsParams physics = getVocalPhysicsParams(params.vocal_style);
-  if (!vocalBendsEnabled(params, physics)) return;
-
-  const bool raw = params.vocal_attitude == VocalAttitude::Raw;
-  const float scale = physics.pitch_bend_scale;
-  for (size_t idx = 0; idx < notes.size(); ++idx) {
-    const BendSite site{idx > 0 ? &notes[idx - 1] : nullptr, notes[idx],
-                        idx + 1 < notes.size() ? &notes[idx + 1] : nullptr};
-    uint8_t drawn = 0;
-    auto draw = [&](BendDecision decision, float probability) {
-      if (rng_util::rollProbability(rng, probability * scale)) {
-        drawn |= static_cast<uint8_t>(decision);
-      }
-    };
-    if (site.takesScoop()) draw(BendDecision::Scoop, raw ? 0.8f : 0.5f);
-    if (site.takesFall()) draw(BendDecision::Fall, raw ? 0.7f : 0.4f);
-    if (site.takesVibrato()) draw(BendDecision::Vibrato, raw ? 0.7f : 0.5f);
-    if (site.takesGlideDraw()) draw(BendDecision::Glide, raw ? 0.5f : 0.3f);
-    notes[idx].bend_decisions = drawn;
-  }
-}
-
-void renderVocalPitchBends(MidiTrack& track, const GeneratorParams& params,
-                           const std::vector<Section>* sections) {
-  track.clearPitchBend();
-  const VocalPhysicsParams physics = getVocalPhysicsParams(params.vocal_style);
-  if (!vocalBendsEnabled(params, physics)) return;
-
-  std::vector<const NoteEvent*> line;
-  line.reserve(track.notes().size());
-  for (const auto& note : track.notes()) line.push_back(&note);
-  std::stable_sort(line.begin(), line.end(), [](const NoteEvent* lhs, const NoteEvent* rhs) {
-    return lhs->start_tick < rhs->start_tick;
-  });
-
-  const bool raw = params.vocal_attitude == VocalAttitude::Raw;
-  const float scale = physics.pitch_bend_scale;
-  for (size_t idx = 0; idx < line.size(); ++idx) {
-    const NoteEvent& note = *line[idx];
-    if (note.bend_decisions == 0) continue;
-    const BendSite site{idx > 0 ? line[idx - 1] : nullptr, note,
-                        idx + 1 < line.size() ? line[idx + 1] : nullptr};
-
-    if (hasBend(note, BendDecision::Scoop) && site.takesScoop()) {
-      const int depth = static_cast<int>((raw ? -40 : -25) * scale);
-      if (depth != 0) {
-        for (const auto& bend :
-             PitchBendCurves::generateAttackBend(note.start_tick, depth, TICK_SIXTEENTH)) {
-          track.addPitchBend(bend.tick, bend.value);
-        }
-      }
-    }
-
-    if (hasBend(note, BendDecision::Fall) && site.takesFall()) {
-      const int depth = static_cast<int>((raw ? -100 : -60) * scale);
-      if (depth != 0) {
-        for (const auto& bend : PitchBendCurves::generateFallOff(site.end(), depth, TICK_EIGHTH)) {
-          track.addPitchBend(bend.tick, bend.value);
-        }
-        track.addPitchBend(site.end() + TICK_SIXTEENTH, PitchBend::kCenter);
-      }
-    }
-
-    // Written after the glide below, so a glide owns its own window.
-    std::vector<PitchBendEvent> vibrato_bends;
-    if (hasBend(note, BendDecision::Vibrato) && site.takesVibrato()) {
-      int depth = static_cast<int>((raw ? 25 : 15) * scale);
-      // Chorus and Bridge get a wider vibrato.
-      if (sections != nullptr) {
-        for (const auto& sec : *sections) {
-          if (note.start_tick >= sec.start_tick && note.start_tick < sec.endTick()) {
-            if (sec.type == SectionType::Chorus) {
-              depth = static_cast<int>(depth * 1.5f);
-            } else if (sec.type == SectionType::Bridge) {
-              depth = static_cast<int>(depth * 1.3f);
-            }
-            break;
-          }
-        }
-      }
-      const Tick vibrato_duration = note.duration - kVibratoDelay;
-      if (depth > 0 && vibrato_duration >= TICKS_PER_BEAT / 4) {
-        vibrato_bends =
-            PitchBendCurves::generateVibrato(note.start_tick + kVibratoDelay, vibrato_duration,
-                                             depth, raw ? 5.0f : 5.5f, params.bpm);
-      }
-    }
-
-    Tick glide_start = std::numeric_limits<Tick>::max();
-    if (hasBend(note, BendDecision::Glide) && site.takesGlide()) {
-      // Over the last sixteenth of the note, back to centre as the next begins.
-      glide_start = site.end() - TICK_SIXTEENTH;
-      const int16_t target =
-          std::clamp(static_cast<int16_t>(site.stepToNext() * PitchBend::kSemitone),
-                     PitchBend::kMin, PitchBend::kMax);
-      constexpr int kGlideSteps = 4;
-      const Tick step_size = TICK_SIXTEENTH / kGlideSteps;
-      for (int step = 0; step <= kGlideSteps; ++step) {
-        const float ratio = static_cast<float>(step) / static_cast<float>(kGlideSteps);
-        track.addPitchBend(glide_start + step * step_size, static_cast<int16_t>(target * ratio));
-      }
-      track.addPitchBend(site.next->start_tick, PitchBend::kCenter);
-    }
-
-    for (const auto& bend : vibrato_bends) {
-      if (bend.tick < glide_start) track.addPitchBend(bend.tick, bend.value);
     }
   }
 }
