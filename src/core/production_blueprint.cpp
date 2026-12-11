@@ -1957,7 +1957,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         true,   // intro_bass
         80,     // intro_stagger_percent (8-bar intro, full effect)
         // euclidean_drums_percent: the euclidean kick path excludes four-on-floor,
-        // so here this only reaches the euclidean snare and the ghost notes
+        // so here this only reaches the euclidean snare
         70,
         PercussionPolicy::Full,                     // percussion_policy (funky, full percussion)
         false,                                      // addictive_mode

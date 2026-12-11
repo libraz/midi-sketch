@@ -12,7 +12,6 @@
 #include "core/timing_constants.h"
 #include "track/drums.h"
 #include "track/drums/drum_constants.h"
-#include "track/drums/ghost_notes.h"
 
 namespace midisketch {
 namespace drums {
@@ -131,32 +130,6 @@ void generateSnareForBeat(MidiTrack& track, const BeatContext& beat_ctx,
       }
     } else if (params.snare_prob >= 1.0f) {
       addDrumNote(track, snare_tick, EIGHTH, SD);
-    }
-  }
-}
-
-void generateGhostNotesForBeat(MidiTrack& track, const BeatContext& beat_ctx,
-                               const GhostBeatParams& params) {
-  auto ghost_positions = selectGhostPositions(beat_ctx.mood, beat_ctx.rng);
-  float ghost_prob =
-      getGhostDensity(beat_ctx.mood, beat_ctx.section_type, params.backing_density, beat_ctx.bpm);
-
-  if (params.use_euclidean) {
-    ghost_prob *= params.groove_ghost_density;
-  }
-  ghost_prob *= params.density_scale;
-
-  for (auto pos : ghost_positions) {
-    int sixteenth_in_beat = (pos == GhostPosition::E) ? 1 : 3;
-    float pos_prob = getGhostProbabilityAtPosition(beat_ctx.beat, sixteenth_in_beat, beat_ctx.mood);
-
-    if (rng_util::rollProbability(beat_ctx.rng, ghost_prob * pos_prob)) {
-      // Draw kept so the random stream is unchanged; a later step removes it.
-      (void)rng_util::rollFloat(beat_ctx.rng, 0.85f, 1.15f);
-
-      Tick ghost_offset = (pos == GhostPosition::E) ? SIXTEENTH : (SIXTEENTH * 3);
-
-      addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick + ghost_offset), SIXTEENTH, SD);
     }
   }
 }

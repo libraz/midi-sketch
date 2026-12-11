@@ -32,7 +32,6 @@
 #include "track/drums/drum_constants.h"
 #include "track/drums/drum_track_generator.h"
 #include "track/drums/fill_generator.h"
-#include "track/drums/ghost_notes.h"
 #include "track/drums/hihat_control.h"
 #include "track/drums/kick_patterns.h"
 #include "track/drums/percussion_generator.h"
@@ -305,34 +304,6 @@ TEST_F(DrumsTest, DifferentMoodsProduceDifferentPatterns) {
   // Different moods may produce different patterns or densities
   EXPECT_FALSE(track1.notes().empty());
   EXPECT_FALSE(track2.notes().empty());
-}
-
-TEST(DrumBeatProcessorTest, GhostNotesCanFollowBackbeats) {
-  drums::GhostBeatParams params{BackingDensity::Normal, false, 1.0f, 1.0f};
-  const drums::GrooveGrid grid;
-
-  for (uint8_t beat : {1, 3}) {
-    int generated = 0;
-    for (uint32_t seed = 0; seed < 100; ++seed) {
-      std::mt19937 rng(seed);
-      MidiTrack track;
-      drums::BeatContext context{static_cast<Tick>(beat * TICKS_PER_BEAT),
-                                 beat,
-                                 SectionType::Chorus,
-                                 Mood::EnergeticDance,
-                                 120,
-                                 0,
-                                 4,
-                                 grid,
-                                 rng};
-
-      drums::generateGhostNotesForBeat(track, context, params);
-      generated += static_cast<int>(track.notes().size());
-    }
-
-    EXPECT_GT(generated, 0) << "Ghost notes should be possible after backbeat "
-                            << static_cast<int>(beat + 1);
-  }
 }
 
 // ============================================================================
@@ -1272,19 +1243,6 @@ TEST(DrumTrackRegressionTest, SectionTimeFeelOverridesMoodAndClampsPushedDownbea
     EXPECT_EQ(pushed_kicks[i],
               on_beat_kicks[i] > pushed_offset ? on_beat_kicks[i] - pushed_offset : 0u);
   }
-}
-
-// ============================================================================
-// C2: adjustGhostDensityForBPM - Ghost density adapts to tempo
-// ============================================================================
-
-TEST_F(DrumsTest, GhostDensitySparserAtHighBPM) {
-  // At BPM >= 160, ghost-note probability should be reduced to prevent
-  // cluttering. Whole-track low-velocity snare counts also include fills,
-  // which intentionally do not follow the groove-ghost density policy.
-  float slow = drums::getGhostDensity(Mood::CityPop, SectionType::B, BackingDensity::Normal, 80);
-  float fast = drums::getGhostDensity(Mood::CityPop, SectionType::B, BackingDensity::Normal, 180);
-  EXPECT_GT(slow, fast);
 }
 
 // ============================================================================
@@ -3707,7 +3665,7 @@ TEST(DrumDensityTest, SectionDensityPercentScalesDrumEvents) {
 
 TEST(DrumRoleTest, SnareSilencingRolesEmitNoSnareFamilyNotes) {
   // A role with zero snare probability has to silence every path that can write
-  // a snare drum, including the ghost layer and the pre-chorus buildup. Ambient
+  // a snare drum, including the pre-chorus buildup. Ambient
   // keeps its cross-stick, so only the snare drum itself is checked there.
   for (DrumRole role : {DrumRole::FXOnly, DrumRole::Minimal, DrumRole::Ambient}) {
     if (drums::getDrumRoleSnareProbability(role) > 0.0f) continue;
@@ -3751,6 +3709,80 @@ TEST(DrumRoleTest, SnareSilencingRolesEmitNoSnareFamilyNotes) {
                                  << " leaked " << snare_family << " snare-family notes";
     }
   }
+}
+
+TEST(DrumSnarePlacementTest, NoSnareOnTheEAndASixteenthsOutsideFills) {
+  // The groove writes snares on beat onsets only. Fills are the one place a
+  // snare may land on a "1e" or "1a" sixteenth: the last bar of a section that
+  // hands over to a fill, from the section's fill start beat onwards.
+  Section verse(SectionType::B);
+  verse.name = "B";
+  verse.start_tick = 0;
+  verse.bars = 4;
+  verse.track_mask = TrackMask::Drums;
+
+  Section chorus1(SectionType::Chorus);
+  chorus1.name = "Chorus";
+  chorus1.start_tick = verse.endTick();
+  chorus1.bars = 4;
+  chorus1.track_mask = TrackMask::Drums;
+
+  Section chorus2(SectionType::Chorus);
+  chorus2.name = "Chorus";
+  chorus2.start_tick = chorus1.endTick();
+  chorus2.bars = 4;
+  chorus2.track_mask = TrackMask::Drums;
+
+  const std::vector<Section> sections = {verse, chorus1, chorus2};
+  Song song;
+  song.setArrangement(Arrangement(sections));
+
+  // Half-width of the window around the nominal "e" (120) and "a" (360) that
+  // swing and time feel can move a sixteenth within.
+  constexpr Tick kWindow = 60;
+  auto on_e_or_a = [](Tick in_beat) {
+    constexpr Tick kE = TICKS_PER_BEAT / 4;
+    constexpr Tick kA = 3 * TICKS_PER_BEAT / 4;
+    const bool near_e = in_beat + kWindow >= kE && in_beat <= kE + kWindow;
+    const bool near_a = in_beat + kWindow >= kA && in_beat <= kA + kWindow;
+    return near_e || near_a;
+  };
+
+  int snares_checked = 0;
+  for (Mood mood : {Mood::EnergeticDance, Mood::IdolPop, Mood::CityPop, Mood::ModernPop}) {
+    drums::DrumGenerationParams params{};
+    params.mood = mood;
+    params.bpm = 120;
+    params.blueprint_id = 0;
+    params.composition_style = CompositionStyle::MelodyLead;
+    params.paradigm = GenerationParadigm::Traditional;
+
+    for (uint32_t seed = 1; seed <= 16; ++seed) {
+      std::mt19937 rng(seed);
+      MidiTrack track;
+      drums::generateDrumsTrackImpl(track, song, params, rng);
+
+      for (const auto& note : track.notes()) {
+        if (note.note != SNARE) continue;
+        ++snares_checked;
+
+        bool in_fill = false;
+        for (size_t idx = 0; idx + 1 < sections.size(); ++idx) {
+          const Section& section = sections[idx];
+          const Tick last_bar_start = section.endTick() - TICKS_PER_BAR;
+          const Tick fill_start =
+              last_bar_start + drums::getFillStartBeat(section.energy) * TICKS_PER_BEAT;
+          if (note.start_tick >= fill_start && note.start_tick < section.endTick()) in_fill = true;
+        }
+        if (in_fill) continue;
+
+        EXPECT_FALSE(on_e_or_a(note.start_tick % TICKS_PER_BEAT))
+            << "mood " << static_cast<int>(mood) << " seed " << seed << ": snare at tick "
+            << note.start_tick << " sits on an e/a sixteenth outside a fill";
+      }
+    }
+  }
+  EXPECT_GT(snares_checked, 0);
 }
 
 // ============================================================================
@@ -4038,7 +4070,7 @@ TEST(DrumStyleTest, TrapPlaysAHalfTimeBackbeat) {
     for (const auto& note : track.notes()) {
       if (note.note != SNARE && note.note != drums::SIDESTICK) continue;
       const Tick in_bar = note.start_tick % TICKS_PER_BAR;
-      if (in_bar % TICKS_PER_BEAT != 0) continue;  // Ghost notes are not the backbeat
+      if (in_bar % TICKS_PER_BEAT != 0) continue;  // Only beat onsets are the backbeat
       if (in_bar / TICKS_PER_BEAT == 2) {
         ++on_beat3;
       } else {
@@ -4107,7 +4139,7 @@ TEST(FillTypeEnergyTest, MediumEnergyUsesExistingSectionLogic) {
   }
 
   // Medium energy into Chorus: should get the existing to_chorus selection,
-  // which includes SnareTomCombo, TomDescend, GhostToAccent, HiHatChoke, etc.
+  // which includes SnareTomCombo, TomDescend, SnareSixteenthsToEighths, HiHatChoke, etc.
   EXPECT_GT(medium_fills.size(), 1u) << "Medium energy should produce varied fills";
 }
 
@@ -4146,10 +4178,18 @@ TEST(FillTypeEnergyTest, HighEnergyUsesExistingSectionLogic) {
 // cannot be added without every content property below covering it.
 const std::vector<FillType>& allFillTypes() {
   static const std::vector<FillType> kFillTypes = {
-      FillType::SnareRoll,     FillType::TomDescend,       FillType::TomAscend,
-      FillType::SnareTomCombo, FillType::SimpleCrash,      FillType::LinearFill,
-      FillType::GhostToAccent, FillType::BDSnareAlternate, FillType::HiHatChoke,
-      FillType::TomShuffle,    FillType::BreakdownFill,    FillType::SnareDottedPickup,
+      FillType::SnareRoll,
+      FillType::TomDescend,
+      FillType::TomAscend,
+      FillType::SnareTomCombo,
+      FillType::SimpleCrash,
+      FillType::LinearFill,
+      FillType::SnareSixteenthsToEighths,
+      FillType::BDSnareAlternate,
+      FillType::HiHatChoke,
+      FillType::TomShuffle,
+      FillType::BreakdownFill,
+      FillType::SnareDottedPickup,
       FillType::HalfTimeFill,
   };
   return kFillTypes;

@@ -90,7 +90,7 @@ struct EuclideanDrumPattern {
  */
 enum class GrooveTemplate : uint8_t {
   Standard,  ///< Standard pop (kick on 1&3, snare on 2&4)
-  Funk,      ///< 16th note feel, syncopated ghost notes
+  Funk,      ///< 16th note feel, syncopated kick
   Shuffle,   ///< Triplet swing feel
   Bossa,     ///< Bossa nova pattern
   Trap,      ///< Hi-hat roll centered, sparse kick
@@ -105,10 +105,9 @@ enum class GrooveTemplate : uint8_t {
  * The least-significant bit (LSB/bit 0) is step 0.
  */
 struct FullGroovePattern {
-  uint16_t kick;          ///< Kick drum pattern
-  uint16_t snare;         ///< Snare drum pattern
-  uint16_t hihat;         ///< Hi-hat pattern
-  uint8_t ghost_density;  ///< Ghost note density (0-100%)
+  uint16_t kick;   ///< Kick drum pattern
+  uint16_t snare;  ///< Snare drum pattern
+  uint16_t hihat;  ///< Hi-hat pattern
 };
 
 /**

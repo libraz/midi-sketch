@@ -23,7 +23,6 @@
 #include "track/drums/beat_processors.h"
 #include "track/drums/drum_constants.h"
 #include "track/drums/fill_generator.h"
-#include "track/drums/ghost_notes.h"
 #include "track/drums/hihat_control.h"
 #include "track/drums/kick_patterns.h"
 #include "track/drums/percussion_generator.h"
@@ -296,19 +295,6 @@ DrumSectionContext computeSectionContext(const Section& section, const DrumGener
     ctx.hh_level = adjustHiHatSparser(ctx.hh_level);
   }
 
-  // Ghost notes
-  ctx.use_ghost_notes = (section.type == SectionType::B || section.type == SectionType::Chorus ||
-                         section.type == SectionType::Bridge) &&
-                        ctx.style != DrumStyle::Sparse;
-  if (ctx.is_background_motif) {
-    ctx.use_ghost_notes = false;
-  }
-  // A section whose role silences the snare must not grow snare-family notes
-  // back through the ghost layer.
-  if (getDrumRoleSnareProbability(section.getEffectiveDrumRole()) <= 0.0f) {
-    ctx.use_ghost_notes = false;
-  }
-
   // Ride and hi-hat settings
   ctx.use_ride = shouldUseRideForSection(section.type, ctx.style);
   ctx.motif_open_hh =
@@ -341,10 +327,6 @@ constexpr float kSteadySnarePerBar = 2.0f;
 constexpr float kHalfTimeSnarePerBar = 1.0f;
 constexpr float kFillEventsPerBeat = 3.0f;
 
-/// Expected ghost hits per bar at full ghost density: four beats times the
-/// ghost positions a mood selects, weighted by how often a position fires.
-constexpr float kGhostSlotsPerBar = 2.2f;
-
 /// Events per bar the arc cap keeps in hand, so that the spread of the layers
 /// it cannot predict exactly cannot invert the realized order.
 constexpr float kArcMargin = 1.0f;
@@ -371,20 +353,11 @@ float timekeepingEventsPerBar(HiHatLevel level) {
 /// loop whatever the section context says, so the average has to include them
 /// or a comparison between sections measures the wrong thing.
 float estimateEventsPerBar(const DrumSectionContext& ctx, const std::vector<Section>& sections,
-                           size_t index, const DrumGenerationParams& params) {
-  const Mood mood = params.mood;
-  const uint16_t bpm = params.bpm;
+                           size_t index) {
   const Section& section = sections[index];
   const float bars = std::max(1.0f, static_cast<float>(section.bars));
 
   const float timekeeping = timekeepingEventsPerBar(ctx.hh_level);
-
-  float ghosts = 0.0f;
-  if (ctx.use_ghost_notes) {
-    ghosts = kGhostSlotsPerBar *
-             getGhostDensity(mood, section.type, section.getEffectiveBackingDensity(), bpm) *
-             ctx.density_scale;
-  }
 
   float percussion = 0.0f;
   if (ctx.percussion.tambourine) percussion += 2.0f;
@@ -392,7 +365,7 @@ float estimateEventsPerBar(const DrumSectionContext& ctx, const std::vector<Sect
   if (ctx.percussion.shaker) percussion += ctx.percussion.shaker_16th ? 16.0f : 8.0f;
 
   const float backbeat = (ctx.style == DrumStyle::Trap) ? kHalfTimeSnarePerBar : kSteadySnarePerBar;
-  const float steady = timekeeping + ghosts + percussion + kSteadyKickPerBar + backbeat;
+  const float steady = timekeeping + percussion + kSteadyKickPerBar + backbeat;
   float total = steady * bars;
 
   if (preChorusBreakSectionIndex(sections) == index) {
@@ -416,10 +389,6 @@ float estimateEventsPerBar(const DrumSectionContext& ctx, const std::vector<Sect
 bool thinSectionOneStep(DrumSectionContext& ctx) {
   if (ctx.percussion.shaker && ctx.percussion.shaker_16th) {
     ctx.percussion.shaker_16th = false;
-    return true;
-  }
-  if (ctx.use_ghost_notes) {
-    ctx.use_ghost_notes = false;
     return true;
   }
   if (ctx.hh_level != HiHatLevel::Quarter) {
@@ -472,8 +441,8 @@ std::vector<DrumSectionContext> resolveSectionContexts(const std::vector<Section
     // The estimate stands in for a stochastic pass, so the cap leaves a margin
     // rather than aiming exactly at the chorus and letting the roll decide.
     const float chorus_events =
-        estimateEventsPerBar(contexts[chorus_index], sections, chorus_index, params) - kArcMargin;
-    while (estimateEventsPerBar(contexts[i], sections, i, params) > chorus_events &&
+        estimateEventsPerBar(contexts[chorus_index], sections, chorus_index) - kArcMargin;
+    while (estimateEventsPerBar(contexts[i], sections, i) > chorus_events &&
            thinSectionOneStep(contexts[i])) {
     }
   }
@@ -756,13 +725,6 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
                                      is_intro_first,
                                      bridge_crossstick_timekeeping};
         generateSnareForBeat(track, beat_ctx, snare_params);
-
-        // Ghost notes
-        if (ctx.use_ghost_notes) {
-          GhostBeatParams ghost_params{section.getEffectiveBackingDensity(), use_euclidean,
-                                       groove_pattern.ghost_density / 100.0f, ctx.density_scale};
-          generateGhostNotesForBeat(track, beat_ctx, ghost_params);
-        }
 
         // Hi-hat
         HiHatBeatParams hh_params{section.getEffectiveDrumRole(), bar_has_open_hh, open_hh_beat,

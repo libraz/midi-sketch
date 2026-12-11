@@ -244,8 +244,6 @@ TEST(GrooveTemplateTest, GetGroovePatternReturnsValidPattern) {
   EXPECT_NE(standard.snare, 0);
   // Hi-hat pattern
   EXPECT_NE(standard.hihat, 0);
-  // Ghost density 0-100
-  EXPECT_LE(standard.ghost_density, 100);
 }
 
 TEST(GrooveTemplateTest, SyncopatedTemplatesKeepBeatThreeKickAnchor) {
@@ -279,17 +277,7 @@ TEST(GrooveTemplateTest, AllTemplatesHaveValidPatterns) {
     const auto& pattern = getGroovePattern(tmpl);
     // All templates should have some kick pattern
     EXPECT_NE(pattern.kick, 0) << "Template " << static_cast<int>(tmpl) << " has no kick";
-    // Ghost density should be reasonable
-    EXPECT_LE(pattern.ghost_density, 100) << "Template " << static_cast<int>(tmpl);
   }
-}
-
-TEST(GrooveTemplateTest, FunkHasHigherGhostDensity) {
-  const auto& funk = getGroovePattern(GrooveTemplate::Funk);
-  const auto& standard = getGroovePattern(GrooveTemplate::Standard);
-
-  // Funk should have more ghost notes
-  EXPECT_GT(funk.ghost_density, standard.ghost_density);
 }
 
 TEST(GrooveTemplateTest, TrapHasDenseHiHat) {

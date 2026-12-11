@@ -2,8 +2,8 @@
  * @file beat_processors.h
  * @brief Per-beat drum generation processors.
  *
- * These functions generate individual drum elements (kick, snare, ghost notes,
- * hi-hat) for a single beat. They are called from the main drum generation loop.
+ * These functions generate individual drum elements (kick, snare, hi-hat) for a
+ * single beat. They are called from the main drum generation loop.
  */
 
 #ifndef MIDISKETCH_TRACK_DRUMS_BEAT_PROCESSORS_H
@@ -73,14 +73,6 @@ struct SnareBeatParams {
   bool bridge_crossstick_timekeeping;  ///< Whether sidestick already carries this Bridge beat
 };
 
-/// @brief Ghost note-specific beat parameters.
-struct GhostBeatParams {
-  BackingDensity backing_density;  ///< Backing density setting
-  bool use_euclidean;              ///< Whether using Euclidean rhythms
-  float groove_ghost_density;      ///< Ghost density from groove template
-  float density_scale;             ///< Section note-density scale (0.0-1.0)
-};
-
 /// @brief Hi-hat-specific beat parameters.
 struct HiHatBeatParams {
   DrumRole role;         ///< Drum role
@@ -108,13 +100,6 @@ void generateKickForBeat(MidiTrack& track, const BeatContext& beat_ctx,
 /// @param params Snare-specific parameters
 void generateSnareForBeat(MidiTrack& track, const BeatContext& beat_ctx,
                           const SnareBeatParams& params);
-
-/// @brief Generate ghost notes for a single beat.
-/// @param track Target MIDI track
-/// @param beat_ctx Common beat context
-/// @param params Ghost note-specific parameters
-void generateGhostNotesForBeat(MidiTrack& track, const BeatContext& beat_ctx,
-                               const GhostBeatParams& params);
 
 /// @brief Generate hi-hat for a single beat.
 /// @param track Target MIDI track

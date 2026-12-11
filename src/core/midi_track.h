@@ -41,7 +41,7 @@ struct SerializedNote {
  * - Percussive material (@p percussive true): every note is a discrete strike
  *   whose nominal length only models decay. The earlier strike is truncated at
  *   the next onset so the later one keeps its own note-on. Collapsing these
- *   would delete hi-hat subdivisions and ghost snares from the written groove.
+ *   would delete hi-hat subdivisions and snare rolls from the written groove.
  *
  * Notes sharing a pitch and a start tick cannot be told apart on the wire, so
  * they collapse in both modes.

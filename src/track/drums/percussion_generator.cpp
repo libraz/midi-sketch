@@ -12,10 +12,40 @@
 #include "core/timing_constants.h"
 #include "track/drums/beat_processors.h"
 #include "track/drums/drum_constants.h"
-#include "track/drums/ghost_notes.h"
 
 namespace midisketch {
 namespace drums {
+
+namespace {
+
+/// @brief Row index of a section type in the per-section percussion table.
+int getSectionIndex(SectionType section) {
+  switch (section) {
+    case SectionType::Intro:
+      return 0;
+    case SectionType::A:
+      return 1;
+    case SectionType::B:
+      return 2;
+    case SectionType::Chorus:
+      return 3;
+    case SectionType::Bridge:
+      return 4;
+    case SectionType::Interlude:
+      return 5;
+    case SectionType::Outro:
+      return 6;
+    case SectionType::Chant:
+      return 7;
+    case SectionType::MixBreak:
+      return 8;
+    case SectionType::Drop:
+      return 3;  // Drop uses Chorus-level
+  }
+  return 1;  // Default to A section level
+}
+
+}  // namespace
 
 // Percussion activation table
 // [mood_category][section_index]

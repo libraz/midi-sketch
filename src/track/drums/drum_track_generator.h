@@ -70,7 +70,6 @@ struct DrumSectionContext {
   TimeFeel time_feel = TimeFeel::OnBeat;  ///< Feel shared by every voice in the section
   float density_scale = 1.0f;             ///< Note-density scale from the section density percent
   bool add_crash_accent;
-  bool use_ghost_notes;
   bool use_ride;
   bool motif_open_hh;
   int ohh_bar_interval = 0;

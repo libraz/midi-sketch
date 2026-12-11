@@ -111,7 +111,7 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
         case 6:
           return FillType::TomShuffle;
         default:
-          return FillType::GhostToAccent;
+          return FillType::SnareSixteenthsToEighths;
       }
     }
     switch (choice) {
@@ -121,7 +121,7 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
       case 2:
         return FillType::TomDescend;
       case 3:
-        return FillType::GhostToAccent;
+        return FillType::SnareSixteenthsToEighths;
       case 4:
         return FillType::HiHatChoke;
       case 5:
@@ -140,7 +140,7 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
       case 2:
         return FillType::SimpleCrash;
       case 3:
-        return FillType::GhostToAccent;
+        return FillType::SnareSixteenthsToEighths;
       case 4:
         return FillType::BreakdownFill;
       default:
@@ -177,7 +177,7 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
     case 2:
       return FillType::SnareTomCombo;
     case 3:
-      return FillType::GhostToAccent;
+      return FillType::SnareSixteenthsToEighths;
     case 4:
       return FillType::HiHatChoke;
     case 5:
@@ -305,7 +305,7 @@ bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint
       }
       break;
 
-    case FillType::GhostToAccent:
+    case FillType::SnareSixteenthsToEighths:
       if (beat == 2) {
         add(beat_tick, SIXTEENTH, SD);
         add(beat_tick + SIXTEENTH, SIXTEENTH, SD);

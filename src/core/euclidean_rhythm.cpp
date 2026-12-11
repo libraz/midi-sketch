@@ -183,38 +183,38 @@ uint16_t DrumPatternFactory::getHiHatPattern(BackingDensity density, DrumStyle s
 // ============================================================================
 
 // Pre-defined groove patterns for each template type
-// Pattern format: {kick, snare, hihat, ghost_density}
+// Pattern format: {kick, snare, hihat}
 // All patterns are 16-step bitmasks (1 bar of 16th notes)
 namespace {
 
 constexpr FullGroovePattern GROOVE_PATTERNS[] = {
     // Standard: kick on 1&3, snare on 2&4, 8th note hi-hats
     // Common pop/rock pattern
-    {0x0101, 0x1010, 0x5555, 20},
+    {0x0101, 0x1010, 0x5555},
 
-    // Funk: syncopated kick, dense ghost notes
+    // Funk: syncopated kick
     // Off-beat emphasis for groove
-    {0x0111, 0x1010, 0x5555, 60},
+    {0x0111, 0x1010, 0x5555},
 
     // Shuffle: triplet-based pattern
     // Approximate triplet feel in 16th grid
-    {0x1001, 0x1010, 0x2492, 30},
+    {0x1001, 0x1010, 0x2492},
 
     // Bossa: bossa nova rhythm
     // Latin-influenced pattern
-    {0x2449, 0x0808, 0x5555, 10},
+    {0x2449, 0x0808, 0x5555},
 
     // Trap: sparse kick, dense hi-hat rolls
     // Modern trap style
-    {0x1000, 0x0010, 0xFFFF, 5},
+    {0x1000, 0x0010, 0xFFFF},
 
     // HalfTime: snare on beat 3 only
     // Creates slower feel at same tempo
-    {0x1000, 0x0100, 0x5555, 25},
+    {0x1000, 0x0100, 0x5555},
 
     // Breakbeat: syncopated, energetic
     // Inspired by classic breakbeat patterns
-    {0x0321, 0x0808, 0x5555, 40}};
+    {0x0321, 0x0808, 0x5555}};
 
 // Mood to groove template mapping (24 moods)
 // clang-format off
