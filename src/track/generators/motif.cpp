@@ -1513,13 +1513,13 @@ bool emitMotifNoteStandard(MidiTrack& track, IHarmonyCoordinator& harmony, const
 
   // L4: Add octave doubling for chorus. The +12 layer must not cross the vocal
   // ceiling, so cap it at motif_range_high (already lowered to the local vocal
-  // skyline by the caller).
+  // skyline by the caller). It ends with the note it doubles.
   if (add_octave) {
     int octave_pitch = motif_note->note + 12;
     if (octave_pitch <= std::min<int>(108, motif_range_high)) {
       NoteOptions octave_opts;
       octave_opts.start = absolute_tick;
-      octave_opts.duration = note.duration;
+      octave_opts.duration = motif_note->duration;
       octave_opts.desired_pitch = static_cast<uint8_t>(octave_pitch);
       octave_opts.role = TrackRole::Motif;
       octave_opts.preference = PitchPreference::SkipIfUnsafe;  // Optional layer

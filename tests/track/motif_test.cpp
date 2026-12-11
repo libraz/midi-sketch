@@ -3227,6 +3227,26 @@ TEST(MotifStandardEmitTest, ANoteEndsAtTheChangeOnlyWhenTheNextChordDoesNotHoldI
   }
 }
 
+// The octave above a note is the same pitch class, so it ends where that note ends.
+TEST(MotifStandardEmitTest, AnOctaveDoublingEndsWithTheNoteItDoubles) {
+  const Tick onset = TICKS_PER_BEAT * 3;
+  const Tick written = TICKS_PER_BEAT + TICK_SIXTEENTH;
+  for (const uint8_t pitch : {uint8_t{72}, uint8_t{67}}) {  // C and G over C -> G
+    Song song;
+    HarmonyCoordinator harmony = crossingHarmony(song, 0, 2);
+    ASSERT_EQ(harmony.getNextChordChangeTick(onset), TICKS_PER_BAR);
+
+    MidiTrack track;
+    motif_detail::MotifRepetition repetition;
+    ASSERT_TRUE(motif_detail::emitMotifNoteStandard(
+        track, harmony, NoteEventBuilder::create(0, written, pitch, 90), onset, pitch, true,
+        kCrossingLow, kCrossingHigh, repetition));
+    ASSERT_EQ(track.notes().size(), 2u) << "pitch " << int(pitch) << " was not doubled";
+    EXPECT_EQ(static_cast<int>(track.notes()[1].note), pitch + 12);
+    EXPECT_EQ(track.notes()[1].duration, track.notes()[0].duration) << "pitch " << int(pitch);
+  }
+}
+
 // =============================================================================
 // Riff Articulation
 // =============================================================================
