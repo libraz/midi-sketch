@@ -91,7 +91,7 @@ struct EuclideanDrumPattern {
 enum class GrooveTemplate : uint8_t {
   Standard,  ///< Standard pop (kick on 1&3, snare on 2&4)
   Funk,      ///< 16th note feel, syncopated kick
-  Shuffle,   ///< Triplet swing feel
+  Shuffle,   ///< Hi-hat on every third 16th, written on the 16th grid
   Bossa,     ///< Bossa nova pattern
   Trap,      ///< Hi-hat roll centered, sparse kick
   HalfTime,  ///< Half-time feel (snare on 3)

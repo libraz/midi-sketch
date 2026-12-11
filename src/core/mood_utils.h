@@ -33,7 +33,7 @@ inline bool isDanceOriented(Mood mood) {
   return mood == Mood::EnergeticDance || mood == Mood::IdolPop || mood == Mood::FutureBass;
 }
 
-// Check if mood is jazz-influenced (extended harmonies, swing feel).
+// Check if mood is jazz-influenced (extended harmonies).
 // @param mood Mood to check
 // @returns true if jazz-influenced mood
 inline bool isJazzInfluenced(Mood mood) { return mood == Mood::CityPop; }

@@ -196,8 +196,7 @@ constexpr FullGroovePattern GROOVE_PATTERNS[] = {
     // Off-beat emphasis for groove
     {0x0111, 0x1010, 0x5555},
 
-    // Shuffle: triplet-based pattern
-    // Approximate triplet feel in 16th grid
+    // Shuffle: hi-hat on every third 16th, a written figure on the 16th grid
     {0x1001, 0x1010, 0x2492},
 
     // Bossa: bossa nova rhythm
@@ -225,8 +224,8 @@ constexpr GrooveTemplate MOOD_GROOVE_TEMPLATES[24] = {
     GrooveTemplate::Standard,   // 3: LightRock
     GrooveTemplate::Standard,   // 4: MidPop
     GrooveTemplate::Standard,   // 5: EmotionalPop
-    GrooveTemplate::Shuffle,    // 6: Sentimental (jazzy swing)
-    GrooveTemplate::Shuffle,    // 7: Chill (relaxed swing)
+    GrooveTemplate::Shuffle,    // 6: Sentimental (jazzy)
+    GrooveTemplate::Shuffle,    // 7: Chill (relaxed)
     GrooveTemplate::HalfTime,   // 8: Ballad (half-time feel)
     GrooveTemplate::Funk,       // 9: DarkPop (heavy groove)
     GrooveTemplate::Standard,   // 10: Dramatic
@@ -239,7 +238,7 @@ constexpr GrooveTemplate MOOD_GROOVE_TEMPLATES[24] = {
     GrooveTemplate::Funk,       // 17: Synthwave (driving)
     GrooveTemplate::Trap,       // 18: FutureBass (modern EDM)
     GrooveTemplate::Shuffle,    // 19: CityPop (groove essential)
-    GrooveTemplate::Shuffle,    // 20: RnBNeoSoul (R&B swing)
+    GrooveTemplate::Shuffle,    // 20: RnBNeoSoul (R&B)
     GrooveTemplate::Bossa,      // 21: LatinPop (Latin rhythm)
     GrooveTemplate::HalfTime,   // 22: Trap (half-time feel)
     GrooveTemplate::HalfTime,   // 23: Lofi (half-time chill)

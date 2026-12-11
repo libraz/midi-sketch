@@ -45,10 +45,10 @@ enum class Mood : uint8_t {
   /// Genre expansion moods. Their tempos sit below every blueprint they may draw,
   /// so with bpm = 0 and a drawn blueprint they play at the nearest range edge
   /// (Traditional, 96 BPM); an explicit bpm or blueprint keeps its own tempo.
-  RnBNeoSoul,  ///< R&B/Neo-Soul (85-100 BPM, heavy swing, extended chords)
+  RnBNeoSoul,  ///< R&B/Neo-Soul (85-100 BPM, extended chords)
   LatinPop,    ///< Latin Pop (95 BPM, dembow rhythm, tresillo bass)
   Trap,        ///< Trap (70 BPM half-time, 808 sub-bass, hi-hat rolls)
-  Lofi         ///< Lo-fi (80 BPM, heavy swing)
+  Lofi         ///< Lo-fi (80 BPM)
 };
 
 /// @brief Composition style determines overall musical approach.
