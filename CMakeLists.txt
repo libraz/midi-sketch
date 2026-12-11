@@ -157,9 +157,11 @@ if(ENABLE_COVERAGE AND NOT BUILD_WASM)
     message(STATUS "Found lcov version: ${LCOV_VERSION}")
 
     if(LCOV_VERSION VERSION_GREATER_EQUAL "2.0")
-      set(LCOV_IGNORE_ERRORS --ignore-errors mismatch,gcov,source,unused)
+      # GCC records a gtest TestBody's end line differently in its declaration and
+      # its definition; lcov 2 reports that as a hard 'inconsistent' error.
+      set(LCOV_IGNORE_ERRORS --ignore-errors mismatch,gcov,source,unused,inconsistent)
       set(LCOV_BRANCH_OPT --rc branch_coverage=1)
-      set(GENHTML_IGNORE_ERRORS --ignore-errors source,unmapped)
+      set(GENHTML_IGNORE_ERRORS --ignore-errors source,unmapped,inconsistent)
     else()
       set(LCOV_IGNORE_ERRORS "")
       set(LCOV_BRANCH_OPT --rc lcov_branch_coverage=1)
