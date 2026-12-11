@@ -655,9 +655,9 @@ void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams
                       pattern, section.type, is_last_bar, harmony, &rng,
                       params.paradigm == GenerationParadigm::RhythmSync);
 
-      // Ghost notes for Groove pattern (rhythmic texture)
+      // Draws of the removed ghost layer, kept so the random stream is unchanged.
       if (pattern == BassPattern::Groove) {
-        addBassGhostNotes(track, harmony, bar_start, effective_root, rng);
+        discardBassGhostDraws(track, bar_start, rng);
       }
 
       // 4-bar microvariation: on every 4th bar, apply subtle variation to last note

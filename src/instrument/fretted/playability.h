@@ -38,8 +38,7 @@ enum class PlayingTechnique : uint8_t {
   LetRing,             ///< Let ring [LR]
   Tremolo,             ///< Tremolo picking
   Strum,               ///< Chord strum
-  ChordStrum,          ///< Full chord strum
-  GhostNote            ///< Ghost note (muted) [(x)]
+  ChordStrum           ///< Full chord strum
 };
 
 /// @brief Convert PlayingTechnique to string.
@@ -81,8 +80,6 @@ inline const char* playingTechniqueToString(PlayingTechnique tech) {
       return "strum";
     case PlayingTechnique::ChordStrum:
       return "chord_strum";
-    case PlayingTechnique::GhostNote:
-      return "ghost_note";
   }
   return "unknown";
 }

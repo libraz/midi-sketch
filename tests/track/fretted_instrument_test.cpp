@@ -298,7 +298,6 @@ TEST_F(BassModelTest, TechniquSupport) {
   EXPECT_TRUE(bass_->supportsTechnique(PlayingTechnique::Slap));
   EXPECT_TRUE(bass_->supportsTechnique(PlayingTechnique::Pop));
   EXPECT_TRUE(bass_->supportsTechnique(PlayingTechnique::HammerOn));
-  EXPECT_TRUE(bass_->supportsTechnique(PlayingTechnique::GhostNote));
   EXPECT_FALSE(bass_->supportsTechnique(PlayingTechnique::Strum));
 }
 

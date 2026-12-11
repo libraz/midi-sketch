@@ -52,15 +52,7 @@ class SplitChordBassHarmony : public test::StubHarmonyContext {
     return 0;
   }
 
-  bool isConsonantWithOtherTracks(uint8_t, Tick start, Tick, TrackRole,
-                                  bool = false) const override {
-    return !reject_first_ghost_ || start != TICK_EIGHTH;
-  }
-
-  void rejectFirstGhost() { reject_first_ghost_ = true; }
-
  private:
-  bool reject_first_ghost_ = false;
   bool terminal_degree_is_phantom_tonic_ = false;
 };
 
@@ -563,34 +555,6 @@ TEST_F(BassTest, NostalgicMoodUsesWalkingBass) {
   // Just verify generation succeeds - walking bass is probabilistic
   EXPECT_GT(bass_track.notes().size(), 10u)
       << "Nostalgic mood should have reasonable number of bass notes";
-}
-
-// ============================================================================
-// Ghost Note Tests
-// ============================================================================
-
-TEST_F(BassTest, GhostNotesDeterministicWithSeed) {
-  // Same seed should produce identical ghost notes
-  params_.mood = Mood::CityPop;
-  params_.seed = 12345;
-  params_.drums_enabled = true;
-
-  Generator gen1, gen2;
-  gen1.generate(params_);
-  gen2.generate(params_);
-
-  const auto& track1 = gen1.getSong().bass();
-  const auto& track2 = gen2.getSong().bass();
-
-  ASSERT_EQ(track1.notes().size(), track2.notes().size())
-      << "Same seed should produce same number of bass notes (including ghosts)";
-
-  for (size_t idx = 0; idx < track1.notes().size(); ++idx) {
-    EXPECT_EQ(track1.notes()[idx].start_tick, track2.notes()[idx].start_tick)
-        << "Ghost note timing mismatch at index " << idx;
-    EXPECT_EQ(track1.notes()[idx].velocity, track2.notes()[idx].velocity)
-        << "Ghost note velocity mismatch at index " << idx;
-  }
 }
 
 // ============================================================================
@@ -1334,9 +1298,9 @@ TEST(BassSlapPopWriterTest, KeepsTheOriginalFullBarCellTimingAndTheTrackVelocity
   generateBassBar(track, 0, kC3, kC3, kC3, 0, BassPattern::SlapPop, SectionType::Chorus, false,
                   harmony);
 
-  const Tick expected_starts[] = {0, 240, 360, 480, 720, 960, 1200, 1320, 1440, 1680};
-  const Tick expected_durations[] = {240, 60, 42, 60, 240, 240, 60, 42, 60, 240};
-  ASSERT_EQ(track.notes().size(), 10u);
+  const Tick expected_starts[] = {0, 360, 720, 960, 1320, 1680};
+  const Tick expected_durations[] = {240, 42, 240, 240, 42, 240};
+  ASSERT_EQ(track.notes().size(), 6u);
   for (size_t i = 0; i < track.notes().size(); ++i) {
     EXPECT_EQ(track.notes()[i].start_tick, expected_starts[i]) << "note " << i;
     EXPECT_EQ(track.notes()[i].duration, expected_durations[i]) << "note " << i;
@@ -1360,9 +1324,8 @@ TEST(BassHalfBarWriterTest, SlapPopUsesBothLiveChordCellsAndApproachesTheNextCho
     }
     return nullptr;
   };
-  ASSERT_EQ(track.notes().size(), 10u);
-  const Tick cell_offsets[] = {0, TICK_EIGHTH, TICK_EIGHTH + TICK_SIXTEENTH, TICK_QUARTER,
-                               TICK_QUARTER + TICK_EIGHTH};
+  ASSERT_EQ(track.notes().size(), 6u);
+  const Tick cell_offsets[] = {0, TICK_EIGHTH + TICK_SIXTEENTH, TICK_QUARTER + TICK_EIGHTH};
   for (Tick tick : cell_offsets) {
     EXPECT_NE(note_at(tick), nullptr) << "missing first-half cell at tick " << tick;
   }
@@ -1396,21 +1359,34 @@ TEST(BassHalfBarWriterTest, SlapPopUsesBothLiveChordCellsAndApproachesTheNextCho
   EXPECT_LE(approach->start_tick + approach->duration, TICKS_PER_BAR);
 }
 
-TEST(BassHalfBarWriterTest, UnsafeSlapPopGhostMayDropWhileMainCellRemains) {
+TEST(BassHalfBarWriterTest, SlapPopWritesOnlyRootPopAndFifthPerHalfBar) {
   constexpr uint8_t kC3 = 48;
+  constexpr uint8_t kG3 = 55;
   SplitChordBassHarmony harmony;
-  harmony.rejectFirstGhost();
   MidiTrack track;
   generateBassHalfBar(track, 0, kC3, kC3, SectionType::Chorus, true, harmony, BassPattern::SlapPop);
+  generateBassHalfBar(track, TICK_HALF, kG3, kG3, SectionType::Chorus, false, harmony,
+                      BassPattern::SlapPop);
 
-  const auto has_note_at = [&track](Tick tick) {
-    return std::any_of(track.notes().begin(), track.notes().end(),
-                       [tick](const NoteEvent& note) { return note.start_tick == tick; });
-  };
-  EXPECT_TRUE(has_note_at(0));
-  EXPECT_FALSE(has_note_at(TICK_EIGHTH));
-  EXPECT_TRUE(has_note_at(TICK_EIGHTH + TICK_SIXTEENTH));
-  EXPECT_TRUE(has_note_at(TICK_QUARTER + TICK_EIGHTH));
+  const Tick expected_starts[] = {0,
+                                  TICK_EIGHTH + TICK_SIXTEENTH,
+                                  TICK_QUARTER + TICK_EIGHTH,
+                                  TICK_HALF,
+                                  TICK_HALF + TICK_EIGHTH + TICK_SIXTEENTH,
+                                  TICK_HALF + TICK_QUARTER + TICK_EIGHTH};
+  const Tick expected_durations[] = {TICK_QUARTER / 2, 42, TICK_QUARTER / 2,
+                                     TICK_QUARTER / 2, 42, TICK_QUARTER / 2};
+  ASSERT_EQ(track.notes().size(), 6u);
+  for (size_t i = 0; i < track.notes().size(); ++i) {
+    EXPECT_EQ(track.notes()[i].start_tick, expected_starts[i]) << "note " << i;
+    EXPECT_EQ(track.notes()[i].duration, expected_durations[i]) << "note " << i;
+  }
+  for (Tick cell_start : {Tick{0}, Tick{TICK_HALF}}) {
+    for (const auto& note : track.notes()) {
+      EXPECT_NE(note.start_tick, cell_start + TICK_EIGHTH) << "note on the \"and\" of beat 1";
+      EXPECT_NE(note.start_tick, cell_start + TICK_QUARTER) << "note on beat 2";
+    }
+  }
 }
 
 TEST(BassHalfBarWriterTest, TerminalNonTonicHalfDoesNotApproachPhantomTonic) {

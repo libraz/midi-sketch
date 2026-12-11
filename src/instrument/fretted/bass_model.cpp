@@ -52,13 +52,6 @@ void BassModel::initTechniqueConstraints() {
   tapping_constraints_.preferred_strings = 0xFF;  // All strings
   tapping_constraints_.min_duration = TICK_32ND;
   tapping_constraints_.max_duration = TICK_QUARTER;
-
-  // Ghost note technique: any position
-  ghost_constraints_.min_fret = 0;
-  ghost_constraints_.max_fret = 21;
-  ghost_constraints_.preferred_strings = 0xFF;
-  ghost_constraints_.min_duration = TICK_32ND;
-  ghost_constraints_.max_duration = TICK_EIGHTH;
 }
 
 bool BassModel::supportsTechnique(PlayingTechnique technique) const {
@@ -74,7 +67,6 @@ bool BassModel::supportsTechnique(PlayingTechnique technique) const {
     case PlayingTechnique::Vibrato:
     case PlayingTechnique::Harmonic:
     case PlayingTechnique::PalmMute:
-    case PlayingTechnique::GhostNote:
       return true;
 
     // Limited bend support on bass
@@ -108,9 +100,6 @@ TechniqueConstraints BassModel::getTechniqueConstraints(PlayingTechnique techniq
 
     case PlayingTechnique::Tapping:
       return tapping_constraints_;
-
-    case PlayingTechnique::GhostNote:
-      return ghost_constraints_;
 
     case PlayingTechnique::Bend:
     case PlayingTechnique::BendRelease: {
@@ -217,13 +206,6 @@ float BassModel::scorePosition(const FretPosition& pos, const HandPosition& curr
       // Strong preference for higher strings
       if (pos.string < 2) {
         score += 20.0f;  // Heavier penalty for low strings
-      }
-      break;
-
-    case PlayingTechnique::GhostNote:
-      // Ghost notes work better on lower frets (muted sound)
-      if (pos.fret == 0) {
-        score += 5.0f;  // Avoid open strings for ghost notes
       }
       break;
 

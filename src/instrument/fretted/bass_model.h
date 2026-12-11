@@ -3,7 +3,7 @@
  * @brief Bass guitar physical model with slap/pop technique support.
  *
  * Implements IFrettedInstrument for 4/5/6-string bass guitars with
- * bass-specific techniques including slap, pop, and ghost notes.
+ * bass-specific techniques including slap and pop.
  */
 
 #ifndef MIDISKETCH_TRACK_FRETTED_BASS_MODEL_H
@@ -16,7 +16,7 @@ namespace midisketch {
 /// @brief Bass guitar physical model.
 ///
 /// Supports 4, 5, and 6-string bass configurations with standard tunings.
-/// Provides bass-specific technique constraints for slap, pop, and ghost notes.
+/// Provides bass-specific technique constraints for slap and pop.
 class BassModel : public FrettedInstrumentBase {
  public:
   /// @brief Construct a bass model with default intermediate skill level.
@@ -85,7 +85,6 @@ class BassModel : public FrettedInstrumentBase {
   TechniqueConstraints pop_constraints_;
   TechniqueConstraints harmonic_constraints_;
   TechniqueConstraints tapping_constraints_;
-  TechniqueConstraints ghost_constraints_;
 };
 
 }  // namespace midisketch

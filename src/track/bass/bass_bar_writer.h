@@ -71,13 +71,10 @@ void generateBassHalfBar(MidiTrack& track, Tick half_start, uint8_t root, uint8_
                          SectionType section, bool is_first_half, IHarmonyContext& harmony,
                          BassPattern pattern = BassPattern::RootFifth, bool steady_cell = false);
 
-/// @brief Add ghost notes on weak 16th subdivisions for rhythmic texture.
+/// @brief Make the random draws the removed bass ghost-note layer made, writing nothing.
 ///
-/// Ghost notes sit between the main notes on the odd 16ths and are barely
-/// audible; they are the rhythmic feel of funk and groove playing rather than
-/// pitches anyone hears.
-void addBassGhostNotes(MidiTrack& track, IHarmonyContext& harmony, Tick bar_start, uint8_t root,
-                       std::mt19937& rng);
+/// Keeps the bass random stream unchanged; a later step removes it.
+void discardBassGhostDraws(const MidiTrack& track, Tick bar_start, std::mt19937& rng);
 
 /// @brief Apply microvariation to the last note of the bar for rhythm variety.
 ///

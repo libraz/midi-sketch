@@ -358,25 +358,14 @@ uint8_t getBassRoot(int8_t degree, Key key) {
   return clampBass(root);
 }
 
-// Add ghost notes (very quiet muted notes) on weak 16th subdivisions for rhythmic texture.
-// Ghost notes are placed between main notes on odd 16th positions (the "e" and "a" of each beat).
-// They are barely audible but add rhythmic feel typical of funk/groove bass playing.
-void addBassGhostNotes(MidiTrack& track, IHarmonyContext& harmony, Tick bar_start, uint8_t root,
-                       std::mt19937& rng) {
-  constexpr Tick SIXTEENTH = TICK_SIXTEENTH;
+// Draws of the removed ghost-note layer, kept so the random stream is unchanged; a later step
+// removes them. The overlap test stays because it decides whether the velocity draw happens.
+void discardBassGhostDraws(const MidiTrack& track, Tick bar_start, std::mt19937& rng) {
+  for (int pos = 1; pos < 16; pos += 2) {
+    Tick tick = bar_start + pos * TICK_SIXTEENTH;
 
-  // Check each 16th position in the bar (16 positions total)
-  for (int pos = 0; pos < 16; ++pos) {
-    Tick tick = bar_start + pos * SIXTEENTH;
-
-    // Ghost notes only on odd 16th positions: the "e" and "a" of each beat
-    // (positions 1, 3, 5, 7, 9, 11, 13, 15)
-    if (pos % 2 == 0) continue;
-
-    // 40% probability per eligible position
     if (rng_util::rollRange(rng, 0, 99) >= 40) continue;
 
-    // Check it does not overlap with existing notes in the track
     bool overlaps = false;
     for (const auto& existing : track.notes()) {
       if (existing.start_tick <= tick && existing.start_tick + existing.duration > tick) {
@@ -386,24 +375,7 @@ void addBassGhostNotes(MidiTrack& track, IHarmonyContext& harmony, Tick bar_star
     }
     if (overlaps) continue;
 
-    // Draw kept so the random stream is unchanged; a later step removes it.
     (void)rng_util::rollRange(rng, 25, 35);
-
-    // Use root note for ghost (dead note / muted string effect)
-    // SkipIfUnsafe: ghost notes are optional, skip if collision
-    NoteOptions opts;
-    opts.start = tick;
-    opts.duration = SIXTEENTH;
-    opts.desired_pitch = separateFromVocalDoubling(
-        harmony, avoidChordClashAtTick(harmony, root, tick), tick, SIXTEENTH);
-    opts.role = TrackRole::Bass;
-    opts.preference = PitchPreference::SkipIfUnsafe;
-    opts.range_low = BASS_LOW;
-    opts.range_high = BASS_HIGH;
-    opts.register_to_harmony = true;
-    opts.source = NoteSource::BassPattern;
-
-    createNoteAndAdd(track, harmony, opts);
   }
 }
 
@@ -839,35 +811,19 @@ void generateSlapPopPattern(const BassBarContext& ctx) {
                       ctx.octave, approach);
 }
 
-void addSlapPopGhost(MidiTrack& track, IHarmonyContext& harmony, Tick start, uint8_t root) {
-  NoteOptions opts;
-  opts.start = start;
-  opts.duration = static_cast<Tick>(TICK_EIGHTH * 0.25f);
-  opts.desired_pitch = separateFromVocalDoubling(
-      harmony, avoidChordClashAtTick(harmony, root, opts.start), opts.start, opts.duration);
-  opts.role = TrackRole::Bass;
-  opts.preference = PitchPreference::SkipIfUnsafe;
-  opts.range_low = BASS_LOW;
-  opts.range_high = BASS_HIGH;
-  opts.register_to_harmony = true;
-  opts.source = NoteSource::BassPattern;
-  createNoteAndAdd(track, harmony, opts);
-}
-
-/// Write the five-note SlapPop cell that spans two beats.
+/// Write the three-note SlapPop cell that spans two beats: slap root, short
+/// octave pop, and a fifth or approach on the final offbeat.
 ///
 /// The fifth or approach on the final offbeat is supplied by the caller because
 /// the next harmonic target is different for each half-bar.
 void generateSlapPopCell(MidiTrack& track, IHarmonyContext& harmony, Tick cell_start, uint8_t root,
                          uint8_t chord_root, uint8_t octave, uint8_t final_pitch) {
-  // Beat 1: slap root, followed by the muted "and" and a short octave pop.
+  // Beat 1: slap root, followed by a short octave pop.
   addBassNotePreferRoot(track, cell_start, static_cast<Tick>(TICK_QUARTER * 0.50f), root, harmony);
-  addSlapPopGhost(track, harmony, cell_start + TICK_EIGHTH, root);
   addBassNoteWithTritoneCheck(track, harmony, cell_start + TICK_EIGHTH + TICK_SIXTEENTH,
                               static_cast<Tick>(TICK_SIXTEENTH * 0.35f), octave, chord_root);
 
-  // Beat 2: a muted root and a short fifth or approach at the offbeat.
-  addSlapPopGhost(track, harmony, cell_start + TICK_QUARTER, root);
+  // Beat 2: a short fifth or approach at the offbeat.
   addBassNoteWithTritoneCheck(track, harmony, cell_start + TICK_QUARTER + TICK_EIGHTH,
                               static_cast<Tick>(TICK_QUARTER * 0.50f), final_pitch, chord_root);
 }

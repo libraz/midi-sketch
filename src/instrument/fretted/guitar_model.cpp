@@ -79,7 +79,6 @@ bool GuitarModel::supportsTechnique(PlayingTechnique technique) const {
     case PlayingTechnique::Strum:
     case PlayingTechnique::ChordStrum:
     case PlayingTechnique::Tapping:
-    case PlayingTechnique::GhostNote:
       return true;
 
     // Not typical for guitar (bass techniques)
