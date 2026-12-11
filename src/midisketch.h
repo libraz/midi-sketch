@@ -124,7 +124,8 @@ class MidiSketch {
    *
    * Pitches are sounding pitches, as getMelody() returns them.
    * The saved metadata is marked non-replayable. Accompaniment generated
-   * afterwards keeps each note's pitch, onset and length; only velocity is shaped.
+   * afterwards keeps each note's pitch, onset and length; every note carries
+   * the vocal's fixed velocity.
    * @param melody MelodyData to apply to vocal track
    * @return false, with the song unchanged, when a pitch sounds below the key and
    *         the modulation at its onset
@@ -144,7 +145,7 @@ class MidiSketch {
    * metadata is marked non-replayable.
    *
    * The accompaniment keeps each supplied note's pitch, onset and length and is
-   * voiced against them; only velocity is shaped.
+   * voiced against them; every supplied note carries the vocal's fixed velocity.
    *
    * @param config Song configuration (for structure/chord setup)
    * @param notes Vector of NoteEvent representing the custom vocal

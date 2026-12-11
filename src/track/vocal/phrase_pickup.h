@@ -24,6 +24,7 @@
 #include "core/pitch_utils.h"
 #include "core/rng_util.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 #include "track/vocal/phrase_plan.h"
 
 namespace midisketch {
@@ -188,11 +189,9 @@ inline std::vector<NoteEvent> writePickup(NoteEvent* before, const NoteEvent& do
   if (other.size() > run.size()) run = other;
   if (run.empty()) return pickup;
 
-  const uint8_t velocity =
-      static_cast<uint8_t>(std::max(1, static_cast<int>(downbeat.velocity) - 12));
   for (size_t slot = run.size(); slot-- > 0;) {
     const Tick tick = downbeat.start_tick - static_cast<Tick>(slot + 1) * note_ticks;
-    NoteEvent note = createNoteWithoutHarmony(tick, note_ticks, run[slot], velocity);
+    NoteEvent note = createNoteWithoutHarmony(tick, note_ticks, run[slot], kVocalVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     note.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
     note.prov_chord_degree = harmony.getChordDegreeAt(tick);

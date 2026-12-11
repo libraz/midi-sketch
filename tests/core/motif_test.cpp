@@ -13,6 +13,7 @@
 #include <set>
 
 #include "core/generator.h"
+#include "core/track_velocity.h"
 #include "core/types.h"
 #include "test_helpers/note_event_test_helper.h"
 #include "test_support/stub_harmony_context.h"
@@ -297,7 +298,6 @@ TEST_F(MotifTest, MotifRoleMetaHookProperties) {
 
   EXPECT_EQ(meta.role, MotifRole::Hook);
   EXPECT_GT(meta.exact_repeat_prob, 0.8f);  // High repetition
-  EXPECT_GT(meta.velocity_base, 80u);       // Prominent
   EXPECT_TRUE(meta.allow_octave_layer);
 }
 
@@ -306,7 +306,6 @@ TEST_F(MotifTest, MotifRoleMetaTextureProperties) {
 
   EXPECT_EQ(meta.role, MotifRole::Texture);
   EXPECT_LT(meta.exact_repeat_prob, 0.7f);  // More variation allowed
-  EXPECT_LT(meta.velocity_base, 80u);       // Softer
   EXPECT_FALSE(meta.allow_octave_layer);    // No octave for texture
 }
 
@@ -316,17 +315,6 @@ TEST_F(MotifTest, MotifRoleMetaCounterProperties) {
   EXPECT_EQ(meta.role, MotifRole::Counter);
   EXPECT_GT(meta.exact_repeat_prob, 0.5f);  // Moderate repetition
   EXPECT_TRUE(meta.allow_octave_layer);
-}
-
-TEST_F(MotifTest, DifferentRolesHaveDifferentVelocities) {
-  auto hook_meta = getMotifRoleMeta(MotifRole::Hook);
-  auto texture_meta = getMotifRoleMeta(MotifRole::Texture);
-  auto counter_meta = getMotifRoleMeta(MotifRole::Counter);
-
-  // Hook should be loudest (most prominent)
-  EXPECT_GT(hook_meta.velocity_base, texture_meta.velocity_base);
-  // Texture should be softest
-  EXPECT_LT(texture_meta.velocity_base, counter_meta.velocity_base);
 }
 
 // ============================================================================
@@ -404,7 +392,7 @@ TEST_F(MotifTest, ExtractMotifFromChorusKeepsTheContourPeak) {
 
 TEST_F(MotifTest, PlaceMotifInIntroEmpty) {
   Motif empty_motif;
-  std::vector<NoteEvent> notes = placeMotifInIntro(empty_motif, 0, TICKS_PER_BAR * 4, 60, 100);
+  std::vector<NoteEvent> notes = placeMotifInIntro(empty_motif, 0, TICKS_PER_BAR * 4, 60);
 
   EXPECT_TRUE(notes.empty());
 }
@@ -418,7 +406,7 @@ TEST_F(MotifTest, PlaceMotifInIntroProducesNotes) {
   Tick intro_start = 0;
   Tick intro_end = TICKS_PER_BAR * 4;
 
-  std::vector<NoteEvent> notes = placeMotifInIntro(motif, intro_start, intro_end, 60, 100);
+  std::vector<NoteEvent> notes = placeMotifInIntro(motif, intro_start, intro_end, 60);
 
   EXPECT_GT(notes.size(), 0u);
 }
@@ -429,7 +417,7 @@ TEST_F(MotifTest, PlaceMotifInIntroTransposes) {
   motif.contour_degrees = {5};  // +5 from base
   motif.length_beats = 4;
 
-  std::vector<NoteEvent> notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR * 4, 60, 100);
+  std::vector<NoteEvent> notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR * 4, 60);
 
   ASSERT_GT(notes.size(), 0u);
   EXPECT_EQ(notes[0].note, 65);  // 60 + 5 = 65
@@ -444,7 +432,7 @@ TEST_F(MotifTest, PlaceMotifInIntroRepeats) {
   Tick intro_start = 0;
   Tick intro_end = TICKS_PER_BAR * 4;  // 4 bars
 
-  std::vector<NoteEvent> notes = placeMotifInIntro(motif, intro_start, intro_end, 60, 100);
+  std::vector<NoteEvent> notes = placeMotifInIntro(motif, intro_start, intro_end, 60);
 
   // Should repeat motif to fill the intro (4 bars / 1 bar = 4 repetitions)
   EXPECT_GE(notes.size(), 4u);
@@ -460,7 +448,7 @@ TEST_F(MotifTest, PlaceMotifInIntroSnapsToScale) {
   // Use base_pitch = 68 (G#4) which is NOT in C major scale
   // After snap, should become G4 (67) or A4 (69)
   uint8_t off_scale_base = 68;  // G#4
-  std::vector<NoteEvent> notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR, off_scale_base, 100);
+  std::vector<NoteEvent> notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR, off_scale_base);
 
   ASSERT_GT(notes.size(), 0u);
 
@@ -488,7 +476,7 @@ TEST_F(MotifTest, PlaceMotifInIntroSnapsContourDegrees) {
   // base_pitch = 65 (F4), +1 = 66 (F#4), which is NOT in scale
   // F#4 (pc=6) is equidistant from F (pc=5) and G (pc=7), snaps to F (first found)
   uint8_t base_f4 = 65;
-  std::vector<NoteEvent> notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR, base_f4, 100);
+  std::vector<NoteEvent> notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR, base_f4);
 
   ASSERT_GT(notes.size(), 0u);
   // 65 + 1 = 66 (F#4) -> snapped to 65 (F4) due to equal distance
@@ -505,22 +493,21 @@ TEST_F(MotifTest, PlaceMotifInAuxProducesNotes) {
   motif.contour_degrees = {0, 2};
   motif.length_beats = 4;
 
-  std::vector<NoteEvent> notes = placeMotifInAux(motif, 0, TICKS_PER_BAR * 4, 60, 0.7f);
+  std::vector<NoteEvent> notes = placeMotifInAux(motif, 0, TICKS_PER_BAR * 4, 60);
 
   EXPECT_GT(notes.size(), 0u);
 }
 
-TEST_F(MotifTest, PlaceMotifInAuxReducedVelocity) {
+TEST_F(MotifTest, PlaceMotifInAuxCarriesTheAuxVelocity) {
   Motif motif;
   motif.rhythm = {{0.0f, 2, true}};
   motif.contour_degrees = {0};
   motif.length_beats = 4;
 
-  std::vector<NoteEvent> notes = placeMotifInAux(motif, 0, TICKS_PER_BAR * 4, 60, 0.5f);
+  std::vector<NoteEvent> notes = placeMotifInAux(motif, 0, TICKS_PER_BAR * 4, 60);
 
   ASSERT_GT(notes.size(), 0u);
-  // Velocity should be reduced (80 * 0.5 = 40)
-  EXPECT_LE(notes[0].velocity, 80u);
+  EXPECT_EQ(notes[0].velocity, kAuxVelocity);
 }
 
 // ============================================================================
@@ -691,7 +678,7 @@ TEST_F(MotifTest, PlaceMotifInIntroUsesAbsolutePitchesWithOctaveAdjustment) {
   motif.length_beats = 4;
 
   // Place with base_pitch at C4 (60) - should transpose down ~1 octave
-  std::vector<NoteEvent> notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR * 4, 60, 100);
+  std::vector<NoteEvent> notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR * 4, 60);
 
   ASSERT_GE(notes.size(), 3u);
 
@@ -716,7 +703,7 @@ TEST_F(MotifTest, PlaceMotifInIntroFallsBackToContourDegrees) {
   motif.absolute_pitches.clear();  // No absolute pitches
   motif.length_beats = 4;
 
-  std::vector<NoteEvent> notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR * 4, 60, 100);
+  std::vector<NoteEvent> notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR * 4, 60);
 
   ASSERT_GE(notes.size(), 2u);
   // Should use base_pitch + contour_degrees
@@ -786,7 +773,7 @@ TEST_F(MotifTest, AuxTrackReproducesMelodicContourFaithfully) {
   Motif motif = extractMotifFromChorus(chorus_notes);
 
   // Place in intro at lower register (base_pitch = 48, C3)
-  std::vector<NoteEvent> aux_notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR * 4, 48, 80);
+  std::vector<NoteEvent> aux_notes = placeMotifInIntro(motif, 0, TICKS_PER_BAR * 4, 48);
 
   ASSERT_GE(aux_notes.size(), 4u);
 
@@ -895,20 +882,18 @@ TEST_F(MotifTest, PlaceMotifInBridgeProducesNotes) {
   Tick section_start = 0;
   Tick section_end = 4 * TICKS_PER_BAR;
   uint8_t base_pitch = 60;
-  uint8_t velocity = 80;
 
   // Use stub harmony context
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);  // C major chord
   harmony.setAllPitchesSafe(true);
 
-  auto bridge_notes = placeMotifInBridge(motif, section_start, section_end, base_pitch, velocity,
-                                         rng_, harmony, TrackRole::Motif);
+  auto bridge_notes = placeMotifInBridge(motif, section_start, section_end, base_pitch, rng_,
+                                         harmony, TrackRole::Motif);
 
   EXPECT_FALSE(bridge_notes.empty()) << "Bridge should contain notes";
-  // Bridge velocity should be softer (85% of base)
   for (const auto& note : bridge_notes) {
-    EXPECT_LE(note.velocity, velocity) << "Bridge notes should have reduced velocity";
+    EXPECT_EQ(note.velocity, kMotifVelocity) << "Bridge notes carry the motif velocity";
   }
 }
 
@@ -925,15 +910,14 @@ TEST_F(MotifTest, PlaceMotifInFinalChorusProducesOctaveDoubling) {
   Tick section_start = 0;
   Tick section_end = 4 * TICKS_PER_BAR;
   uint8_t base_pitch = 60;
-  uint8_t velocity = 80;
 
   // Use stub harmony context
   test::StubHarmonyContext harmony;
   harmony.setChordDegree(0);  // C major chord
   harmony.setAllPitchesSafe(true);
 
-  auto final_notes = placeMotifInFinalChorus(motif, section_start, section_end, base_pitch,
-                                             velocity, harmony, TrackRole::Motif);
+  auto final_notes = placeMotifInFinalChorus(motif, section_start, section_end, base_pitch, harmony,
+                                             TrackRole::Motif);
 
   EXPECT_FALSE(final_notes.empty()) << "FinalChorus should contain notes";
 
@@ -942,15 +926,9 @@ TEST_F(MotifTest, PlaceMotifInFinalChorusProducesOctaveDoubling) {
   size_t expected_min = chorus_notes.size();  // At least original notes per repetition
   EXPECT_GE(final_notes.size(), expected_min) << "FinalChorus should have octave doubled notes";
 
-  // Check that enhanced velocity is applied
-  bool has_enhanced = false;
   for (const auto& note : final_notes) {
-    if (note.velocity > velocity) {
-      has_enhanced = true;
-      break;
-    }
+    EXPECT_EQ(note.velocity, kMotifVelocity) << "FinalChorus notes carry the motif velocity";
   }
-  EXPECT_TRUE(has_enhanced) << "FinalChorus should have enhanced velocity";
 }
 
 TEST_F(MotifTest, PlaceMotifInBridgeUsesVariation) {
@@ -975,10 +953,10 @@ TEST_F(MotifTest, PlaceMotifInBridgeUsesVariation) {
   harmony.setChordDegree(0);  // C major chord
   harmony.setAllPitchesSafe(true);
 
-  auto bridge1 = placeMotifInBridge(original, section_start, section_end, 60, 80, rng1, harmony,
-                                    TrackRole::Motif);
-  auto bridge2 = placeMotifInBridge(original, section_start, section_end, 60, 80, rng2, harmony,
-                                    TrackRole::Motif);
+  auto bridge1 =
+      placeMotifInBridge(original, section_start, section_end, 60, rng1, harmony, TrackRole::Motif);
+  auto bridge2 =
+      placeMotifInBridge(original, section_start, section_end, 60, rng2, harmony, TrackRole::Motif);
 
   // Different seeds may produce different variations (Inverted vs Fragmented)
   // At minimum, both should produce valid notes

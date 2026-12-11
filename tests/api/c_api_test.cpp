@@ -145,7 +145,10 @@ TEST(CApiTest, MelodyJsonRoundTripsSeedAndNotes) {
   const char* melody =
       R"({"seed":9876,"notes":[{"start_tick":0,"duration":480,"pitch":60,"velocity":100},{"start_tick":480,"duration":240,"pitch":64,"velocity":90}]})";
   ASSERT_EQ(midisketch_set_melody_from_json(handle, melody, std::strlen(melody)), MIDISKETCH_OK);
-  EXPECT_STREQ(midisketch_get_melody_json(handle), melody);
+  // A supplied melody keeps its timing and pitches; every note takes the vocal's fixed velocity.
+  const char* stored =
+      R"({"seed":9876,"notes":[{"start_tick":0,"duration":480,"pitch":60,"velocity":83},{"start_tick":480,"duration":240,"pitch":64,"velocity":83}]})";
+  EXPECT_STREQ(midisketch_get_melody_json(handle), stored);
 
   midisketch_destroy(handle);
 }

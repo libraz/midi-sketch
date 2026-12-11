@@ -79,7 +79,7 @@ bool isLastChorus(const std::vector<Section>& sections, size_t idx) {
 // Assign exit patterns based on section type and context within the song.
 // Rules:
 // - Skip sections that already have an explicit exit_pattern set (from blueprint)
-// - Outro sections: Fadeout (velocity decrease)
+// - Outro sections: Fadeout
 // - B sections followed by Chorus: Sustain (holds for lift effect)
 // - Last Chorus in the song: FinalHit + the climax (peak and modifier), as flows write it
 // - Other sections: None
@@ -133,7 +133,6 @@ void applyEnergyCurve(std::vector<Section>& sections, EnergyCurve curve) {
     for (auto& section : sections) {
       if (section.type != SectionType::Intro && section.type != SectionType::Outro) {
         section.energy = SectionEnergy::Medium;
-        section.base_velocity = 75;  // Consistent velocity
       }
     }
     return;
@@ -154,18 +153,14 @@ void applyEnergyCurve(std::vector<Section>& sections, EnergyCurve curve) {
       // Bridge sections get a slight dip for contrast
       if (section.type == SectionType::Bridge || section.type == SectionType::Interlude) {
         section.energy = SectionEnergy::Medium;
-        section.base_velocity = std::min(section.base_velocity, static_cast<uint8_t>(75));
       } else if (section.type == SectionType::Chorus) {
         section.energy = SectionEnergy::Peak;
-        section.base_velocity = std::max(section.base_velocity, static_cast<uint8_t>(90));
       } else if (section.type != SectionType::Outro) {
         // Everything else stays high or goes higher
         if (section.energy == SectionEnergy::Low) {
           section.energy = SectionEnergy::Medium;
-          section.base_velocity = std::max(section.base_velocity, static_cast<uint8_t>(75));
         } else if (section.energy == SectionEnergy::Medium) {
           section.energy = SectionEnergy::High;
-          section.base_velocity = std::max(section.base_velocity, static_cast<uint8_t>(82));
         }
       }
     }
@@ -195,13 +190,11 @@ void applyEnergyCurve(std::vector<Section>& sections, EnergyCurve curve) {
         if (section.energy < SectionEnergy::High) {
           section.energy = SectionEnergy::High;
         }
-        section.base_velocity = std::max(section.base_velocity, static_cast<uint8_t>(85));
       } else if (section.type == SectionType::B) {
         // The pre-chorus climbs out of the trough toward the chorus
         section.energy = SectionEnergy::Medium;
       } else {
         section.energy = SectionEnergy::Low;
-        section.base_velocity = std::min(section.base_velocity, static_cast<uint8_t>(68));
       }
 
       prev_type = section.type;
@@ -910,7 +903,6 @@ std::vector<Section> flowSections(const ProductionBlueprint& blueprint) {
 
     // Transfer SectionSlot fields to Section
     section.energy = slot.energy;
-    section.base_velocity = slot.base_velocity;
     section.density_percent = slot.density_percent;
     section.peak_level = slot.peak_level;
     section.drum_role = slot.drum_role;
@@ -1128,7 +1120,6 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
     section.track_mask = slot.enabled_tracks;
     section.drum_role = slot.drum_role;
     section.energy = ending->energy;
-    section.base_velocity = ending->base_velocity;
     section.density_percent = slot.density_percent;
     section.guitar_style_hint = slot.guitar_style_hint;
     section.bass_style_hint = slot.bass_style_hint;
@@ -1198,7 +1189,6 @@ Section rhythmLockBridge(Section interlude) {
   interlude.type = SectionType::Bridge;
   interlude.name = getSectionTypeName(SectionType::Bridge);
   interlude.energy = SectionEnergy::Medium;
-  interlude.base_velocity = 78;
   interlude.drum_role = DrumRole::Full;
   interlude.density_percent = 85;
   return interlude;
@@ -1683,9 +1673,6 @@ void applyDefaultLayerSchedule(std::vector<Section>& sections) {
 namespace {
 
 constexpr float kDensityProgressionPerOccurrence = 0.15f;  // +15% density per section occurrence
-constexpr int kVelocityBoostPerOccurrence = 3;             // +3 velocity per occurrence
-constexpr int kMaxVelocityBoost = 10;                      // Maximum velocity boost cap
-constexpr int kMaxBaseVelocity = 100;                      // Maximum base velocity
 
 }  // namespace
 
@@ -1698,11 +1685,6 @@ void applyDefaultSectionPlan(std::vector<Section>& sections, GenerationParadigm 
       const float progression_factor = 1.0f + (occurrence * kDensityProgressionPerOccurrence);
       section.density_percent =
           static_cast<uint8_t>(std::min(100.0f, section.density_percent * progression_factor));
-
-      const int velocity_boost =
-          std::min(occurrence * kVelocityBoostPerOccurrence, kMaxVelocityBoost);
-      section.base_velocity = static_cast<uint8_t>(
-          std::min(kMaxBaseVelocity, static_cast<int>(section.base_velocity) + velocity_boost));
     }
   }
   applyDefaultLayerSchedule(sections);

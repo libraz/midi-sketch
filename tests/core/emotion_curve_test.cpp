@@ -8,11 +8,9 @@
 #include <gtest/gtest.h>
 
 #include "core/generator.h"
-#include "core/post_processing_pipeline.h"
 #include "core/preset_data.h"
 #include "core/structure.h"
 #include "core/timing_constants.h"
-#include "core/velocity.h"
 #include "test_support/generator_test_fixture.h"
 
 namespace midisketch {
@@ -76,11 +74,9 @@ TEST(EmotionCurveTest, OchisabiChorusIsQuieterThanTheChorusAroundItAndNeverThePe
   EXPECT_LT(trailing.getEmotion(last).energy, baseline.getEmotion(last).energy);
 }
 
-// The post-processing pipeline hands energy to calculateVelocityCeiling and to
-// the section velocity factor, both of which are written for a 0.0-1.0 level.
-// Mood scaling multiplies the whole curve by up to 1.2 before the clamp, so it
-// is the clamp that keeps that assumption true -- and the default mood scales
-// by 1.0, which asks nothing.
+// Energy is a 0.0-1.0 level. Mood scaling multiplies the whole curve by up to
+// 1.2 before the clamp, so it is the clamp that keeps that assumption true --
+// and the default mood scales by 1.0, which asks nothing.
 TEST(EmotionCurveTest, EnergyStaysInRangeForEveryMood) {
   for (uint8_t mood = 0; mood < MOOD_COUNT; ++mood) {
     for (StructurePattern pattern : kCurvePatterns) {
@@ -104,11 +100,9 @@ TEST(EmotionCurveTest, GetEmotionOutOfRange) {
   curve.plan(sections, Mood::ModernPop);
 
   // An index past the planned curve returns the neutral midpoint rather than
-  // reading past the end, and neutral means neutral on the wire that is read:
-  // at 0.5 the ceiling stays at whatever base it was given.
+  // reading past the end.
   const auto& emotion = curve.getEmotion(999);
   EXPECT_FLOAT_EQ(emotion.energy, 0.5f);
-  EXPECT_EQ(calculateVelocityCeiling(100, emotion.energy), 100);
 }
 
 // ============================================================================
@@ -137,8 +131,7 @@ TEST(EmotionCurveTest, ChorusHasHighestEnergy) {
   EXPECT_GT(chorus_energy, max_non_chorus_energy) << "Chorus should have highest energy";
 }
 
-// The run-up into a chorus is carried by energy, which sets both the section's
-// velocity level and its transition ramp. Mood scaling multiplies every section
+// The run-up into a chorus is carried by energy. Mood scaling multiplies every section
 // by the same factor and then clamps at the top, so the question is whether the
 // clamp can flatten the climb: a chorus levelled onto the B in front of it
 // would stop being the section it is arranged to rise out of.
@@ -264,8 +257,6 @@ TEST(EmotionCurveTest, TransitionHintCrescendoBeforeChorus) {
       auto hint = curve.getTransitionHint(i);
       EXPECT_TRUE(hint.crescendo) << "Should crescendo from B to Chorus";
       EXPECT_TRUE(hint.use_fill) << "Should use fill before Chorus";
-      // crescendo only reaches the song through the ramp it sets.
-      EXPECT_GT(hint.velocity_ramp, 1.0f) << "Crescendo should raise the transition ramp";
     }
   }
 }
@@ -280,7 +271,6 @@ TEST(EmotionCurveTest, TransitionHintOutOfRange) {
   auto hint = curve.getTransitionHint(999);
   EXPECT_FALSE(hint.crescendo);
   EXPECT_FALSE(hint.use_fill);
-  EXPECT_FLOAT_EQ(hint.velocity_ramp, 1.0f);
 }
 
 TEST(EmotionCurveTest, TransitionHintLastSection) {
@@ -351,7 +341,22 @@ TEST_F(EmotionCurveIntegrationTest, EmotionCurveSizeMatchesSections) {
   EXPECT_EQ(generator_.getEmotionCurve().size(), sections.size());
 }
 
-TEST_F(EmotionCurveIntegrationTest, TransitionHintAffectsVelocity) {
+TEST_F(EmotionCurveIntegrationTest, EmotionCurveIsPlannedAndSizedForEveryStructurePattern) {
+  for (StructurePattern pattern :
+       {StructurePattern::StandardPop, StructurePattern::BuildUp, StructurePattern::FullPop}) {
+    params_.structure = pattern;
+    params_.seed = 12345;
+
+    Generator gen;
+    gen.generate(params_);
+
+    EXPECT_TRUE(gen.getEmotionCurve().isPlanned()) << "pattern " << static_cast<int>(pattern);
+    EXPECT_EQ(gen.getEmotionCurve().size(), gen.getSong().arrangement().sections().size())
+        << "pattern " << static_cast<int>(pattern);
+  }
+}
+
+TEST_F(EmotionCurveIntegrationTest, BToChorusTransitionCrescendos) {
   // Generate with BuildUp pattern (has B -> Chorus transition)
   generator_.generate(params_);
 
@@ -364,63 +369,9 @@ TEST_F(EmotionCurveIntegrationTest, TransitionHintAffectsVelocity) {
 
       // B -> Chorus should have crescendo
       EXPECT_TRUE(hint.crescendo) << "B -> Chorus should crescendo";
-      EXPECT_GT(hint.velocity_ramp, 1.0f) << "B -> Chorus should have velocity increase";
       break;
     }
   }
-}
-
-TEST_F(EmotionCurveIntegrationTest, TransitionRampReachesTheNotesItScales) {
-  // The run-up into a chorus is a velocity ramp over the last two beats of the
-  // section before it, and it has exactly two preconditions: the planned ramp
-  // has to clear the threshold below which the pass skips the transition, and
-  // those two beats have to contain notes on a track the pass scales. Either
-  // one failing leaves the ramp computed and thrown away, with nothing in the
-  // output to say so.
-  //
-  // What the ramp does to the final velocities is not assertable from here, and
-  // an average over the zone is the wrong instrument for it. The factor is
-  // weighted by position, so the note at the zone's start is scaled by one and
-  // the ramp moves a handful of notes by a few units -- less than the shaping
-  // the vocal writer applies across a phrase, which falls toward the end of a B
-  // section. Comparing the zone's mean against any other window measures that
-  // shaping instead: over a couple of hundred seeds such a mean lands below a
-  // five-percent bound on about a third of them, whether or not the ramp runs.
-  generator_.generate(params_);
-
-  const auto& sections = generator_.getSong().arrangement().sections();
-  const Song& song = generator_.getSong();
-  const MidiTrack* scaled[] = {&song.vocal(),    &song.chord(), &song.bass(),  &song.motif(),
-                               &song.arpeggio(), &song.aux(),   &song.guitar()};
-
-  size_t transitions = 0;
-  for (size_t i = 0; i + 1 < sections.size(); ++i) {
-    if (sections[i].type != SectionType::B || sections[i + 1].type != SectionType::Chorus) {
-      continue;
-    }
-    ++transitions;
-
-    const auto hint = generator_.getEmotionCurve().getTransitionHint(i);
-    EXPECT_GE(std::abs(hint.velocity_ramp - 1.0f), kMinTransitionRampDeparture)
-        << "section " << i << " plans a ramp of " << hint.velocity_ramp
-        << ", which the pass discards as too small to apply";
-
-    const Tick section_end = sections[i].endTick();
-    const Tick transition_start = section_end - TICKS_PER_BEAT * 2;
-    size_t notes_in_zone = 0;
-    for (const MidiTrack* track : scaled) {
-      for (const auto& note : track->notes()) {
-        if (note.start_tick >= transition_start && note.start_tick < section_end) {
-          ++notes_in_zone;
-        }
-      }
-    }
-    EXPECT_GT(notes_in_zone, 0u) << "section " << i
-                                 << " ends with two beats of silence on every "
-                                    "track the ramp scales, so it has nothing to raise";
-  }
-
-  EXPECT_GT(transitions, 0u) << "this structure has no B before a Chorus, so no ramp was checked";
 }
 
 // use_fill is the only transition hint read before generation: it marks the

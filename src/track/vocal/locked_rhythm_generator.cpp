@@ -17,6 +17,7 @@
 #include "core/note_creator.h"
 #include "core/note_source.h"
 #include "core/rng_util.h"
+#include "core/track_velocity.h"
 #include "track/melody/motif_support.h"
 #include "track/vocal/phrase_cache.h"
 #include "track/vocal/phrase_landing.h"
@@ -370,10 +371,7 @@ std::vector<NoteEvent> generateLockedRhythmCandidate(
     // Update melodic state (direction inertia, same-pitch streak)
     updateMelodicState(state, safe_pitch);
 
-    // Compute velocity from accent pattern or beat position
-    uint8_t velocity = computeOnsetVelocity(beat, ctx);
-
-    NoteEvent note = createNoteWithoutHarmony(tick, duration, safe_pitch, velocity);
+    NoteEvent note = createNoteWithoutHarmony(tick, duration, safe_pitch, kVocalVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     note.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
     note.prov_chord_degree = chord_degree;

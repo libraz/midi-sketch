@@ -99,19 +99,20 @@ PercussionConfig getPercussionConfig(Mood mood, SectionType section, PercussionP
 }
 
 void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const PercussionConfig& config,
-                                 DrumRole drum_role, float density_mult, std::mt19937& rng,
-                                 uint16_t bpm, const GrooveGrid& grid) {
+                                 DrumRole drum_role, std::mt19937& rng, uint16_t bpm,
+                                 const GrooveGrid& grid) {
   if (drum_role == DrumRole::Minimal || drum_role == DrumRole::FXOnly) {
     return;
   }
+
+  // The draws below are kept so the random stream is unchanged; a later step removes them.
 
   // Tambourine: backbeat on beats 2 and 4
   if (config.tambourine) {
     for (int beat = 1; beat <= 3; beat += 2) {
       Tick beat_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT);
-      float raw_vel = 70.0f * density_mult * rng_util::rollFloat(rng, 0.90f, 1.10f);
-      uint8_t tam_vel = static_cast<uint8_t>(std::clamp(raw_vel, 40.0f, 90.0f));
-      addDrumNote(track, beat_tick, EIGHTH, TAMBOURINE, tam_vel);
+      (void)rng_util::rollFloat(rng, 0.90f, 1.10f);
+      addDrumNote(track, beat_tick, EIGHTH, TAMBOURINE);
     }
   }
 
@@ -123,26 +124,20 @@ void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const Percuss
 
     if (use_16th) {
       // 16th note shaker pattern: 4 subdivisions per beat
-      constexpr float SHAKER_16TH_VEL[4] = {0.75f, 0.45f, 0.60f, 0.45f};
       for (int beat = 0; beat < 4; ++beat) {
         for (int sub = 0; sub < 4; ++sub) {
           Tick sub_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT + sub * SIXTEENTH);
-          float raw_vel =
-              80.0f * SHAKER_16TH_VEL[sub] * density_mult * rng_util::rollFloat(rng, 0.90f, 1.10f);
-          uint8_t shk_vel = static_cast<uint8_t>(std::clamp(raw_vel, 25.0f, 85.0f));
-          addDrumNote(track, sub_tick, SIXTEENTH, SHAKER, shk_vel);
+          (void)rng_util::rollFloat(rng, 0.90f, 1.10f);
+          addDrumNote(track, sub_tick, SIXTEENTH, SHAKER);
         }
       }
     } else {
       // 8th note shaker pattern: 2 subdivisions per beat (default)
-      constexpr float SHAKER_8TH_VEL[2] = {0.75f, 0.55f};
       for (int beat = 0; beat < 4; ++beat) {
         for (int sub = 0; sub < 2; ++sub) {
           Tick sub_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT + sub * TICK_EIGHTH);
-          float raw_vel =
-              80.0f * SHAKER_8TH_VEL[sub] * density_mult * rng_util::rollFloat(rng, 0.90f, 1.10f);
-          uint8_t shk_vel = static_cast<uint8_t>(std::clamp(raw_vel, 25.0f, 85.0f));
-          addDrumNote(track, sub_tick, TICK_EIGHTH, SHAKER, shk_vel);
+          (void)rng_util::rollFloat(rng, 0.90f, 1.10f);
+          addDrumNote(track, sub_tick, TICK_EIGHTH, SHAKER);
         }
       }
     }
@@ -152,9 +147,8 @@ void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const Percuss
   if (config.handclap) {
     for (int beat = 1; beat <= 3; beat += 2) {
       Tick beat_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT);
-      float raw_vel = 85.0f * density_mult * rng_util::rollFloat(rng, 0.90f, 1.10f);
-      uint8_t clap_vel = static_cast<uint8_t>(std::clamp(raw_vel, 50.0f, 100.0f));
-      addDrumNote(track, beat_tick, EIGHTH, HANDCLAP, clap_vel);
+      (void)rng_util::rollFloat(rng, 0.90f, 1.10f);
+      addDrumNote(track, beat_tick, EIGHTH, HANDCLAP);
     }
   }
 }

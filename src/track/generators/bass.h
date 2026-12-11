@@ -28,9 +28,8 @@ struct BassAnalysis {
   bool has_root_on_beat3 = false;  ///< Root note sounds on beat 3 (secondary strong)
   bool uses_octave_jump = false;   ///< Pattern includes octave leaps
   uint8_t root_note = 0;           ///< MIDI pitch of the root being played
-  std::vector<Tick> accent_ticks;  ///< Tick positions of accented notes (vel >= 90)
 
-  /// Analyze bar for root positions, octave jumps, and accents.
+  /// Analyze bar for root positions and octave jumps.
   static BassAnalysis analyzeBar(const MidiTrack& track, Tick bar_start, uint8_t expected_root);
 };
 

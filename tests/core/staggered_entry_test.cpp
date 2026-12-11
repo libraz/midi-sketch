@@ -166,27 +166,8 @@ TEST_F(StaggeredEntryGeneratorTest, StaggeredEntryDoesNotAffectDrums) {
 }
 
 // ============================================================================
-// Composite entries and the fade-in floor
+// Composite entries
 // ============================================================================
-
-TEST(StaggeredEntryFadeTest, FadedVelocityNeverReachesNoteOff) {
-  // The quietest possible note, faded at the instant of entry, is the case that
-  // used to round to velocity 0 (a MIDI note-off) instead of a soft attack.
-  for (int velocity = 1; velocity <= 127; ++velocity) {
-    for (int step = 0; step <= 10; ++step) {
-      float progress = static_cast<float>(step) / 10.0f;
-      uint8_t faded = getEntryFadeVelocity(static_cast<uint8_t>(velocity), progress);
-      EXPECT_GE(faded, 1) << "velocity=" << velocity << " progress=" << progress;
-      EXPECT_LE(faded, 127);
-    }
-  }
-}
-
-TEST(StaggeredEntryFadeTest, FadeRisesToFullLevel) {
-  EXPECT_LT(getEntryFadeVelocity(100, 0.0f), getEntryFadeVelocity(100, 0.5f));
-  EXPECT_LT(getEntryFadeVelocity(100, 0.5f), getEntryFadeVelocity(100, 1.0f));
-  EXPECT_EQ(getEntryFadeVelocity(100, 1.0f), 100);
-}
 
 /// @brief IdolCoolPop opens with an 8-bar Stagger intro, whose default schedule
 /// brings tracks in as pairs: Chord with Motif at bar 4, Arpeggio with Aux at
@@ -244,14 +225,12 @@ TEST(TrackEntryTest, DefaultValues) {
   TrackEntry entry = {};
   EXPECT_EQ(static_cast<uint16_t>(entry.track), 0);
   EXPECT_EQ(entry.entry_bar, 0);
-  EXPECT_EQ(entry.fade_in_bars, 0);
 }
 
 TEST(TrackEntryTest, InitializerList) {
-  TrackEntry entry = {TrackMask::Bass, 2, 1};
+  TrackEntry entry = {TrackMask::Bass, 2};
   EXPECT_EQ(entry.track, TrackMask::Bass);
   EXPECT_EQ(entry.entry_bar, 2);
-  EXPECT_EQ(entry.fade_in_bars, 1);
 }
 
 }  // namespace

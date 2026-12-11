@@ -1438,7 +1438,7 @@ TEST(TransitionLeadingToneTest, PickupIsScreenedAgainstThePitchItActuallyUses) {
   ctx.tessitura = calculateTessitura(ctx.vocal_low, ctx.vocal_high);
   ctx.tessitura.center = 73;
 
-  SectionTransition transition{SectionType::A, SectionType::Chorus, 0, 1.0f, 1, true};
+  SectionTransition transition{SectionType::A, SectionType::Chorus, 0, 1, true};
   ctx.transition_to_next = &transition;
 
   // The last note ends right where the pickup starts, a whole step below the
@@ -1584,7 +1584,7 @@ std::vector<NoteEvent> makeHookWindow() {
 TEST(HookIntensityTest, MaximumEmphasisReachesTheNotes) {
   // The blueprint that asks for Maximum used to get nothing at all: the value
   // was missing from the emphasis ladder, so the call computed its window and
-  // then applied a 1.0x duration and a +0 velocity.
+  // then applied a 1.0x duration.
   std::vector<NoteEvent> notes = makeHookWindow();
   const std::vector<NoteEvent> before = notes;
 
@@ -1592,13 +1592,10 @@ TEST(HookIntensityTest, MaximumEmphasisReachesTheNotes) {
 
   bool changed = false;
   for (size_t i = 0; i < notes.size(); ++i) {
-    if (notes[i].duration != before[i].duration || notes[i].velocity != before[i].velocity) {
-      changed = true;
-    }
+    if (notes[i].duration != before[i].duration) changed = true;
   }
   EXPECT_TRUE(changed) << "Maximum must emphasise the hook, not pass through unchanged";
   EXPECT_GT(notes[0].duration, before[0].duration);
-  EXPECT_GT(notes[0].velocity, before[0].velocity);
 }
 
 TEST(HookIntensityTest, MaximumIsAtLeastAsStrongAsStrong) {
@@ -1611,7 +1608,6 @@ TEST(HookIntensityTest, MaximumIsAtLeastAsStrongAsStrong) {
   ASSERT_EQ(strong.size(), maximum.size());
   for (size_t i = 0; i < strong.size(); ++i) {
     EXPECT_GE(maximum[i].duration, strong[i].duration) << "note " << i;
-    EXPECT_GE(maximum[i].velocity, strong[i].velocity) << "note " << i;
   }
 }
 
@@ -1643,9 +1639,7 @@ TEST(HookIntensityTest, EachRungAddsTheHookPointsItNames) {
     notes.push_back(NoteEventTestHelper::create(midpoint, TICK_EIGHTH, 72, 90));
     return notes;
   };
-  auto emphasised = [](const NoteEvent& note) {
-    return note.duration > TICK_EIGHTH && note.velocity > 90;
-  };
+  auto emphasised = [](const NoteEvent& note) { return note.duration > TICK_EIGHTH; };
 
   std::vector<NoteEvent> light = chorusWithMidpoint();
   applyHookIntensity(light, SectionType::Chorus, HookIntensity::Light, 0, 8);
@@ -3160,7 +3154,7 @@ TEST(TransitionLeadingToneTest, PickupSitsAtTheEndOfAnyBreath) {
   harmony.setAllPitchesSafe(true);
   harmony.setChordDegree(0);
   harmony.setChordTones({0, 4, 7});
-  SectionTransition transition{SectionType::B, SectionType::Chorus, 0, 1.0f, 1, true};
+  SectionTransition transition{SectionType::B, SectionType::Chorus, 0, 1, true};
   const auto ctx = pickupContext(transition);
   const Tick pickup = ctx.section_end - TICKS_PER_BEAT / 4;
 

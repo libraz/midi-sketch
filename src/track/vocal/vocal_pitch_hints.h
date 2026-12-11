@@ -1,6 +1,6 @@
 /**
  * @file vocal_pitch_hints.h
- * @brief Pitch hint construction, onset velocity, phrase-end detection, and
+ * @brief Pitch hint construction, phrase-end detection, and
  *        phrase-end resolution post-processing for vocal generation.
  */
 
@@ -50,9 +50,6 @@ PitchSelectionHints buildPitchHints(const LockedRhythmMelodicState& state, Tick 
                                     const MelodyDesigner::SectionContext& ctx,
                                     const PhrasePlan* phrase_plan, size_t onset_idx,
                                     const std::vector<OnsetContourInfo>& onset_contours);
-
-/// @brief Compute velocity for an onset using motif accent pattern or beat position.
-uint8_t computeOnsetVelocity(float beat, const MelodyDesigner::SectionContext& ctx);
 
 /// @brief Determine if this onset is a phrase-end note using range-based boundary check.
 bool isPhraseEndOnset(size_t onset_idx, size_t next_active, const std::vector<float>& onsets,

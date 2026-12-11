@@ -11,6 +11,7 @@
 #include "core/note_creator.h"
 #include "core/pitch_utils.h"
 #include "core/rng_util.h"
+#include "core/track_velocity.h"
 
 namespace midisketch {
 
@@ -290,7 +291,7 @@ Motif extractMotifFromChorus(const std::vector<NoteEvent>& chorus_notes, size_t 
 }
 
 std::vector<NoteEvent> placeMotifInIntro(const Motif& motif, Tick intro_start, Tick intro_end,
-                                         uint8_t base_pitch, uint8_t velocity) {
+                                         uint8_t base_pitch) {
   std::vector<NoteEvent> result;
 
   if (motif.rhythm.empty()) {
@@ -349,7 +350,7 @@ std::vector<NoteEvent> placeMotifInIntro(const Motif& motif, Tick intro_start, T
       // Snap to scale for harmonic consistency
       raw_pitch = snapToNearestScaleTone(raw_pitch, 0);
       note.note = static_cast<uint8_t>(std::clamp(raw_pitch, 0, 127));
-      note.velocity = velocity;
+      note.velocity = kAuxVelocity;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       note.prov_source = static_cast<uint8_t>(NoteSource::Motif);
       note.prov_chord_degree = -1;
@@ -367,16 +368,13 @@ std::vector<NoteEvent> placeMotifInIntro(const Motif& motif, Tick intro_start, T
 }
 
 std::vector<NoteEvent> placeMotifInAux(const Motif& motif, Tick section_start, Tick section_end,
-                                       uint8_t base_pitch, float velocity_ratio) {
-  // Base velocity for aux track (softer than main)
-  uint8_t aux_velocity = static_cast<uint8_t>(80 * velocity_ratio);
-
+                                       uint8_t base_pitch) {
   // Use the same placement logic as intro
-  return placeMotifInIntro(motif, section_start, section_end, base_pitch, aux_velocity);
+  return placeMotifInIntro(motif, section_start, section_end, base_pitch);
 }
 
 std::vector<NoteEvent> placeMotifInBridge(const Motif& motif, Tick section_start, Tick section_end,
-                                          uint8_t base_pitch, uint8_t velocity, std::mt19937& rng,
+                                          uint8_t base_pitch, std::mt19937& rng,
                                           const IHarmonyContext& harmony, TrackRole track) {
   // Apply variation for Bridge: 50% Inverted, 50% Fragmented
   // This creates contrast while maintaining thematic connection
@@ -386,9 +384,7 @@ std::vector<NoteEvent> placeMotifInBridge(const Motif& motif, Tick section_start
   Motif varied = applyVariation(motif, variation, 0, rng);
 
   // Place the varied motif
-  // For Bridge, use slightly softer velocity for contemplative feel
-  uint8_t bridge_velocity = static_cast<uint8_t>(velocity * 0.85f);
-  auto notes = placeMotifInIntro(varied, section_start, section_end, base_pitch, bridge_velocity);
+  auto notes = placeMotifInIntro(varied, section_start, section_end, base_pitch);
 
   // Snap each note to chord tone and check for collisions
   // This matches the working Intro implementation in aux_track.cpp
@@ -410,6 +406,7 @@ std::vector<NoteEvent> placeMotifInBridge(const Motif& motif, Tick section_start
     final_pitch = candidates[0].pitch;
 
     note.note = final_pitch;
+    note.velocity = trackVelocity(track);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     note.prov_source = static_cast<uint8_t>(NoteSource::Motif);
     note.prov_chord_degree = chord_degree;
@@ -426,16 +423,12 @@ std::vector<NoteEvent> placeMotifInBridge(const Motif& motif, Tick section_start
 
 std::vector<NoteEvent> placeMotifInFinalChorus(const Motif& motif, Tick section_start,
                                                Tick section_end, uint8_t base_pitch,
-                                               uint8_t velocity, const IHarmonyContext& harmony,
-                                               TrackRole track) {
+                                               const IHarmonyContext& harmony, TrackRole track) {
   std::vector<NoteEvent> result;
 
   if (motif.rhythm.empty()) {
     return result;
   }
-
-  // Enhanced velocity for climax (boost by 10-15%)
-  uint8_t enhanced_velocity = static_cast<uint8_t>(std::min(127, static_cast<int>(velocity) + 12));
 
   // Prefer absolute pitches for faithful melodic reproduction
   bool use_absolute =
@@ -495,7 +488,7 @@ std::vector<NoteEvent> placeMotifInFinalChorus(const Motif& motif, Tick section_
 
       // Primary note with provenance
       auto primary_note =
-          createNoteWithoutHarmony(note_start, duration, final_pitch, enhanced_velocity);
+          createNoteWithoutHarmony(note_start, duration, final_pitch, trackVelocity(track));
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       primary_note.prov_source = static_cast<uint8_t>(NoteSource::Motif);
       primary_note.prov_chord_degree = chord_degree;
@@ -513,9 +506,8 @@ std::vector<NoteEvent> placeMotifInFinalChorus(const Motif& motif, Tick section_
       if (octave_pitch <= 108 &&
           harmony.isConsonantWithOtherTracks(static_cast<uint8_t>(octave_pitch), note_start,
                                              duration, track)) {
-        auto octave_note =
-            createNoteWithoutHarmony(note_start, duration, static_cast<uint8_t>(octave_pitch),
-                                     static_cast<uint8_t>(enhanced_velocity * 0.85f));
+        auto octave_note = createNoteWithoutHarmony(
+            note_start, duration, static_cast<uint8_t>(octave_pitch), trackVelocity(track));
 #ifdef MIDISKETCH_NOTE_PROVENANCE
         octave_note.prov_source = static_cast<uint8_t>(NoteSource::Motif);
         octave_note.prov_chord_degree = chord_degree;

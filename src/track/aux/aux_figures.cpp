@@ -14,8 +14,7 @@
 #include "core/rng_util.h"
 #include "core/timing_constants.h"
 #include "core/track_collision_detector.h"
-#include "core/velocity.h"
-#include "core/velocity_helper.h"
+#include "core/track_velocity.h"
 #include "track/aux/aux_pitch.h"
 #include "track/generators/aux.h"
 
@@ -83,8 +82,6 @@ std::vector<NoteEvent> AuxGenerator::generateTargetHint(const AuxContext& ctx,
   uint8_t aux_low, aux_high;
   calculateAuxRange(config, ctx.main_tessitura, aux_low, aux_high);
 
-  uint8_t velocity = vel::scale(ctx.base_velocity, config.velocity_ratio);
-
   // A4: Use phrase boundaries from vocal if available
   std::vector<Tick> phrase_ends;
   if (ctx.phrase_boundaries && !ctx.phrase_boundaries->empty()) {
@@ -131,7 +128,7 @@ std::vector<NoteEvent> AuxGenerator::generateTargetHint(const AuxContext& ctx,
     pitch = resolveAuxPitch(pitch, hint_start, TICK_QUARTER, ctx.main_melody, harmony, aux_low,
                             aux_high, meta.dissonance_tolerance);
 
-    result.push_back({hint_start, TICK_QUARTER, pitch, velocity});
+    result.push_back({hint_start, TICK_QUARTER, pitch, kAuxVelocity});
   }
 
   return result;
@@ -150,8 +147,6 @@ std::vector<NoteEvent> AuxGenerator::generatePhraseTail(const AuxContext& ctx,
 
   uint8_t aux_low, aux_high;
   calculateAuxRange(config, ctx.main_tessitura, aux_low, aux_high);
-
-  uint8_t velocity = vel::scale(ctx.base_velocity, config.velocity_ratio);
 
   // A4: Use phrase boundaries from vocal if available
   std::vector<std::pair<Tick, uint8_t>> phrase_info;  // (end_tick, last_pitch)
@@ -213,7 +208,7 @@ std::vector<NoteEvent> AuxGenerator::generatePhraseTail(const AuxContext& ctx,
         resolveAuxPitch(static_cast<uint8_t>(tail_pitch), tail_start, TICK_EIGHTH, ctx.main_melody,
                         harmony, aux_low, aux_high, meta.dissonance_tolerance);
 
-    result.push_back({tail_start, TICK_EIGHTH, pitch, static_cast<uint8_t>(velocity * 0.8f)});
+    result.push_back({tail_start, TICK_EIGHTH, pitch, kAuxVelocity});
   }
 
   return result;
@@ -230,8 +225,6 @@ std::vector<NoteEvent> AuxGenerator::generateEmotionalPad(const AuxContext& ctx,
 
   uint8_t aux_low, aux_high;
   calculateAuxRange(config, ctx.main_tessitura, aux_low, aux_high);
-
-  uint8_t velocity = vel::scale(ctx.base_velocity, config.velocity_ratio);
 
   // Get chord tones for sustained pad
   ChordTones ct = harmony.getChordTonesAt(ctx.section_start);
@@ -271,7 +264,7 @@ std::vector<NoteEvent> AuxGenerator::generateEmotionalPad(const AuxContext& ctx,
     // Root note (always)
     uint8_t safe_root = resolveAuxPitch(root_pitch, current_tick, actual_duration, ctx.main_melody,
                                         harmony, aux_low, aux_high, meta.dissonance_tolerance);
-    result.push_back({current_tick, actual_duration, safe_root, velocity});
+    result.push_back({current_tick, actual_duration, safe_root, kAuxVelocity});
 
     // Fifth note (if voice_count >= 2)
     if (voice_count >= 2 &&
@@ -280,8 +273,7 @@ std::vector<NoteEvent> AuxGenerator::generateEmotionalPad(const AuxContext& ctx,
           resolveAuxPitch(fifth_pitch, current_tick, actual_duration, ctx.main_melody, harmony,
                           aux_low, aux_high, meta.dissonance_tolerance);
       if (safe_fifth != safe_root) {
-        result.push_back(
-            {current_tick, actual_duration, safe_fifth, static_cast<uint8_t>(velocity * 0.9f)});
+        result.push_back({current_tick, actual_duration, safe_fifth, kAuxVelocity});
       }
     }
 
@@ -299,10 +291,7 @@ std::vector<NoteEvent> AuxGenerator::generateEmotionalPad(const AuxContext& ctx,
         uint8_t safe_tension = resolveAuxPitch(tension_pitch, current_tick, actual_duration,
                                                ctx.main_melody, harmony, aux_low, aux_high, 0.5f);
         if (safe_tension != safe_root && safe_tension != fifth_pitch) {
-          // Softer than the voices it colours, but not so soft that it drops out
-          // of the mix: an inaudible tension note is the same as no tension.
-          result.push_back(
-              {current_tick, actual_duration, safe_tension, static_cast<uint8_t>(velocity * 0.8f)});
+          result.push_back({current_tick, actual_duration, safe_tension, kAuxVelocity});
         }
       }
     }
@@ -317,7 +306,8 @@ std::vector<NoteEvent> AuxGenerator::generateEmotionalPad(const AuxContext& ctx,
 // F: Unison - Doubles the main melody
 // ============================================================================
 
-std::vector<NoteEvent> AuxGenerator::generateUnison(const AuxContext& ctx, const AuxConfig& config,
+std::vector<NoteEvent> AuxGenerator::generateUnison(const AuxContext& ctx,
+                                                    const AuxConfig& /*config*/,
                                                     [[maybe_unused]] const IHarmonyContext& harmony,
                                                     std::mt19937& rng) {
   std::vector<NoteEvent> result;
@@ -342,8 +332,7 @@ std::vector<NoteEvent> AuxGenerator::generateUnison(const AuxContext& ctx, const
     unison.start_tick = static_cast<Tick>(
         std::max(static_cast<int>(ctx.section_start), static_cast<int>(note.start_tick) + offset));
 
-    // Reduce velocity for background effect
-    unison.velocity = vel::scale(note.velocity, config.velocity_ratio);
+    unison.velocity = kAuxVelocity;
 
     result.push_back(unison);
   }
@@ -355,7 +344,8 @@ std::vector<NoteEvent> AuxGenerator::generateUnison(const AuxContext& ctx, const
 // F+: Harmony - Creates harmony line based on main melody
 // ============================================================================
 
-std::vector<NoteEvent> AuxGenerator::generateHarmony(const AuxContext& ctx, const AuxConfig& config,
+std::vector<NoteEvent> AuxGenerator::generateHarmony(const AuxContext& ctx,
+                                                     const AuxConfig& /*config*/,
                                                      const IHarmonyContext& harmony,
                                                      HarmonyMode mode, std::mt19937& rng) {
   std::vector<NoteEvent> result;
@@ -407,8 +397,7 @@ std::vector<NoteEvent> AuxGenerator::generateHarmony(const AuxContext& ctx, cons
     harm.note = static_cast<uint8_t>(
         std::clamp(new_pitch, static_cast<int>(AUX_LOW), static_cast<int>(AUX_HIGH)));
 
-    // Reduce velocity
-    harm.velocity = vel::scale(note.velocity, config.velocity_ratio);
+    harm.velocity = kAuxVelocity;
 
     result.push_back(harm);
     ++note_count;
@@ -484,7 +473,7 @@ std::vector<NoteEvent> AuxGenerator::generateMelodicHook(const AuxContext& ctx,
     // Create hook note (pitch will be re-checked when placed)
     Tick note_duration = NOTE_DURATION - TICKS_PER_BEAT / 8;  // Slight gap
     auto note = createNoteWithoutHarmony(current_tick, note_duration, static_cast<uint8_t>(pitch),
-                                         vel::scale(ctx.base_velocity, config.velocity_ratio));
+                                         kAuxVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     note.prov_source = static_cast<uint8_t>(NoteSource::Aux);
     note.prov_lookup_tick = current_tick;
@@ -562,7 +551,6 @@ std::vector<NoteEvent> AuxGenerator::generateMelodicHook(const AuxContext& ctx,
         NoteEvent echo = hook_note;
         echo.start_tick = hook_note.start_tick + TICK_EIGHTH;
         if (echo.start_tick < ctx.section_end) {
-          echo.velocity = static_cast<uint8_t>(echo.velocity * 0.85f);
           result.push_back(echo);
         }
       }
@@ -622,8 +610,6 @@ std::vector<NoteEvent> AuxGenerator::generateMotifCounter(const AuxContext& ctx,
   if (aux_low > aux_high) {
     std::swap(aux_low, aux_high);
   }
-
-  uint8_t velocity = vel::scale(ctx.base_velocity, config.velocity_ratio);
 
   // Rhythmic complementation: Determine counter note density based on vocal density
   // Dense vocal → sparse counter, sparse vocal → dense counter
@@ -731,7 +717,7 @@ std::vector<NoteEvent> AuxGenerator::generateMotifCounter(const AuxContext& ctx,
       }
 
       // Add note
-      result.push_back({current_tick, note_duration, safe_pitch, velocity});
+      result.push_back({current_tick, note_duration, safe_pitch, kAuxVelocity});
       previous_counter = safe_pitch;
 
       current_tick += base_note_duration;
@@ -760,7 +746,7 @@ std::vector<NoteEvent> AuxGenerator::generateMotifCounter(const AuxContext& ctx,
           resolveAuxPitch(static_cast<uint8_t>(counter_pitch), rest_start, TICK_QUARTER,
                           ctx.main_melody, harmony, aux_low, aux_high, meta.dissonance_tolerance);
 
-      result.push_back({rest_start, TICK_QUARTER, safe_pitch, velocity});
+      result.push_back({rest_start, TICK_QUARTER, safe_pitch, kAuxVelocity});
     }
   }
 
@@ -782,8 +768,6 @@ std::vector<NoteEvent> AuxGenerator::generateSustainPad(const AuxContext& ctx,
 
   uint8_t aux_low, aux_high;
   calculateAuxRange(config, ctx.main_tessitura, aux_low, aux_high);
-
-  uint8_t velocity = vel::scale(ctx.base_velocity, config.velocity_ratio);
 
   // SustainPad generates whole-note (4 beats) chord tone pads
   // Softer and more sustained than EmotionalPad
@@ -816,9 +800,7 @@ std::vector<NoteEvent> AuxGenerator::generateSustainPad(const AuxContext& ctx,
     uint8_t safe_root = resolveAuxPitch(root_pitch, current_tick, actual_duration, ctx.main_melody,
                                         harmony, aux_low, aux_high, meta.dissonance_tolerance);
 
-    // Softer velocity for sustained pad effect
-    uint8_t pad_velocity = static_cast<uint8_t>(velocity * 0.7f);
-    result.push_back({current_tick, actual_duration, safe_root, pad_velocity});
+    result.push_back({current_tick, actual_duration, safe_root, kAuxVelocity});
 
     // Third note (if voice_count >= 2 and not too close to root)
     if (voice_count >= 2 &&
@@ -827,8 +809,7 @@ std::vector<NoteEvent> AuxGenerator::generateSustainPad(const AuxContext& ctx,
           resolveAuxPitch(third_pitch, current_tick, actual_duration, ctx.main_melody, harmony,
                           aux_low, aux_high, meta.dissonance_tolerance);
       if (safe_third != safe_root) {
-        result.push_back({current_tick, actual_duration, safe_third,
-                          static_cast<uint8_t>(pad_velocity * 0.85f)});
+        result.push_back({current_tick, actual_duration, safe_third, kAuxVelocity});
       }
     }
 
@@ -844,8 +825,7 @@ std::vector<NoteEvent> AuxGenerator::generateSustainPad(const AuxContext& ctx,
         uint8_t safe_fifth =
             resolveAuxPitch(fifth_pitch, current_tick, actual_duration, ctx.main_melody, harmony,
                             aux_low, aux_high, meta.dissonance_tolerance);
-        result.push_back({current_tick, actual_duration, safe_fifth,
-                          static_cast<uint8_t>(pad_velocity * 0.75f)});
+        result.push_back({current_tick, actual_duration, safe_fifth, kAuxVelocity});
       }
     }
 

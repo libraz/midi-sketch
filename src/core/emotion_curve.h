@@ -26,25 +26,21 @@ namespace midisketch {
 /**
  * @brief Emotion parameters for a single section.
  *
- * The curve is planned after the arrangement is fixed and consumed by the
- * post-processing pipeline, so these values shape the dynamics of notes that
- * already exist: energy sets both the level and the ceiling above it. They do
- * not reach note selection or note count, which are decided during generation,
- * before the curve is planned.
+ * The curve is planned after the arrangement is fixed. Its values do not reach
+ * note selection or note count, which are decided during generation, before the
+ * curve is planned; the energy arc is read for the drum-fill hint only.
  */
 struct SectionEmotion {
   /// @brief Tension level 0.0-1.0 (0=relaxed, 1=maximum tension), not read by any track.
   ///
-  /// Harmonic unrest, which a pop chorus resolves at its loudest point. That is
-  /// why the velocity ceiling asks energy instead: the two point opposite ways
-  /// at exactly the section the arrangement made the peak.
+  /// Harmonic unrest, which a pop chorus resolves at its loudest point; energy
+  /// is the field that says how loud a section is, the two pointing opposite
+  /// ways at exactly the section the arrangement made the peak.
   float tension = 0.5f;
   float energy = 0.5f;  ///< Energy level 0.0-1.0 (0=calm, 1=explosive)
   /// @brief Need for resolution 0.0-1.0 (0=stable, 1=desperate for resolution).
   ///
   /// Carried by the curve's own rules and not read by any track.
-  /// getChordTonePreferenceBoost() converts it into a chord-tone bias, but
-  /// nothing in the generation path calls that function.
   float resolution_need = 0.3f;
   /// @brief Pitch direction tendency -3..+3 (-=down, +=up), not read by any track.
   ///
@@ -62,17 +58,14 @@ struct SectionEmotion {
 /**
  * @brief Hints for handling section transitions.
  *
- * Two of these reach the song: use_fill marks the next section for a drum fill
- * while the arrangement is still being built, and velocity_ramp shapes the last
- * two beats of the section during post-processing. The rest are intermediate
- * values of the curve's own rules -- crescendo is what velocity_ramp is derived
- * from, and the two pitch hints have no reader.
+ * Only use_fill reaches the song: it marks the next section for a drum fill
+ * while the arrangement is still being built. The rest are values of the
+ * curve's own rules; the two pitch hints have no reader.
  */
 struct TransitionHint {
-  bool crescendo = false;         ///< Energy is rising into the next section; sets velocity_ramp
+  bool crescendo = false;         ///< Energy is rising into the next section
   bool use_fill = false;          ///< Should add drum fill at boundary
   int8_t approach_pitch = 0;      ///< Pitch approach direction (-1=down, 0=any, +1=up), not read
-  float velocity_ramp = 1.0f;     ///< Velocity change rate (>1 = increase, <1 = decrease)
   bool use_leading_tone = false;  ///< Insert leading tone before next section, not read
 };
 
@@ -87,13 +80,11 @@ struct TransitionHint {
  * EmotionCurve curve;
  * curve.plan(sections, Mood::ModernPop);
  *
- * // During post-processing, to shape the dynamics of existing notes:
  * const auto& emotion = curve.getEmotion(section_index);
- * // emotion.energy sets the level and the ceiling above it
  *
  * // At section boundaries:
  * auto hint = curve.getTransitionHint(from_index);
- * // hint.use_fill and hint.velocity_ramp are the two the song reads
+ * // hint.use_fill is the one the song reads
  * @endcode
  */
 class EmotionCurve {

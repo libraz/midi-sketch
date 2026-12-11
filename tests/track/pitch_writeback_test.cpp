@@ -40,7 +40,6 @@ size_t addTrackNote(MidiTrack& track, IHarmonyContext& harmony, Tick start, Tick
   opts.start = start;
   opts.duration = duration;
   opts.desired_pitch = pitch;
-  opts.velocity = 90;
   opts.role = role;
   opts.preference = PitchPreference::NoCollisionCheck;
   opts.source = NoteSource::PostProcess;

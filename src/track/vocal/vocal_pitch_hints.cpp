@@ -1,6 +1,6 @@
 /**
  * @file vocal_pitch_hints.cpp
- * @brief Implementation of pitch hint construction, onset velocity, phrase-end
+ * @brief Implementation of pitch hint construction, phrase-end
  *        detection, and phrase-end resolution post-processing.
  */
 
@@ -11,8 +11,6 @@
 #include <set>
 
 #include "core/timing_constants.h"
-#include "track/generators/motif.h"
-#include "track/motif/motif_rhythm.h"
 #include "track/vocal/phrase_cache.h"
 #include "track/vocal/phrase_plan.h"
 
@@ -74,42 +72,6 @@ PitchSelectionHints buildPitchHints(const LockedRhythmMelodicState& state, Tick 
     hints.contour_direction = 0;
   }
   return hints;
-}
-
-uint8_t computeOnsetVelocity(float beat, const MelodyDesigner::SectionContext& ctx) {
-  uint8_t velocity = 80;
-  bool accent_applied = false;
-  if (ctx.paradigm == GenerationParadigm::RhythmSync) {
-    const auto& motif_params = ctx.motif_params;
-    if (motif_params != nullptr && motif_params->rhythm_template != MotifRhythmTemplate::None) {
-      const auto& tmpl_config = motif_detail::getTemplateConfig(motif_params->rhythm_template);
-      float beat_in_bar = std::fmod(beat, 4.0f);
-      float best_dist = 100.0f;
-      int best_idx = -1;
-      for (uint8_t ti = 0; ti < tmpl_config.note_count; ++ti) {
-        if (tmpl_config.beat_positions[ti] < 0) break;
-        float dist = std::abs(beat_in_bar - tmpl_config.beat_positions[ti]);
-        if (dist < best_dist) {
-          best_dist = dist;
-          best_idx = static_cast<int>(ti);
-        }
-      }
-      if (best_idx >= 0 && best_dist < 0.2f) {
-        float accent = tmpl_config.accent_weights[best_idx];
-        velocity = static_cast<uint8_t>(75 + accent * 20.0f);
-        accent_applied = true;
-      }
-    }
-  }
-  if (!accent_applied) {
-    float beat_in_bar = std::fmod(beat, 4.0f);
-    if (beat_in_bar < 0.1f || std::abs(beat_in_bar - 2.0f) < 0.1f) {
-      velocity = 95;  // Strong beats
-    } else if (std::abs(beat_in_bar - 1.0f) < 0.1f || std::abs(beat_in_bar - 3.0f) < 0.1f) {
-      velocity = 85;  // Medium beats
-    }
-  }
-  return velocity;
 }
 
 bool isPhraseEndOnset(size_t onset_idx, size_t next_active, const std::vector<float>& onsets,

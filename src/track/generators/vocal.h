@@ -89,7 +89,6 @@ class VocalGenerator : public TrackBase {
   /// @param song Song for section arrangement data
   /// @param params Generation parameters
   /// @param harmony Harmony context for collision checks
-  /// @param velocity_scale Velocity scaling factor
   /// @param effective_vocal_low Overall effective vocal low bound
   /// @param effective_vocal_high Overall effective vocal high bound
   /// @brief Per-section vocal pitch ceiling used to keep the global melodic
@@ -104,8 +103,7 @@ class VocalGenerator : public TrackBase {
 
   void postProcessVocalNotes(std::vector<NoteEvent>& notes, MidiTrack& track, const Song& song,
                              const GeneratorParams& params, IHarmonyContext& harmony,
-                             float velocity_scale, uint8_t effective_vocal_low,
-                             uint8_t effective_vocal_high,
+                             uint8_t effective_vocal_low, uint8_t effective_vocal_high,
                              const std::vector<SectionCeiling>& section_ceilings,
                              std::vector<PhraseStart> phrase_starts,
                              const MidiTrack* rhythm_axis) const;

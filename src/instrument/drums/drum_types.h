@@ -94,16 +94,10 @@ struct LimbPhysics {
 namespace Rudiment {
 /// @brief Flam grace note offset (ticks before main note).
 constexpr Tick kFlamGraceOffset = 15;
-/// @brief Flam grace note velocity.
-constexpr uint8_t kFlamGraceVelocity = 40;
 /// @brief Drag first grace offset.
 constexpr Tick kDragFirstGrace = 30;
 /// @brief Drag second grace offset.
 constexpr Tick kDragSecondGrace = 15;
-/// @brief Drag grace velocity.
-constexpr uint8_t kDragGraceVelocity = 35;
-/// @brief Ghost note velocity.
-constexpr uint8_t kGhostNoteVelocity = 25;
 /// @brief Ghost note max duration.
 constexpr Tick kGhostNoteMaxDuration = 40;
 }  // namespace Rudiment

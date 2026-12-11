@@ -339,7 +339,7 @@ class Generator {
   /// Coordinator for track generation
   std::unique_ptr<Coordinator> coordinator_;
 
-  /// Post-processing pipeline for velocity/dynamics/expression
+  /// Post-processing pipeline for section transitions/expression
   PostProcessingPipeline post_pipeline_;
   /// @}
 

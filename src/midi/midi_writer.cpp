@@ -10,6 +10,7 @@
 #include "core/pitch_utils.h"
 #include "core/preset_data.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 #include "midi/byte_order.h"
 #include "midi/track_config.h"
 #include "track/generators/arpeggio.h"
@@ -445,7 +446,6 @@ void MidiWriter::buildVocalPreview(const Song& song, const IHarmonyContext& harm
   // Create root bass track from chord changes
   MidiTrack root_bass;
   constexpr uint8_t BASS_OCTAVE = 36;  // C2 base
-  constexpr uint8_t BASS_VELOCITY = 80;
 
   // Get total duration from song
   Tick total_ticks = song.arrangement().totalTicks();
@@ -470,7 +470,7 @@ void MidiWriter::buildVocalPreview(const Song& song, const IHarmonyContext& harm
 
     // Add whole note (or duration until next chord change)
     Tick duration = next_change - current_tick;
-    root_bass.addNote(NoteEventBuilder::create(current_tick, duration, root_pitch, BASS_VELOCITY));
+    root_bass.addNote(NoteEventBuilder::create(current_tick, duration, root_pitch, kBassVelocity));
 
     current_tick = next_change;
   }

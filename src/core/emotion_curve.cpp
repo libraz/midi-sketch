@@ -76,8 +76,8 @@ const SectionEmotion& EmotionCurve::getEmotion(size_t section_index) const {
 }
 
 TransitionHint EmotionCurve::getTransitionHint(size_t from_index) const {
-  // Order: crescendo, use_fill, approach_pitch, velocity_ramp, use_leading_tone
-  TransitionHint hint = {false, false, 0, 1.0f, false};
+  // Order: crescendo, use_fill, approach_pitch, use_leading_tone
+  TransitionHint hint = {false, false, 0, false};
 
   if (from_index >= emotions_.size()) {
     return hint;
@@ -104,13 +104,6 @@ TransitionHint EmotionCurve::getTransitionHint(size_t from_index) const {
     hint.approach_pitch = 1;  // Rise into higher tension
   } else if (to.tension < from.tension) {
     hint.approach_pitch = -1;  // Fall into release
-  }
-
-  // Velocity ramp
-  if (hint.crescendo) {
-    hint.velocity_ramp = 1.1f + (to.energy - from.energy) * 0.5f;
-  } else if (to.energy < from.energy) {
-    hint.velocity_ramp = 0.9f;
   }
 
   // Leading tone before Chorus for stronger resolution

@@ -27,7 +27,6 @@ enum class MotifRole : uint8_t {
 struct MotifRoleMeta {
   MotifRole role;           ///< Which role this describes
   float exact_repeat_prob;  ///< Chance a new section type (Free policy) reuses the base pattern
-  uint8_t velocity_base;    ///< Base MIDI velocity for this role
   bool allow_octave_layer;  ///< Whether octave doubling is appropriate
 };
 
@@ -42,16 +41,16 @@ struct MotifRoleMeta {
 inline MotifRoleMeta getMotifRoleMeta(MotifRole role) {
   switch (role) {
     case MotifRole::Hook:
-      // Hooks: 90% reuse the base pattern, prominent velocity, octave OK
-      return {role, 0.90f, 85, true};
+      // Hooks: 90% reuse the base pattern, octave OK
+      return {role, 0.90f, true};
     case MotifRole::Texture:
-      // Texture: 60% reuse, softer, no octave
-      return {role, 0.60f, 65, false};
+      // Texture: 60% reuse, no octave
+      return {role, 0.60f, false};
     case MotifRole::Counter:
-      // Counter: 70% reuse, moderate velocity, octave OK
-      return {role, 0.70f, 75, true};
+      // Counter: 70% reuse, octave OK
+      return {role, 0.70f, true};
   }
-  return {MotifRole::Hook, 0.90f, 85, true};
+  return {MotifRole::Hook, 0.90f, true};
 }
 
 /// @brief A short musical idea that can be repeated and varied.
@@ -124,11 +123,10 @@ Motif extractMotifFromChorus(const std::vector<NoteEvent>& chorus_notes, size_t 
  * @param intro_start Start tick of the intro section
  * @param intro_end End tick of the intro section
  * @param base_pitch Base pitch for transposition
- * @param velocity Base MIDI velocity for notes
- * @return Vector of note events for the intro
+ * @return Vector of note events for the intro, at the aux velocity
  */
 std::vector<NoteEvent> placeMotifInIntro(const Motif& motif, Tick intro_start, Tick intro_end,
-                                         uint8_t base_pitch, uint8_t velocity);
+                                         uint8_t base_pitch);
 
 /**
  * @brief Place a motif in the aux track.
@@ -136,11 +134,10 @@ std::vector<NoteEvent> placeMotifInIntro(const Motif& motif, Tick intro_start, T
  * @param section_start Start tick of the section
  * @param section_end End tick of the section
  * @param base_pitch Base pitch for transposition
- * @param velocity_ratio Velocity multiplier (0.0-1.0)
  * @return Vector of note events for the aux track
  */
 std::vector<NoteEvent> placeMotifInAux(const Motif& motif, Tick section_start, Tick section_end,
-                                       uint8_t base_pitch, float velocity_ratio);
+                                       uint8_t base_pitch);
 
 /**
  * @brief Place a varied motif in Bridge section for thematic continuity.
@@ -153,36 +150,33 @@ std::vector<NoteEvent> placeMotifInAux(const Motif& motif, Tick section_start, T
  * @param section_start Start tick of the bridge section
  * @param section_end End tick of the bridge section
  * @param base_pitch Base pitch for transposition
- * @param velocity Base MIDI velocity for notes
  * @param rng Random number generator for variation selection
  * @param harmony Harmony context for chord lookup and collision detection
- * @param track Track role for collision detection (default: Motif)
+ * @param track Track role for collision detection (default: Motif); notes take its velocity
  * @return Vector of note events for the bridge
  */
 std::vector<NoteEvent> placeMotifInBridge(const Motif& motif, Tick section_start, Tick section_end,
-                                          uint8_t base_pitch, uint8_t velocity, std::mt19937& rng,
+                                          uint8_t base_pitch, std::mt19937& rng,
                                           const IHarmonyContext& harmony,
                                           TrackRole track = TrackRole::Motif);
 
 /**
  * @brief Place enhanced motif in FinalChorus (peak) section.
  *
- * Strengthens the motif with octave doubling and increased velocity
- * for climactic impact. Notes are snapped to chord tones and checked
- * for collisions to avoid dissonance.
+ * Strengthens the motif with octave doubling for climactic impact. Notes are
+ * snapped to chord tones and checked for collisions to avoid dissonance.
  *
  * @param motif The chorus motif to enhance
  * @param section_start Start tick of the final chorus section
  * @param section_end End tick of the final chorus section
  * @param base_pitch Base pitch for transposition
- * @param velocity Base MIDI velocity for notes (will be boosted)
  * @param harmony Harmony context for chord lookup and collision detection
- * @param track Track role for collision detection (default: Motif)
+ * @param track Track role for collision detection (default: Motif); notes take its velocity
  * @return Vector of note events including octave doubles
  */
 std::vector<NoteEvent> placeMotifInFinalChorus(const Motif& motif, Tick section_start,
                                                Tick section_end, uint8_t base_pitch,
-                                               uint8_t velocity, const IHarmonyContext& harmony,
+                                               const IHarmonyContext& harmony,
                                                TrackRole track = TrackRole::Motif);
 
 }  // namespace midisketch

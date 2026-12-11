@@ -34,6 +34,7 @@
 #include "core/structure.h"
 #include "core/timing_constants.h"
 #include "core/track_separation.h"
+#include "core/track_velocity.h"
 #include "midisketch.h"
 #include "test_support/generator_test_fixture.h"
 #include "test_support/stub_harmony_context.h"
@@ -988,41 +989,19 @@ TEST_F(GuitarGenerationTest, AnthemProducesPowerChordPattern) {
   EXPECT_GT(fifth_count, 0) << "Anthem guitar should include perfect 5th intervals";
 }
 
-TEST_F(GuitarGenerationTest, FingerpickMoodsSofterThanStrumMoods) {
-  // Average velocity: Fingerpick (0.75 multiplier) < Strum (0.85) < PowerChord (1.0)
-  auto averageVelocity = [](const MidiTrack& track) -> double {
-    if (track.notes().empty()) return 0.0;
-    double sum = 0;
-    for (const auto& note : track.notes()) sum += note.velocity;
-    return sum / track.notes().size();
-  };
-
-  // Fingerpick: Ballad (24)
-  params_.mood = Mood::Ballad;
+TEST_F(GuitarGenerationTest, EveryGuitarStyleCarriesTheGuitarVelocity) {
   params_.seed = 42;
-  Generator gen_fp;
-  gen_fp.generate(params_);
-  double fp_vel = averageVelocity(gen_fp.getSong().guitar());
-
-  // Strum: LightRock (27)
-  params_.mood = Mood::LightRock;
-  Generator gen_strum;
-  gen_strum.generate(params_);
-  double strum_vel = averageVelocity(gen_strum.getSong().guitar());
-
-  // PowerChord: Anthem (29)
-  params_.mood = Mood::Anthem;
-  Generator gen_pc;
-  gen_pc.generate(params_);
-  double pc_vel = averageVelocity(gen_pc.getSong().guitar());
-
-  ASSERT_GT(fp_vel, 0.0) << "Ballad guitar should have notes";
-  ASSERT_GT(strum_vel, 0.0) << "LightRock guitar should have notes";
-  ASSERT_GT(pc_vel, 0.0) << "Anthem guitar should have notes";
-
-  // Fingerpick should be softer than power chord
-  EXPECT_LT(fp_vel, pc_vel) << "Fingerpick avg velocity (" << fp_vel
-                            << ") should be softer than power chord (" << pc_vel << ")";
+  // Fingerpick: Ballad, Strum: LightRock, PowerChord: Anthem
+  for (Mood mood : {Mood::Ballad, Mood::LightRock, Mood::Anthem}) {
+    params_.mood = mood;
+    Generator gen;
+    gen.generate(params_);
+    const auto& notes = gen.getSong().guitar().notes();
+    ASSERT_FALSE(notes.empty()) << "mood " << static_cast<int>(mood);
+    for (const auto& note : notes) {
+      EXPECT_EQ(note.velocity, kGuitarVelocity) << "mood " << static_cast<int>(mood);
+    }
+  }
 }
 
 TEST_F(GuitarGenerationTest, AllGuitarEnabledMoodsProduceNotes) {

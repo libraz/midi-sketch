@@ -2,10 +2,8 @@
  * @file post_processor_section_effects.cpp
  * @brief PostProcessor section transition and exit pattern methods.
  *
- * Contains: applyExitFadeout, applyExitCutOff,
- * applyExitSustain, applyExitPattern, applyAllExitPatterns,
- * applyChorusDrop,
- * applyRitDecrescendo, applyEnhancedFinalHit.
+ * Contains: applyExitCutOff, applyExitSustain, applyExitPattern,
+ * applyAllExitPatterns, applyChorusDrop, applyEnhancedFinalHit.
  */
 
 #include <algorithm>
@@ -21,8 +19,7 @@
 #include "core/pitch_utils.h"
 #include "core/post_processor.h"
 #include "core/timing_constants.h"
-#include "core/velocity_constants.h"
-#include "core/velocity_helper.h"
+#include "core/track_velocity.h"
 #include "track/accompaniment_ceiling.h"
 #include "track/drums/drum_constants.h"
 
@@ -65,35 +62,6 @@ Tick clampExtensionBeforeVocalUnison(const IHarmonyContext* harmony, TrackRole r
 }
 
 }  // namespace
-
-void PostProcessor::applyExitFadeout(std::vector<NoteEvent>& notes, Tick section_end,
-                                     uint8_t section_bars) {
-  // Velocity gradually decreases in last 2 bars (1.0 -> 0.4)
-  uint8_t fade_bars = std::min(section_bars, static_cast<uint8_t>(2));
-  Tick fade_start = section_end - fade_bars * TICKS_PER_BAR;
-  Tick fade_duration = section_end - fade_start;
-  if (fade_duration == 0) return;
-
-  constexpr float kFadeStartMult = 1.0f;
-  constexpr float kFadeEndMult = 0.4f;
-
-  for (auto& note : notes) {
-    if (note.start_tick >= fade_start && note.start_tick < section_end) {
-      float progress =
-          static_cast<float>(note.start_tick - fade_start) / static_cast<float>(fade_duration);
-      float multiplier = kFadeStartMult + (kFadeEndMult - kFadeStartMult) * progress;
-      int new_vel = static_cast<int>(note.velocity * multiplier);
-      uint8_t clamped_vel = vel::clamp(new_vel);
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-      if (clamped_vel != note.velocity) {
-        note.addTransformStep(TransformStepType::PostProcessVelocity, note.velocity, clamped_vel, 0,
-                              0);
-      }
-#endif
-      note.velocity = clamped_vel;
-    }
-  }
-}
 
 void PostProcessor::applyExitCutOff(std::vector<NoteEvent>& notes, Tick section_start,
                                     Tick section_end) {
@@ -222,8 +190,7 @@ void PostProcessor::applyExitPattern(MidiTrack& track, const Section& section,
 
   switch (section.exit_pattern) {
     case ExitPattern::Fadeout:
-      // An ending bar is approached by the ritardando's decrescendo alone.
-      if (!hasEndingBar(section)) applyExitFadeout(notes, section_end, section.bars);
+      // A fade changes only loudness, which is fixed per track.
       break;
     case ExitPattern::FinalHit:
       // The hit is the rhythm section's and the chord's: applyEnhancedFinalHit.
@@ -264,7 +231,7 @@ void PostProcessor::applyAllExitPatterns(std::vector<MidiTrack*>& tracks,
           if (roles[i] == TrackRole::Vocal && section.exit_pattern == ExitPattern::Sustain) {
             continue;
           }
-          // A supplied vocal is the caller's to the tick; only a fade shapes its level.
+          // A supplied vocal is the caller's to the tick.
           if (roles[i] == TrackRole::Vocal && vocal_supplied &&
               section.exit_pattern == ExitPattern::CutOff) {
             continue;
@@ -291,7 +258,6 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
                                     const std::vector<Section>& sections, MidiTrack* drum_track,
                                     ChorusDropStyle default_style) {
   constexpr uint8_t CRASH_NOTE = 49;  // Crash cymbal
-  constexpr uint8_t CRASH_VEL = 110;  // Strong crash velocity
 
   // Find B sections followed by Chorus (or MixBreak/Drop sections that can also have drops)
   for (size_t idx = 0; idx + 1 < sections.size(); ++idx) {
@@ -363,7 +329,6 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
     // ahead of the beat, and not a note of the build. Silencing it without
     // putting one back leaves the chorus arriving unannounced.
     bool displaced_entry_crash = false;
-    uint8_t displaced_entry_crash_vel = 0;
     if (style == ChorusDropStyle::Dramatic || style == ChorusDropStyle::DrumHit) {
       if (drum_track != nullptr && !drum_track->empty()) {
         auto& drum_notes = drum_track->notes();
@@ -374,7 +339,6 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
             continue;
           }
           displaced_entry_crash = true;
-          displaced_entry_crash_vel = std::max(displaced_entry_crash_vel, note.velocity);
         }
         // Remove drum notes in drop zone (fill should be added separately)
         drum_notes.erase(std::remove_if(drum_notes.begin(), drum_notes.end(),
@@ -387,9 +351,8 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
     }
 
     // Mark the next section's entry with a crash. DrumHit asks for one whether
-    // or not the kit wrote anything, at its own strong level; the other styles
-    // only restore the one the cut above took away, at the level the kit gave
-    // it, so a drop that removed nothing still adds nothing.
+    // or not the kit wrote anything; the other styles only restore the one the
+    // cut above took away, so a drop that removed nothing still adds nothing.
     const bool mark_entry = (style == ChorusDropStyle::DrumHit) || displaced_entry_crash;
     if (mark_entry && drum_track != nullptr) {
       auto& drum_notes = drum_track->notes();
@@ -407,8 +370,7 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
         crash.start_tick = next_section_start_tick;
         crash.duration = TICKS_PER_BEAT;
         crash.note = CRASH_NOTE;
-        crash.velocity =
-            (style == ChorusDropStyle::DrumHit) ? CRASH_VEL : displaced_entry_crash_vel;
+        crash.velocity = drumVelocity(CRASH_NOTE);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
         crash.prov_chord_degree = -1;
         crash.prov_lookup_tick = next_section_start_tick;
@@ -416,52 +378,6 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
         crash.prov_original_pitch = CRASH_NOTE;
 #endif
         drum_notes.push_back(crash);
-      }
-    }
-  }
-}
-
-// ============================================================================
-// Ritardando Implementation
-// ============================================================================
-
-namespace {}  // namespace
-
-void PostProcessor::applyRitDecrescendo(std::vector<MidiTrack*>& tracks,
-                                        const std::vector<Section>& sections) {
-  for (const Section& section : sections) {
-    const uint8_t rit_bars = endingRitBars(section);
-    if (rit_bars == 0) continue;
-
-    Tick section_end_tick = section.endTick();
-    Tick rit_start_tick = section_end_tick - rit_bars * TICKS_PER_BAR;
-    Tick rit_duration = section_end_tick - rit_start_tick;
-    // The slope stops at the downbeat before the ending bar; the arrival holds it.
-    const Tick hold_tick = section_end_tick - 2 * TICKS_PER_BAR;
-
-    for (MidiTrack* track : tracks) {
-      if (track == nullptr) continue;
-
-      for (auto& note : track->notes()) {
-        if (note.start_tick >= rit_start_tick && note.start_tick < section_end_tick) {
-          const Tick at = std::min(note.start_tick, hold_tick);
-          float progress =
-              static_cast<float>(at - rit_start_tick) / static_cast<float>(rit_duration);
-
-          // Velocity decrescendo: 1.0 -> 0.75 (25% softer at the end)
-          float velocity_mult = 1.0f - progress * 0.25f;
-          int new_vel = static_cast<int>(note.velocity * velocity_mult);
-          // The shared pitched floor, never lifting a note that was already below it.
-          uint8_t clamped_vel = vel::clamp(
-              new_vel, std::min<int>(velocity::kPitchedVelocityFloor, note.velocity), 127);
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-          if (clamped_vel != note.velocity) {
-            note.addTransformStep(TransformStepType::PostProcessVelocity, note.velocity,
-                                  clamped_vel, 2, 0);
-          }
-#endif
-          note.velocity = clamped_vel;
-        }
       }
     }
   }
@@ -494,29 +410,21 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     return note.start_tick >= final_hit_start && note.start_tick <= final_hit_last;
   };
 
-  constexpr uint8_t FINAL_HIT_VEL = 120;
   constexpr uint8_t BD_NOTE = 36;     // Bass drum
   constexpr uint8_t CRASH_NOTE = 49;  // Crash cymbal
 
-  // Bass track: a strong strike on the final beat
+  // Bass track: a strike on the final beat
   if (bass_track != nullptr) {
     auto& bass_notes = bass_track->notes();
     bool has_final_bass = false;
     // A root this pass strikes rings until the bass's own next strike.
     Tick hit_end = section_end;
 
-    for (auto& note : bass_notes) {
+    for (const auto& note : bass_notes) {
       if (note.start_tick > final_hit_last && note.start_tick < hit_end) {
         hit_end = note.start_tick;
       }
       if (isHit(note)) {
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-        if (note.velocity < FINAL_HIT_VEL) {
-          note.addTransformStep(TransformStepType::PostProcessVelocity, note.velocity,
-                                FINAL_HIT_VEL, 5, 0);
-        }
-#endif
-        note.velocity = std::max(note.velocity, FINAL_HIT_VEL);
         has_final_bass = true;
       }
     }
@@ -536,7 +444,6 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
       opts.start = played_final_beat;
       opts.duration = hit_end - played_final_beat;
       opts.desired_pitch = final_root;
-      opts.velocity = FINAL_HIT_VEL;
       opts.role = TrackRole::Bass;
       opts.preference = PitchPreference::PreferRootFifth;
       opts.range_low = BASS_LOW;
@@ -552,7 +459,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
       // from.
       if (!added) {
         NoteEvent final_bass = createNoteWithoutHarmony(
-            played_final_beat, hit_end - played_final_beat, final_root, FINAL_HIT_VEL);
+            played_final_beat, hit_end - played_final_beat, final_root, kBassVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
         final_bass.prov_chord_degree = harmony.getChordDegreeAt(final_beat_start);
         final_bass.prov_lookup_tick = final_beat_start;
@@ -573,28 +480,14 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     bool has_final_kick = false;
     bool has_final_crash = false;
 
-    // Only boost core kit elements (kick, snare, crash) - not auxiliary percussion
-    constexpr uint8_t SD_NOTE = 38;  // Snare drum
-    for (auto& note : drum_notes) {
+    for (const auto& note : drum_notes) {
       // A crash rings: one anywhere in the span a crash on the hit would ring
       // over already speaks for it, and a second one there is a double.
       if (note.note == CRASH_NOTE && note.start_tick >= final_hit_start &&
           note.start_tick < section_end) {
         has_final_crash = true;
       }
-      if (isHit(note)) {
-        // Only boost kick, snare, and crash velocity
-        if (note.note == BD_NOTE || note.note == SD_NOTE || note.note == CRASH_NOTE) {
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-          if (note.velocity < FINAL_HIT_VEL) {
-            note.addTransformStep(TransformStepType::PostProcessVelocity, note.velocity,
-                                  FINAL_HIT_VEL, 5, 0);
-          }
-#endif
-          note.velocity = std::max(note.velocity, FINAL_HIT_VEL);
-        }
-        if (note.note == BD_NOTE) has_final_kick = true;
-      }
+      if (isHit(note) && note.note == BD_NOTE) has_final_kick = true;
     }
 
     // Add kick if missing
@@ -603,7 +496,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
       kick.start_tick = played_final_beat;
       kick.duration = TICKS_PER_BEAT / 2;
       kick.note = BD_NOTE;
-      kick.velocity = FINAL_HIT_VEL;
+      kick.velocity = drumVelocity(BD_NOTE);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       kick.prov_chord_degree = -1;
       kick.prov_lookup_tick = played_final_beat;
@@ -619,7 +512,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
       crash.start_tick = played_final_beat;
       crash.duration = TICKS_PER_BEAT;
       crash.note = CRASH_NOTE;
-      crash.velocity = FINAL_HIT_VEL;
+      crash.velocity = drumVelocity(CRASH_NOTE);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       crash.prov_chord_degree = -1;
       crash.prov_lookup_tick = played_final_beat;
@@ -651,7 +544,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
                      drum_notes.end());
   }
 
-  // Chord track: sustain final chord as whole note with strong velocity,
+  // Chord track: sustain final chord as whole note,
   // asking harmony how far the sustain can reach without clashing
   if (chord_track != nullptr) {
     auto& chord_notes = chord_track->notes();
@@ -699,16 +592,6 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
           }
 #endif
           note.duration = safe_end - note.start_tick;
-        }
-        // The chord's hit is the written tick; a voice struck after it is extended only.
-        if (note.start_tick == final_beat_start) {
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-          if (note.velocity < FINAL_HIT_VEL) {
-            note.addTransformStep(TransformStepType::PostProcessVelocity, note.velocity,
-                                  FINAL_HIT_VEL, 5, 0);
-          }
-#endif
-          note.velocity = std::max(note.velocity, FINAL_HIT_VEL);
         }
       }
     }

@@ -72,7 +72,7 @@ set(TEST_SOURCES
   ../src/cli/display_helpers.cpp
   core/music_theory_test.cpp
   core/velocity_test.cpp
-  core/velocity_clamp_test.cpp
+  core/track_velocity_test.cpp
   core/section_dynamics_test.cpp
   core/post_processor_test.cpp
   core/motif_duck_test.cpp
@@ -89,7 +89,6 @@ set(TEST_SOURCES
   core/staggered_entry_test.cpp
   core/layer_schedule_test.cpp
   core/emotion_curve_test.cpp
-  core/emotion_curve_velocity_test.cpp
   core/harmonic_rhythm_test.cpp
   core/harmonic_rhythm_subdivision_test.cpp
   core/swing_quantize_test.cpp

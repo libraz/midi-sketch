@@ -184,7 +184,7 @@ TEST(MidiWriterSmf1Test, OverlappingSamePitchNotesAreMerged) {
   ASSERT_EQ(vocal->notes.size(), 1u);
   EXPECT_EQ(vocal->notes[0].start_tick, 0u);
   EXPECT_EQ(vocal->notes[0].duration, 1440u);
-  EXPECT_EQ(vocal->notes[0].velocity, 110);
+  EXPECT_EQ(vocal->notes[0].velocity, 90);  // the first-written note's velocity survives
 }
 
 // Helper: Extract first Note On pitch from MIDI data for a given channel

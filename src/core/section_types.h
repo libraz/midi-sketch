@@ -162,7 +162,7 @@ inline bool isTrackActiveAtBar(const std::vector<LayerEvent>& events, uint8_t ba
 enum class ExitPattern : uint8_t {
   None = 0,  ///< No special exit (current behavior)
   Sustain,   ///< Last notes are extended to fill the section
-  Fadeout,   ///< Velocity gradually decreases in last 2 bars
+  Fadeout,   ///< Marks a fade; a fade changes loudness only, so it alters no note
   FinalHit,  ///< Strong accent on the last beat
   CutOff,    ///< All notes end 1 beat before section boundary (dramatic silence)
 };
@@ -189,7 +189,7 @@ enum class ChorusDropStyle : uint8_t {
 /// @brief Instrument entry pattern for section transitions.
 enum class EntryPattern : uint8_t {
   Immediate,     ///< Start immediately at section head
-  GradualBuild,  ///< Build up over 1-2 bars (velocity ramp)
+  GradualBuild,  ///< Build up over 1-2 bars
   DropIn,        ///< Strong entry with fill before
   Stagger,       ///< Instruments enter one beat apart
 };
@@ -221,7 +221,7 @@ constexpr bool motifKeepsUnderVocal(GenerationParadigm paradigm) {
 enum class RiffPolicy : uint8_t {
   Free = 0,           ///< No lock; with the FullSong repeat scope one riff is still shared
   LockedContour = 1,  ///< The riff's contour is fixed; its expression varies
-  LockedPitch = 2,    ///< The riff's pitches are fixed; only velocity varies
+  LockedPitch = 2,    ///< The riff's pitches are fixed
   LockedAll = 3,      ///< Completely fixed (monotonous, not recommended)
   Evolving = 4,       ///< Gradual evolution with variations (AnimeHighEnergy style)
   // Backward compatibility alias
@@ -509,7 +509,7 @@ inline ModifierProperties getModifierProperties(SectionModifier modifier) {
 
 /// @brief Represents a section in the song structure.
 struct Section {
-  /// @brief A section of @p section_type, declared with that type's energy and base velocity.
+  /// @brief A section of @p section_type, declared with that type's energy.
   explicit Section(SectionType section_type);
 
   SectionType type;                                 ///< Section type
@@ -539,7 +539,7 @@ struct Section {
   // Time-based control and expressiveness fields
 
   /// @brief Section energy level (from ProductionBlueprint).
-  /// Controls velocity and density beyond what TrackMask provides.
+  /// Controls density beyond what TrackMask provides.
   SectionEnergy energy;
 
   /// @brief Peak level for intensity control (from ProductionBlueprint).
@@ -549,10 +549,6 @@ struct Section {
   /// @brief Drum role for this section (from ProductionBlueprint).
   /// Controls drum pattern generation behavior.
   DrumRole drum_role = DrumRole::Full;
-
-  /// @brief Base velocity for this section (from ProductionBlueprint).
-  /// Range: 60-100.
-  uint8_t base_velocity;
 
   /// @brief Density percent for this section (from ProductionBlueprint).
   /// Range: 50-100, affects note density in all tracks.
@@ -649,11 +645,7 @@ struct Section {
     return activeTracksAtBar(bar_offset) & track_mask & generated_tracks;
   }
 
-  /// @brief Velocity multiplier contributed by this section's modifier.
-  ///
-  /// This is the modifier term of the section velocity scale, isolated from any
-  /// particular base level so that a caller scaling existing notes and a caller
-  /// deriving an absolute velocity share one formula.
+  /// @brief Energy multiplier contributed by this section's modifier.
   ///
   /// @return Multiplier (1.0 when no modifier is active)
   float getModifierVelocityMultiplier() const {
@@ -662,17 +654,6 @@ struct Section {
     }
     float intensity_factor = static_cast<float>(modifier_intensity) / 100.0f;
     return 1.0f + getModifierProperties(modifier).velocity_adjust * intensity_factor;
-  }
-
-  /// @brief Apply modifier properties to adjust velocity.
-  /// @param base_vel Input base velocity
-  /// @return Adjusted velocity with modifier applied
-  uint8_t getModifiedVelocity(uint8_t base_vel) const {
-    if (modifier == SectionModifier::None || modifier_intensity == 0) {
-      return base_vel;
-    }
-    float adjusted = static_cast<float>(base_vel) * getModifierVelocityMultiplier();
-    return static_cast<uint8_t>(std::clamp(adjusted, 40.0f, 127.0f));
   }
 
   /// @brief Apply modifier properties to adjust density.
@@ -752,7 +733,6 @@ struct SectionTransition {
   SectionType from;        ///< Source section type
   SectionType to;          ///< Destination section type
   int8_t pitch_tendency;   ///< Pitch direction at transition (+up, -down)
-  float velocity_growth;   ///< Velocity change rate (1.0 = no change)
   uint8_t approach_beats;  ///< Start approach N beats before section end
   bool use_leading_tone;   ///< Insert leading tone at boundary
 };
@@ -852,9 +832,8 @@ enum class ModulationTiming : uint8_t {
 
 /// @brief Track entry configuration for staggered intro participation.
 struct TrackEntry {
-  TrackMask track;       ///< Track to control (use TrackMask enum values)
-  uint8_t entry_bar;     ///< Bar to start playing (0-based)
-  uint8_t fade_in_bars;  ///< Fade-in duration in bars (0 = immediate 100%)
+  TrackMask track;    ///< Track to control (use TrackMask enum values)
+  uint8_t entry_bar;  ///< Bar to start playing (0-based)
 };
 
 /// @brief Configuration for staggered instrument entry in intro sections.
@@ -884,17 +863,17 @@ struct StaggeredEntryConfig {
 
     if (intro_bars >= 8) {
       // 8+ bar intro: full staged entry
-      config.entries[0] = {TrackMask::Drums, 0, 0};
-      config.entries[1] = {TrackMask::Bass, 2, 1};
-      config.entries[2] = {TrackMask::Chord | TrackMask::Motif, 4, 1};
-      config.entries[3] = {TrackMask::Arpeggio | TrackMask::Aux, 6, 1};
+      config.entries[0] = {TrackMask::Drums, 0};
+      config.entries[1] = {TrackMask::Bass, 2};
+      config.entries[2] = {TrackMask::Chord | TrackMask::Motif, 4};
+      config.entries[3] = {TrackMask::Arpeggio | TrackMask::Aux, 6};
       config.entry_count = 4;
     } else if (intro_bars >= 4) {
       // 4-bar intro: condensed entry
-      config.entries[0] = {TrackMask::Drums, 0, 0};
-      config.entries[1] = {TrackMask::Bass, 1, 0};
-      config.entries[2] = {TrackMask::Chord, 2, 1};
-      config.entries[3] = {TrackMask::Motif | TrackMask::Arpeggio | TrackMask::Aux, 3, 1};
+      config.entries[0] = {TrackMask::Drums, 0};
+      config.entries[1] = {TrackMask::Bass, 1};
+      config.entries[2] = {TrackMask::Chord, 2};
+      config.entries[3] = {TrackMask::Motif | TrackMask::Arpeggio | TrackMask::Aux, 3};
       config.entry_count = 4;
     }
     // Shorter intros: no staggered entry (immediate)

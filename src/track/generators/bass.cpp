@@ -23,8 +23,6 @@
 #include "core/timing_constants.h"
 #include "core/track_collision_detector.h"
 #include "core/track_pitch_editor.h"
-#include "core/velocity.h"
-#include "core/velocity_helper.h"
 #include "instrument/fretted/bass_model.h"
 #include "instrument/fretted/fingering.h"
 #include "instrument/fretted/fretted_note_factory.h"
@@ -242,11 +240,6 @@ BassAnalysis BassAnalysis::analyzeBar(const MidiTrack& track, Tick bar_start,
     if (note.note == octave && octave != expected_root) {
       result.uses_octave_jump = true;
     }
-
-    // Track accented notes (high velocity)
-    if (note.velocity >= 90) {
-      result.accent_ticks.push_back(note.start_tick);
-    }
   }
 
   return result;
@@ -421,10 +414,10 @@ bool tryDominantPreparation(BassTrackContext& ctx, Tick bar_start, uint8_t effec
       has_planned_secondary ? ctx.harmony.getChordDegreeAt(preparation_start) : 4;  // V
   uint8_t dominant_root = getBassRoot(dominant_degree);
   bool steady = (ctx.params.paradigm == GenerationParadigm::RhythmSync);
-  generateBassHalfBar(ctx.track, bar_start, effective_root, chord_root, section_type,
-                      ctx.params.mood, true, ctx.harmony, pattern, steady);
+  generateBassHalfBar(ctx.track, bar_start, effective_root, chord_root, section_type, true,
+                      ctx.harmony, pattern, steady);
   generateBassHalfBar(ctx.track, preparation_start, dominant_root, dominant_root, section_type,
-                      ctx.params.mood, false, ctx.harmony, pattern, steady);
+                      false, ctx.harmony, pattern, steady);
   return true;
 }
 
@@ -437,13 +430,13 @@ bool tryHarmonicSubdivision(BassTrackContext& ctx, Tick bar_start, uint8_t effec
   }
   bool steady = (ctx.params.paradigm == GenerationParadigm::RhythmSync);
   // First half: current chord root (with vocal adjustment if available)
-  generateBassHalfBar(ctx.track, bar_start, effective_root, chord_root, section.type,
-                      ctx.params.mood, true, ctx.harmony, pattern, steady);
+  generateBassHalfBar(ctx.track, bar_start, effective_root, chord_root, section.type, true,
+                      ctx.harmony, pattern, steady);
   // Second half: next chord in subdivided progression
   int8_t second_half_degree = ctx.harmony.getChordDegreeAt(bar_start + TICK_HALF);
   uint8_t second_half_root = getBassRoot(second_half_degree);
   generateBassHalfBar(ctx.track, bar_start + TICK_HALF, second_half_root, second_half_root,
-                      section.type, ctx.params.mood, false, ctx.harmony, pattern, steady);
+                      section.type, false, ctx.harmony, pattern, steady);
   return true;
 }
 
@@ -487,10 +480,10 @@ bool tryPhraseEndSplit(BassTrackContext& ctx, Tick bar_start, uint8_t effective_
     return false;  // Fall through to generate full bar without anticipation
   }
   bool steady = (ctx.params.paradigm == GenerationParadigm::RhythmSync);
-  generateBassHalfBar(ctx.track, bar_start, effective_root, chord_root, section.type,
-                      ctx.params.mood, true, ctx.harmony, pattern, steady);
+  generateBassHalfBar(ctx.track, bar_start, effective_root, chord_root, section.type, true,
+                      ctx.harmony, pattern, steady);
   generateBassHalfBar(ctx.track, bar_start + TICK_HALF, anticipate_root, anticipate_root,
-                      section.type, ctx.params.mood, false, ctx.harmony, pattern, steady);
+                      section.type, false, ctx.harmony, pattern, steady);
   return true;
 }
 
@@ -515,7 +508,7 @@ void applyPlayabilityPostProcess(BassTrackContext& ctx) {
   }
 }
 
-// Post-processing: Apply articulation (gate, velocity adjustments)
+// Post-processing: Apply articulation (gate length)
 void applyArticulationPostProcess(BassTrackContext& ctx) {
   applyBassArticulationBySection(ctx.track, ctx.section_patterns, BassPattern::RootFifth,
                                  ctx.params.mood);
@@ -608,7 +601,7 @@ void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams
       const uint8_t chord_root = root;
 
       if (isEndingBar(section, bar)) {
-        writeBassEndingBar(track, bar_start, chord_root, section.type, params.mood, harmony);
+        writeBassEndingBar(track, bar_start, chord_root, harmony);
         previous_root = chord_root;
         continue;
       }
@@ -659,7 +652,7 @@ void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams
 
       // Standard bar generation
       generateBassBar(track, bar_start, effective_root, bar_chord_root, next_root, next_degree,
-                      pattern, section.type, params.mood, is_last_bar, harmony, &rng,
+                      pattern, section.type, is_last_bar, harmony, &rng,
                       params.paradigm == GenerationParadigm::RhythmSync);
 
       // Ghost notes for Groove pattern (rhythmic texture)

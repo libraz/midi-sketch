@@ -30,8 +30,8 @@
 #include "core/timing_constants.h"
 #include "core/track_base.h"
 #include "core/track_clash_gates.h"
+#include "core/track_velocity.h"
 #include "core/types.h"
-#include "core/velocity.h"
 #include "midisketch.h"
 #include "test_support/stub_harmony_context.h"
 #include "test_support/test_helpers.h"
@@ -127,11 +127,9 @@ TEST_F(ChorusDropTest, PipelineIncludesAuxInDropZone) {
   params.humanize = false;
 
   test::StubHarmonyContext harmony;
-  EmotionCurve emotion_curve;
-  emotion_curve.plan(sections_, Mood::ModernPop);
 
   PostProcessingPipeline pipeline;
-  PostProcessingPipeline::Context ctx{song, params, harmony, nullptr, emotion_curve};
+  PostProcessingPipeline::Context ctx{song, params, harmony, nullptr};
   pipeline.run(ctx);
 
   bool found_truncated = false;
@@ -146,143 +144,6 @@ TEST_F(ChorusDropTest, PipelineIncludesAuxInDropZone) {
   }
 
   EXPECT_TRUE(found_truncated);
-}
-
-TEST(PostProcessingPipelineTest, GradualBuildEntryDoesNotFadeLeadVocal) {
-  Section intro(SectionType::Intro);
-  intro.start_tick = 0;
-  intro.bars = 2;
-  intro.entry_pattern = EntryPattern::GradualBuild;
-
-  Song song;
-  song.setArrangement(Arrangement({intro}));
-  song.vocal().addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT, 60, 100));
-  song.chord().addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT, 60, 100));
-
-  GeneratorParams params;
-  params.humanize = false;
-  params.mood = Mood::StraightPop;
-
-  test::StubHarmonyContext harmony;
-  EmotionCurve emotion_curve;
-  emotion_curve.plan(song.arrangement().sections(), params.mood);
-
-  PostProcessingPipeline pipeline;
-  PostProcessingPipeline::Context ctx{song, params, harmony, nullptr, emotion_curve};
-  pipeline.run(ctx);
-
-  ASSERT_FALSE(song.vocal().notes().empty());
-  ASSERT_FALSE(song.chord().notes().empty());
-
-  EXPECT_GT(song.vocal().notes()[0].velocity, 70u)
-      << "Lead vocal should not receive GradualBuild's 60% backing-track entry fade";
-  EXPECT_LT(song.chord().notes()[0].velocity, song.vocal().notes()[0].velocity)
-      << "Backing chord should still receive the GradualBuild entry fade";
-}
-
-namespace {
-
-/// @brief Which of the arrival fixture's parts a run writes.
-struct ArrivalParts {
-  bool vocal = true;
-  bool backing = true;
-};
-
-/// @brief Run the post-processing pipeline over a verse that steps up into a pre-chorus.
-///
-/// Each bar holds four quarter notes per written part at the given velocity, on the
-/// chord and bass for the backing and on the vocal; the arrival is bar 2.
-Song runArrivalPipeline(uint8_t backing_tail, uint8_t backing_entry, uint8_t vocal_tail,
-                        uint8_t vocal_entry, ArrivalParts parts = {}) {
-  Section verse(SectionType::A);
-  verse.start_tick = 0;
-  verse.bars = 2;
-  verse.energy = SectionEnergy::Medium;
-  Section pre_chorus(SectionType::B);
-  pre_chorus.start_tick = 2 * TICKS_PER_BAR;
-  pre_chorus.bars = 2;
-  pre_chorus.energy = SectionEnergy::High;
-
-  Song song;
-  song.setArrangement(Arrangement({verse, pre_chorus}));
-  auto fill = [](MidiTrack& track, Tick bar_start, uint8_t velocity, uint8_t pitch) {
-    for (int beat = 0; beat < 4; ++beat) {
-      track.addNote(NoteEventBuilder::create(bar_start + beat * TICKS_PER_BEAT, TICKS_PER_BEAT / 2,
-                                             pitch, velocity));
-    }
-  };
-  const Tick tail = TICKS_PER_BAR;
-  const Tick entry = 2 * TICKS_PER_BAR;
-  if (parts.backing) {
-    fill(song.chord(), tail, backing_tail, 64);
-    fill(song.chord(), entry, backing_entry, 64);
-    fill(song.bass(), tail, backing_tail, 36);
-    fill(song.bass(), entry, backing_entry, 36);
-  }
-  if (parts.vocal) {
-    fill(song.vocal(), tail, vocal_tail, 72);
-    fill(song.vocal(), entry, vocal_entry, 72);
-  }
-
-  GeneratorParams params;
-  params.humanize = false;
-  params.mood = Mood::StraightPop;
-
-  test::StubHarmonyContext harmony;
-  EmotionCurve emotion_curve;
-  emotion_curve.plan(song.arrangement().sections(), params.mood);
-
-  PostProcessingPipeline pipeline;
-  PostProcessingPipeline::Context ctx{song, params, harmony, nullptr, emotion_curve};
-  pipeline.run(ctx);
-  return song;
-}
-
-/// @brief Mean velocity of the chord and bass notes starting inside one bar.
-float backingBarMean(const Song& song, Tick bar_start) {
-  int total = 0;
-  int count = 0;
-  for (const MidiTrack* track : {&song.chord(), &song.bass()}) {
-    for (const auto& note : track->notes()) {
-      if (note.start_tick < bar_start || note.start_tick >= bar_start + TICKS_PER_BAR) continue;
-      total += note.velocity;
-      ++count;
-    }
-  }
-  return (count > 0) ? static_cast<float>(total) / static_cast<float>(count) : 0.0f;
-}
-
-std::vector<uint8_t> velocitiesOf(const MidiTrack& track) {
-  std::vector<uint8_t> velocities;
-  for (const auto& note : track.notes()) velocities.push_back(note.velocity);
-  return velocities;
-}
-
-}  // namespace
-
-TEST(PostProcessingPipelineTest, EntryLiftRaisesTheBackingAndLeavesALoudVocalEntryAsWritten) {
-  // The backing enters an arrival well below its own tail while the singer's entry
-  // is loud. The backing must still reach its tail, and the vocal must keep the
-  // level its own writer and passes gave it.
-  Song song = runArrivalPipeline(100, 60, 80, 110);
-  Song vocal_alone = runArrivalPipeline(100, 60, 80, 110, {true, false});
-
-  EXPECT_GE(backingBarMean(song, 2 * TICKS_PER_BAR), backingBarMean(song, TICKS_PER_BAR));
-  EXPECT_EQ(velocitiesOf(song.vocal()), velocitiesOf(vocal_alone.vocal()));
-}
-
-TEST(PostProcessingPipelineTest, EntryLiftLeavesAQuietVocalEntryOverAFullBackingAlone) {
-  // Only the vocal enters below its tail; the backing already arrives above its
-  // own. Neither part is lifted.
-  Song song = runArrivalPipeline(80, 90, 100, 50);
-  Song vocal_alone = runArrivalPipeline(80, 90, 100, 50, {true, false});
-  Song backing_alone = runArrivalPipeline(80, 90, 100, 50, {false, true});
-
-  ASSERT_GE(backingBarMean(backing_alone, 2 * TICKS_PER_BAR),
-            backingBarMean(backing_alone, TICKS_PER_BAR));
-  EXPECT_EQ(velocitiesOf(song.vocal()), velocitiesOf(vocal_alone.vocal()));
-  EXPECT_EQ(velocitiesOf(song.chord()), velocitiesOf(backing_alone.chord()));
-  EXPECT_EQ(velocitiesOf(song.bass()), velocitiesOf(backing_alone.bass()));
 }
 
 TEST_F(ChorusDropTest, PreservesVocalTrack) {
@@ -391,116 +252,6 @@ TEST_F(ChorusDropTest, OnlyAffectsBToChorusTransition) {
 }
 
 // ============================================================================
-// applyRitDecrescendo Tests
-// ============================================================================
-
-class RitDecrescendoTest : public ::testing::Test {
- protected:
-  void SetUp() override {
-    Section outro(SectionType::Outro);
-    outro.start_tick = 0;
-    outro.bars = 8;
-    outro.name = "Outro";
-
-    sections_ = {outro};
-  }
-
-  std::vector<Section> sections_;
-};
-
-TEST_F(RitDecrescendoTest, VelocityDecrescendo) {
-  // Velocities should decrease in the ritardando zone (decrescendo)
-  // Duration should NOT change (tempo-based ritardando handles that)
-
-  MidiTrack track;
-  Tick rit_zone_start = 4 * TICKS_PER_BAR;  // Last 4 bars start
-  uint8_t original_velocity = 100;
-  Tick original_duration = TICKS_PER_BEAT;
-
-  track.addNote(NoteEventBuilder::create(rit_zone_start, original_duration, 60, original_velocity));
-  track.addNote(NoteEventBuilder::create(rit_zone_start + 2 * TICKS_PER_BAR, original_duration, 64,
-                                         original_velocity));
-  track.addNote(NoteEventBuilder::create(8 * TICKS_PER_BAR - TICKS_PER_BAR, original_duration, 67,
-                                         original_velocity));
-
-  std::vector<MidiTrack*> tracks = {&track};
-  PostProcessor::applyRitDecrescendo(tracks, sections_);
-
-  const auto& notes = track.notes();
-  ASSERT_EQ(notes.size(), 3u);
-
-  // Duration should be unchanged
-  for (const auto& note : notes) {
-    EXPECT_EQ(note.duration, original_duration) << "Duration should not be modified by decrescendo";
-  }
-
-  // First note: minimal reduction
-  EXPECT_LE(notes[0].velocity, original_velocity) << "Velocity should not increase";
-
-  // Middle note: more reduction
-  EXPECT_LT(notes[1].velocity, notes[0].velocity) << "Middle note velocity should be lower";
-
-  // The ending bar holds the level the decrescendo reached at the downbeat before it.
-  EXPECT_EQ(notes[2].velocity, notes[1].velocity) << "The arrival should hold the last level";
-  EXPECT_GE(notes[2].velocity, 30u) << "Velocity should not go below minimum threshold";
-}
-
-// Over an outro the closing decrescendo is the only shape: its bars wind down through
-// the bar before the ending bar, and the ending bar holds that level.
-TEST(RitDecrescendoOwnershipTest, AnOutroWindsDownOnceIntoItsEndingBar) {
-  Section chorus(SectionType::Chorus);
-  chorus.start_tick = 0;
-  chorus.bars = 4;
-  Section outro(SectionType::Outro);
-  outro.start_tick = 4 * TICKS_PER_BAR;
-  outro.bars = 4;
-  const std::vector<Section> sections = {chorus, outro};
-
-  MidiTrack track;
-  for (int bar = 0; bar < 4; ++bar) {
-    track.addNote(
-        NoteEventBuilder::create(outro.start_tick + bar * TICKS_PER_BAR, TICKS_PER_BEAT, 60, 100));
-  }
-  std::vector<MidiTrack*> tracks = {&track};
-  applyAllBarVelocityCurves(tracks, sections);
-  PostProcessor::applyRitDecrescendo(tracks, sections);
-
-  const auto& notes = track.notes();
-  ASSERT_EQ(notes.size(), 4u);
-  EXPECT_GE(notes[0].velocity, notes[1].velocity);
-  EXPECT_GE(notes[1].velocity, notes[2].velocity);
-  EXPECT_GT(notes[0].velocity, notes[2].velocity);
-  EXPECT_EQ(notes[3].velocity, notes[2].velocity);
-}
-
-TEST_F(RitDecrescendoTest, OnlyAffectsOutroSection) {
-  Section a_section(SectionType::A);
-  a_section.start_tick = 0;
-  a_section.bars = 8;
-
-  std::vector<Section> non_outro_sections = {a_section};
-
-  MidiTrack track;
-  Tick original_duration = TICKS_PER_BEAT;
-  uint8_t original_velocity = 100;
-  track.addNote(
-      NoteEventBuilder::create(4 * TICKS_PER_BAR, original_duration, 60, original_velocity));
-  track.addNote(
-      NoteEventBuilder::create(6 * TICKS_PER_BAR, original_duration, 64, original_velocity));
-
-  std::vector<MidiTrack*> tracks = {&track};
-  PostProcessor::applyRitDecrescendo(tracks, non_outro_sections);
-
-  const auto& notes = track.notes();
-  for (const auto& note : notes) {
-    EXPECT_EQ(note.duration, original_duration)
-        << "Duration should be unchanged in non-Outro section";
-    EXPECT_EQ(note.velocity, original_velocity)
-        << "Velocity should be unchanged in non-Outro section";
-  }
-}
-
-// ============================================================================
 // applyEnhancedFinalHit Tests
 // ============================================================================
 
@@ -519,7 +270,7 @@ class EnhancedFinalHitTest : public ::testing::Test {
 };
 
 TEST_F(EnhancedFinalHitTest, AddsKickAndCrashOnFinalBeat) {
-  // On final beat, kick and crash should be present with velocity 110+
+  // On final beat, kick and crash should be present at the kit's velocity
 
   MidiTrack drum_track;
   // Add some existing drum notes
@@ -538,11 +289,11 @@ TEST_F(EnhancedFinalHitTest, AddsKickAndCrashOnFinalBeat) {
     if (note.start_tick >= final_beat_start) {
       if (note.note == KICK) {
         has_kick = true;
-        EXPECT_GE(note.velocity, 110u) << "Kick on final beat should have velocity 110+";
+        EXPECT_EQ(note.velocity, drumVelocity(KICK));
       }
       if (note.note == CRASH) {
         has_crash = true;
-        EXPECT_GE(note.velocity, 110u) << "Crash on final beat should have velocity 110+";
+        EXPECT_EQ(note.velocity, drumVelocity(CRASH));
       }
     }
   }
@@ -581,7 +332,6 @@ TEST_F(EnhancedFinalHitTest, ChordTrackSustainsFinalChordWhenNothingShortensIt) 
       Tick note_end = note.start_tick + note.duration;
       EXPECT_EQ(note_end, section_end)
           << "Chord notes on final beat should be sustained to section end";
-      EXPECT_GE(note.velocity, 110u) << "Chord notes on final beat should have velocity 110+";
     }
   }
 }
@@ -660,27 +410,8 @@ TEST_F(EnhancedFinalHitTest, AnExtendedVoiceStopsWhereItsPitchIsStruckAgain) {
   EXPECT_EQ(strikes, chord_track.notes().size()) << "every strike the bar holds reaches the output";
 }
 
-TEST_F(EnhancedFinalHitTest, BoostsBassVelocity) {
-  // Bass notes on final beat should have velocity 110+
-
-  MidiTrack bass_track;
-  Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
-
-  // Add bass note on final beat
-  bass_track.addNote(NoteEventBuilder::create(final_beat_start, TICKS_PER_BEAT, 36, 80));
-
-  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony_,
-                                       kWrittenGrid);
-
-  for (const auto& note : bass_track.notes()) {
-    if (note.start_tick >= final_beat_start) {
-      EXPECT_GE(note.velocity, 110u) << "Bass note on final beat should have velocity 110+";
-    }
-  }
-}
-
-// A bass note the grid plays ahead of the final beat is the final hit: it is
-// lifted, and no second note is struck under it on the written beat.
+// A bass note the grid plays ahead of the final beat is the final hit: no
+// second note is struck under it on the written beat.
 TEST_F(EnhancedFinalHitTest, ABassNotePlayedEarlyIsTheFinalHit) {
   const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
   MidiTrack bass_track;
@@ -692,7 +423,6 @@ TEST_F(EnhancedFinalHitTest, ABassNotePlayedEarlyIsTheFinalHit) {
 
   ASSERT_EQ(bass_track.notes().size(), 1u);
   EXPECT_EQ(bass_track.notes()[0].start_tick, kEarlyGrid(final_beat_start));
-  EXPECT_GE(bass_track.notes()[0].velocity, 110u);
 }
 
 // The kit is on the same grid: a kick and a crash played early are the final
@@ -711,7 +441,6 @@ TEST_F(EnhancedFinalHitTest, AKickAndCrashPlayedEarlyAreTheFinalHit) {
   ASSERT_EQ(drum_track.notes().size(), 2u);
   for (const auto& note : drum_track.notes()) {
     EXPECT_EQ(note.start_tick, kEarlyGrid(final_beat_start)) << "note " << int(note.note);
-    EXPECT_GE(note.velocity, 110u) << "note " << int(note.note);
   }
 }
 
@@ -792,7 +521,7 @@ TEST_F(EnhancedFinalHitTest, ACrashIsStruckOnTheHitWhenNoneSoundsInTheBeat) {
 }
 
 // The same for the bass: the root is struck on the beat, rings until the bass's
-// own pickup and no further, and the pickup is not lifted to the hit's level.
+// own pickup and no further, and the pickup is left as written.
 TEST_F(EnhancedFinalHitTest, ABassPickupIsNotTheHitAndEndsTheRootStruckBeforeIt) {
   const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
   const Tick pickup = final_beat_start + TICK_EIGHTH;
@@ -809,47 +538,9 @@ TEST_F(EnhancedFinalHitTest, ABassPickupIsNotTheHitAndEndsTheRootStruckBeforeIt)
     } else {
       EXPECT_EQ(note.start_tick, final_beat_start);
       EXPECT_EQ(note.start_tick + note.duration, pickup);
-      EXPECT_GT(note.velocity, 80u);
+      EXPECT_EQ(note.velocity, kBassVelocity);
     }
   }
-}
-
-// One level for the hit, whichever track strikes it, and only for the strike on
-// the hit: a later strike in the beat stays as written in the bass, the kit and
-// the chord alike.
-TEST_F(EnhancedFinalHitTest, TheHitHasOneLevelAndOnlyTheHitTakesIt) {
-  const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
-  const Tick later = final_beat_start + TICK_EIGHTH;
-  MidiTrack bass_track;
-  MidiTrack drum_track;
-  MidiTrack chord_track;
-  for (Tick tick : {final_beat_start, later}) {
-    bass_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, 36, 70));
-    drum_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, KICK, 75));
-    drum_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, SNARE, 76));
-    drum_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, CRASH, 77));
-  }
-  chord_track.addNote(NoteEventBuilder::create(final_beat_start, TICK_EIGHTH, 60, 60));
-  chord_track.addNote(NoteEventBuilder::create(later, TICK_EIGHTH, 64, 61));
-
-  PostProcessor::applyEnhancedFinalHit(&bass_track, &drum_track, &chord_track, section_, harmony_,
-                                       kWrittenGrid);
-
-  std::set<uint8_t> hit_levels;
-  size_t later_strikes = 0;
-  for (const MidiTrack* track : {&bass_track, &drum_track, &chord_track}) {
-    for (const auto& note : track->notes()) {
-      if (note.start_tick == final_beat_start) {
-        hit_levels.insert(note.velocity);
-      } else {
-        ++later_strikes;
-        EXPECT_LT(note.velocity, 80u) << "pitch " << int(note.note) << " after the hit";
-      }
-    }
-  }
-  EXPECT_EQ(later_strikes, 5u);
-  ASSERT_EQ(hit_levels.size(), 1u) << "the bass, the kit and the chord share the hit's level";
-  EXPECT_GT(*hit_levels.begin(), 80u);
 }
 
 TEST(EnhancedFinalHitCorpusTest, NoSectionEndsOnAChordVoiceFromTheChordBefore) {
@@ -891,6 +582,38 @@ TEST(EnhancedFinalHitCorpusTest, NoSectionEndsOnAChordVoiceFromTheChordBefore) {
   ASSERT_GT(notes_in_last_bars, 0u) << "the corpus must reach the notes this asserts about";
 }
 
+// A strike later in the final beat is not the hit: the bass, the kit and the chord each keep
+// exactly the strikes they had there, on the same ticks and pitches.
+TEST_F(EnhancedFinalHitTest, StrikesLaterInTheFinalBeatAreKeptAsWritten) {
+  const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
+  const Tick later = final_beat_start + TICK_EIGHTH;
+  MidiTrack bass_track;
+  MidiTrack drum_track;
+  MidiTrack chord_track;
+  for (Tick tick : {final_beat_start, later}) {
+    bass_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, 36, 70));
+    drum_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, KICK, 75));
+    drum_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, SNARE, 76));
+    drum_track.addNote(NoteEventBuilder::create(tick, TICK_EIGHTH, CRASH, 77));
+  }
+  chord_track.addNote(NoteEventBuilder::create(final_beat_start, TICK_EIGHTH, 60, 60));
+  chord_track.addNote(NoteEventBuilder::create(later, TICK_EIGHTH, 64, 61));
+
+  PostProcessor::applyEnhancedFinalHit(&bass_track, &drum_track, &chord_track, section_, harmony_,
+                                       kWrittenGrid);
+
+  auto pitchesAt = [later](const MidiTrack& track) {
+    std::multiset<uint8_t> pitches;
+    for (const auto& note : track.notes()) {
+      if (note.start_tick == later) pitches.insert(note.note);
+    }
+    return pitches;
+  };
+  EXPECT_EQ(pitchesAt(bass_track), (std::multiset<uint8_t>{36}));
+  EXPECT_EQ(pitchesAt(drum_track), (std::multiset<uint8_t>{KICK, SNARE, CRASH}));
+  EXPECT_EQ(pitchesAt(chord_track), (std::multiset<uint8_t>{64}));
+}
+
 TEST_F(EnhancedFinalHitTest, OnlyAppliesWhenExitPatternIsFinalHit) {
   // Should not modify tracks if exit_pattern is not FinalHit
 
@@ -927,7 +650,7 @@ TEST_F(EnhancedFinalHitTest, AddsMissingKickOnFinalBeat) {
   for (const auto& note : drum_track.notes()) {
     if (note.note == KICK && note.start_tick >= final_beat_start && note.start_tick < section_end) {
       has_kick_on_final = true;
-      EXPECT_GE(note.velocity, 110u) << "Added kick should have velocity 110+";
+      EXPECT_EQ(note.velocity, drumVelocity(KICK));
       break;
     }
   }
@@ -1073,9 +796,7 @@ TEST_F(SustainPatternTest, HandlesNotesOutsideLastBar) {
 // Integration Tests
 // ============================================================================
 
-TEST(PostProcessorIntegrationTest, ChorusDropAndRitDecrescendoDoNotInterfere) {
-  // Test that both effects can be applied to different sections without conflict
-
+TEST(PostProcessorIntegrationTest, ChorusDropTruncatesTheNoteBeforeTheChorus) {
   Section b_section(SectionType::B);
   b_section.start_tick = 0;
   b_section.bars = 8;
@@ -1084,50 +805,22 @@ TEST(PostProcessorIntegrationTest, ChorusDropAndRitDecrescendoDoNotInterfere) {
   chorus.start_tick = 8 * TICKS_PER_BAR;
   chorus.bars = 8;
 
-  Section outro(SectionType::Outro);
-  outro.start_tick = 16 * TICKS_PER_BAR;
-  outro.bars = 4;
-
-  std::vector<Section> sections = {b_section, chorus, outro};
+  std::vector<Section> sections = {b_section, chorus};
 
   MidiTrack track;
-  // Add notes in B section (affected by chorus drop)
   Tick b_drop_zone = 8 * TICKS_PER_BAR - TICKS_PER_BEAT;
   track.addNote(NoteEventBuilder::create(b_drop_zone - TICKS_PER_BEAT, TICKS_PER_BEAT * 2, 60, 80));
 
-  // Add notes in Outro section (affected by decrescendo)
-  Tick outro_rit_zone = 20 * TICKS_PER_BAR - 4 * TICKS_PER_BAR;
-  track.addNote(NoteEventBuilder::create(outro_rit_zone, TICKS_PER_BEAT, 72, 90));
-  track.addNote(NoteEventBuilder::create(19 * TICKS_PER_BAR, TICKS_PER_BEAT, 72, 90));
-
   std::vector<MidiTrack*> tracks = {&track};
-
-  // Apply both effects
   PostProcessor::applyChorusDrop(tracks, sections, nullptr);
-  PostProcessor::applyRitDecrescendo(tracks, sections);
 
-  // Verify both effects were applied appropriately
   bool found_truncated_b = false;
-  bool found_decrescendo_outro = false;
-
   for (const auto& note : track.notes()) {
-    if (note.start_tick < 8 * TICKS_PER_BAR) {
-      Tick note_end = note.start_tick + note.duration;
-      if (note_end <= b_drop_zone) {
-        found_truncated_b = true;
-      }
-    }
-    // Outro notes should have reduced velocity (decrescendo)
-    if (note.start_tick >= outro_rit_zone) {
-      if (note.velocity < 90) {
-        found_decrescendo_outro = true;
-      }
+    if (note.start_tick < 8 * TICKS_PER_BAR && note.start_tick + note.duration <= b_drop_zone) {
+      found_truncated_b = true;
     }
   }
-
   EXPECT_TRUE(found_truncated_b) << "B section note should be truncated by chorus drop";
-  EXPECT_TRUE(found_decrescendo_outro)
-      << "Outro note should have reduced velocity from decrescendo";
 }
 
 // ============================================================================
@@ -2645,7 +2338,7 @@ TEST_F(PerSectionDropStyleTest, DrumHitAddsCrashAtChorusEntry) {
   for (const auto& note : drum_track.notes()) {
     if (note.start_tick == chorus_start && note.note == CRASH) {
       has_crash = true;
-      EXPECT_GE(note.velocity, 100u) << "Crash at chorus entry should have strong velocity";
+      EXPECT_EQ(note.velocity, drumVelocity(CRASH));
     }
   }
   EXPECT_TRUE(has_crash) << "DrumHit style should add crash cymbal at chorus entry";
@@ -3544,31 +3237,6 @@ TEST(PostProcessorTest, FixMotifRepeatedPitchesRejectsCloseSecondsAgainstAux) {
 
   EXPECT_EQ(test::longestSamePitchRun(motif).length, 8)
       << "All chord-tone replacements form a close second with Aux and must be rejected";
-}
-
-TEST(PostProcessorTest, SectionVelocityHumanizationUsesSingleCappedPass) {
-  Section chorus(SectionType::Chorus);
-  chorus.start_tick = 0;
-  chorus.bars = 1;
-
-  MidiTrack capped_track;
-  capped_track.addNote(NoteEventBuilder::create(TICK_EIGHTH, TICK_EIGHTH, 60, 100));
-  std::vector<MidiTrack*> tracks = {&capped_track};
-  std::mt19937 capped_rng(42);
-  PostProcessor::applySectionAwareVelocityHumanization(tracks, {chorus}, 1.0f, capped_rng);
-
-  EXPECT_GE(capped_track.notes()[0].velocity, 94);
-  EXPECT_LE(capped_track.notes()[0].velocity, 106)
-      << "Chorus variation must remain within its single ±6% pass";
-
-  MidiTrack disabled_track;
-  disabled_track.addNote(NoteEventBuilder::create(TICK_EIGHTH, TICK_EIGHTH, 60, 100));
-  std::vector<MidiTrack*> disabled_tracks = {&disabled_track};
-  std::mt19937 disabled_rng(42);
-  PostProcessor::applySectionAwareVelocityHumanization(disabled_tracks, {chorus}, 0.0f,
-                                                       disabled_rng);
-
-  EXPECT_EQ(disabled_track.notes()[0].velocity, 100);
 }
 
 }  // namespace

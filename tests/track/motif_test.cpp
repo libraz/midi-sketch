@@ -25,6 +25,7 @@
 #include "core/production_blueprint.h"
 #include "core/section_types.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 #include "core/types.h"
 #include "midisketch.h"
 #include "test_support/generator_test_fixture.h"
@@ -2412,20 +2413,14 @@ TEST_F(MotifStraightSixteenthTest, NotesSpanFullBar) {
   }
 }
 
-TEST_F(MotifStraightSixteenthTest, AccentWeightsApplied) {
+TEST_F(MotifStraightSixteenthTest, EveryPatternNoteCarriesTheMotifVelocity) {
   std::mt19937 rng(42);
   auto pattern = generateMotifPattern(params_, rng);
 
   ASSERT_GE(pattern.size(), 16u);
-
-  // Beat heads (indices 0, 4, 8, 12) should have higher velocity
-  // than e/a beats (indices 1, 3, 5, 7, 9, 11, 13, 15)
-  uint8_t beat_head_vel = pattern[0].velocity;
-  uint8_t offbeat_vel = pattern[1].velocity;
-
-  EXPECT_GT(beat_head_vel, offbeat_vel)
-      << "Beat head velocity (" << (int)beat_head_vel << ") should be higher than offbeat ("
-      << (int)offbeat_vel << ")";
+  for (const auto& note : pattern) {
+    EXPECT_EQ(note.velocity, kMotifVelocity);
+  }
 }
 
 TEST_F(MotifStraightSixteenthTest, IntegrationWithFullGenerator) {

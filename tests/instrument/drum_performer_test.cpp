@@ -422,11 +422,6 @@ TEST(DrumTechniqueTest, RudimentConstants) {
   // Verify rudiment constants are reasonable
   EXPECT_GT(Rudiment::kFlamGraceOffset, 0u);
   EXPECT_LT(Rudiment::kFlamGraceOffset, TICK_SIXTEENTH);
-
-  EXPECT_GT(Rudiment::kFlamGraceVelocity, 0);
-  EXPECT_LT(Rudiment::kFlamGraceVelocity, 80);  // Should be soft
-
-  EXPECT_LT(Rudiment::kGhostNoteVelocity, 50);  // Ghost notes are soft
 }
 
 }  // namespace

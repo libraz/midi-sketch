@@ -123,7 +123,7 @@ class Song {
   ///
   /// A supplied vocal is the caller's: no pass changes the pitch, onset,
   /// duration or existence of its notes, and the band is voiced against it.
-  /// Velocity is still shaped. Clearing or replacing the vocal ends the
+  /// Its notes carry the vocal's fixed velocity. Clearing or replacing the vocal ends the
   /// declaration, so every entry that writes a vocal of its own drops it.
   void markVocalSupplied() { vocal_supplied_ = true; }
   bool vocalSupplied() const { return vocal_supplied_; }

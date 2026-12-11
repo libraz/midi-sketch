@@ -84,10 +84,9 @@ inline constexpr PhysicalModel kArpeggioSynth = {48, 108};
 
 /// @brief Track configuration for generation.
 struct TrackConfig {
-  uint8_t vocal_low = 60;      ///< Vocal range low
-  uint8_t vocal_high = 79;     ///< Vocal range high
-  uint8_t base_velocity = 80;  ///< Base velocity
-  float density = 1.0f;        ///< Note density multiplier
+  uint8_t vocal_low = 60;   ///< Vocal range low
+  uint8_t vocal_high = 79;  ///< Vocal range high
+  float density = 1.0f;     ///< Note density multiplier
 };
 
 /// @brief Track generation context.

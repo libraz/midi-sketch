@@ -14,6 +14,7 @@
 #include "core/rng_util.h"
 #include "core/section_types.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 #include "core/types.h"
 
 namespace midisketch {
@@ -56,14 +57,13 @@ constexpr float KICK_HUMANIZE_AMOUNT = 0.02f;
 // Utility Functions
 // ============================================================================
 
-/// @brief Add a drum note to track with provenance tracking.
-inline void addDrumNote(MidiTrack& track, Tick start, Tick duration, uint8_t note,
-                        uint8_t velocity) {
+/// @brief Add a drum note to track with provenance tracking; it carries drumVelocity(note).
+inline void addDrumNote(MidiTrack& track, Tick start, Tick duration, uint8_t note) {
   NoteEvent event;
   event.start_tick = start;
   event.duration = duration;
   event.note = note;
-  event.velocity = velocity;
+  event.velocity = drumVelocity(note);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
   event.prov_source = static_cast<uint8_t>(NoteSource::Drums);
   event.prov_lookup_tick = start;
@@ -77,12 +77,11 @@ inline void addDrumNote(MidiTrack& track, Tick start, Tick duration, uint8_t not
 /// @param track Target MIDI track
 /// @param tick Note start tick
 /// @param duration Note duration
-/// @param velocity Note velocity
 /// @param rng Random number generator
 /// @param humanize_amount Base humanization amount (default ±2%)
 /// @param humanize_timing Global humanization scaling (0.0-1.0, scales the offset)
-inline void addKickWithHumanize(MidiTrack& track, Tick tick, Tick duration, uint8_t velocity,
-                                std::mt19937& rng, float humanize_amount = KICK_HUMANIZE_AMOUNT,
+inline void addKickWithHumanize(MidiTrack& track, Tick tick, Tick duration, std::mt19937& rng,
+                                float humanize_amount = KICK_HUMANIZE_AMOUNT,
                                 float humanize_timing = 1.0f) {
   // Scale humanize_amount by humanize_timing for unified control
   float effective_amount = humanize_amount * std::clamp(humanize_timing, 0.0f, 1.0f);
@@ -94,7 +93,7 @@ inline void addKickWithHumanize(MidiTrack& track, Tick tick, Tick duration, uint
     humanized_tick = static_cast<Tick>(std::max(0, static_cast<int>(tick) + offset));
   }
 
-  addDrumNote(track, humanized_tick, duration, BD, velocity);
+  addDrumNote(track, humanized_tick, duration, BD);
 }
 
 // ============================================================================

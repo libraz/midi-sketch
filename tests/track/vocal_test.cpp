@@ -26,6 +26,7 @@
 #include "core/production_blueprint.h"
 #include "core/song.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 #include "core/types.h"
 #include "core/vocal_style_profile.h"
 #include "midisketch.h"
@@ -927,14 +928,12 @@ TEST_F(VocalTest, HookIntensityStrongCreatesLongNotesAtChorusStart) {
 
   // Check for hook effects in the first bar of chorus:
   // - Long notes (1+ beats = 480 ticks) OR
-  // - High velocity (100+) indicating accent/emphasis OR
   // - Multiple notes with same pitch (repetition - Ice Cream style catchiness)
   bool has_hook_effect = false;
   std::unordered_map<uint8_t, int> pitch_counts;
   for (const auto& note : vocal) {
     if (note.start_tick >= chorus_start && note.start_tick < chorus_start + TICKS_PER_BAR) {
-      // Check for extended duration or accent
-      if (note.duration >= TICKS_PER_BEAT || note.velocity >= 100) {
+      if (note.duration >= TICKS_PER_BEAT) {
         has_hook_effect = true;
         break;
       }
@@ -2292,64 +2291,6 @@ TEST_F(VocalTest, OchisabiChorusRestatesTheHookThinnerAndTheLastChorusFull) {
       << "climactic " << climactic_onsets << " vs first chorus " << climactic_first_onsets;
 }
 
-TEST_F(VocalTest, RestatedChorusTakesTheApproachIntoItsOwnNextSection) {
-  // The first chorus settles into the verse after it (Chorus->A: a decrescendo
-  // over its last two beats). The second is followed by another chorus, which
-  // has no approach, so its last two beats must not carry the first's.
-  params_.structure = StructurePattern::DriveUpbeat;  // Intro C A B C C Outro
-  const SectionTransition* settle = getTransition(SectionType::Chorus, SectionType::A);
-  ASSERT_NE(settle, nullptr);
-  ASSERT_LT(settle->velocity_growth, 1.0f);
-  ASSERT_EQ(getTransition(SectionType::Chorus, SectionType::Chorus), nullptr);
-  const Tick window = settle->approach_beats * TICKS_PER_BEAT;
-
-  double body[2] = {0.0, 0.0};
-  double tail[2] = {0.0, 0.0};
-  size_t tail_pairs = 0;
-  for (uint32_t seed : {1u, 2u, 3u, 4u, 5u, 6u}) {
-    params_.seed = seed;
-    Generator gen;
-    gen.generate(params_);
-    const auto& song = gen.getSong();
-    const auto& sections = song.arrangement().sections();
-
-    const Section* first = nullptr;
-    const Section* second = nullptr;
-    for (size_t i = 0; i + 1 < sections.size(); ++i) {
-      if (sections[i].type != SectionType::Chorus) continue;
-      if (first == nullptr && sections[i + 1].type == SectionType::A) {
-        first = &sections[i];
-      } else if (first != nullptr && sections[i + 1].type == SectionType::Chorus &&
-                 sections[i].bars == first->bars) {
-        second = &sections[i];
-        break;
-      }
-    }
-    ASSERT_NE(first, nullptr) << "seed " << seed;
-    ASSERT_NE(second, nullptr) << "seed " << seed;
-
-    const Tick span = first->bars * TICKS_PER_BAR;
-    const auto first_onsets = onsetsByOffset(song.vocal(), *first, span);
-    const auto second_onsets = onsetsByOffset(song.vocal(), *second, span);
-    for (const auto& [offset, note] : first_onsets) {
-      auto it = second_onsets.find(offset);
-      if (it == second_onsets.end()) continue;
-      const bool in_tail = offset >= span - window;
-      (in_tail ? tail : body)[0] += note->velocity;
-      (in_tail ? tail : body)[1] += it->second->velocity;
-      if (in_tail) ++tail_pairs;
-    }
-  }
-  ASSERT_GT(tail_pairs, 0u) << "the restated chorus must share onsets with the first's tail";
-  ASSERT_GT(body[0], 0.0);
-  // Velocity relative to each chorus's own body cancels section-wide scaling.
-  const double first_ratio = tail[0] / body[0];
-  const double second_ratio = tail[1] / body[1];
-  EXPECT_GT(second_ratio, first_ratio * 1.02)
-      << "the restated chorus still carries the Chorus->A decrescendo (first " << first_ratio
-      << ", restated " << second_ratio << ")";
-}
-
 TEST_F(VocalTest, RestatedSectionKeepsItsOwnRangeSpan) {
   // A later section that sets a narrower range than the occurrence it restates
   // sings inside its own span, not the one the melody was written in.
@@ -3242,7 +3183,7 @@ TEST(EmbellishmentOccurrenceScaling, NCTClampsAt50Percent) {
 // Tests for new PhraseVariation types: DynamicAccent, LateOnset, EchoRepeat
 // ============================================================================
 
-TEST(PhraseVariationNewTypes, DynamicAccentBoostsLastNoteVelocity) {
+TEST(PhraseVariationNewTypes, DynamicAccentLeavesTheNotesAsWritten) {
   std::vector<NoteEvent> notes;
   notes.push_back(NoteEventTestHelper::create(0, 480, 60, 80));
   notes.push_back(NoteEventTestHelper::create(480, 480, 64, 90));
@@ -3250,21 +3191,11 @@ TEST(PhraseVariationNewTypes, DynamicAccentBoostsLastNoteVelocity) {
   std::mt19937 rng(42);
   applyPhraseVariation(notes, PhraseVariation::DynamicAccent, rng);
 
-  // Last note velocity should increase by 20
-  EXPECT_EQ(notes.back().velocity, 110);
-  // First note should be unchanged
+  ASSERT_EQ(notes.size(), 2u);
   EXPECT_EQ(notes.front().velocity, 80);
-}
-
-TEST(PhraseVariationNewTypes, DynamicAccentCapsAt127) {
-  std::vector<NoteEvent> notes;
-  notes.push_back(NoteEventTestHelper::create(0, 480, 60, 115));
-
-  std::mt19937 rng(42);
-  applyPhraseVariation(notes, PhraseVariation::DynamicAccent, rng);
-
-  // 115 + 20 = 135, should be capped at 127
-  EXPECT_EQ(notes.back().velocity, 127);
+  EXPECT_EQ(notes.back().velocity, 90);
+  EXPECT_EQ(notes.back().start_tick, 480u);
+  EXPECT_EQ(notes.back().duration, 480u);
 }
 
 TEST(PhraseVariationNewTypes, LateOnsetShiftsFirstNote) {
@@ -3316,8 +3247,7 @@ TEST(PhraseVariationNewTypes, EchoRepeatAddsEchoNote) {
   EXPECT_EQ(echo.duration, 240u);  // 480 / 2
   // Echo pitch matches last note
   EXPECT_EQ(echo.note, 64);
-  // Echo velocity is -20 from last note
-  EXPECT_EQ(echo.velocity, 80);  // 100 - 20
+  EXPECT_EQ(echo.velocity, kVocalVelocity);
 }
 
 TEST(PhraseVariationNewTypes, EchoRepeatMinimumDuration) {
@@ -3331,19 +3261,6 @@ TEST(PhraseVariationNewTypes, EchoRepeatMinimumDuration) {
   ASSERT_EQ(notes.size(), 2u);
   // 80 / 2 = 40, below minimum of 60
   EXPECT_EQ(notes[1].duration, 60u);
-}
-
-TEST(PhraseVariationNewTypes, EchoRepeatMinimumVelocity) {
-  // Last note with low velocity: echo should have minimum 30
-  std::vector<NoteEvent> notes;
-  notes.push_back(NoteEventTestHelper::create(0, 480, 60, 40));
-
-  std::mt19937 rng(42);
-  applyPhraseVariation(notes, PhraseVariation::EchoRepeat, rng);
-
-  ASSERT_EQ(notes.size(), 2u);
-  // 40 - 20 = 20, below minimum of 30
-  EXPECT_EQ(notes[1].velocity, 30);
 }
 
 TEST(PhraseVariationNewTypes, NewVariationsAppearInSelection) {

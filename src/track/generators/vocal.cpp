@@ -31,7 +31,6 @@
 #include "core/song.h"
 #include "core/structure.h"
 #include "core/velocity.h"
-#include "core/velocity_helper.h"
 #include "track/generators/motif.h"
 #include "track/melody/melody_utils.h"
 #include "track/melody/motif_support.h"
@@ -172,7 +171,7 @@ MelodyDesigner::SectionContext VocalGenerator::buildSectionContext(
   // RhythmSync support
   sctx.paradigm = params.paradigm;
   sctx.drum_grid = drum_grid;
-  // Motif template for accent-linked velocity (RhythmSync)
+  // Motif rhythm template (RhythmSync)
   if (params.paradigm == GenerationParadigm::RhythmSync) {
     sctx.motif_params = &params.motif;
   }
@@ -318,8 +317,7 @@ CachedRhythmPattern* VocalGenerator::resolveRhythmLock(
 
 void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, MidiTrack& track,
                                            const Song& song, const GeneratorParams& params,
-                                           IHarmonyContext& harmony, float velocity_scale,
-                                           uint8_t effective_vocal_low,
+                                           IHarmonyContext& harmony, uint8_t effective_vocal_low,
                                            uint8_t effective_vocal_high,
                                            const std::vector<SectionCeiling>& section_ceilings,
                                            std::vector<PhraseStart> phrase_starts,
@@ -368,9 +366,6 @@ void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, Mi
 
   // NOTE: resolveIsolatedShortNotes() removed - short notes are often
   // intentional articulation (staccato bursts, rhythmic motifs).
-
-  // Apply velocity scale
-  applyVelocityBalance(all_notes, velocity_scale);
 
   // Enforce pitch constraints (interval limits and scale enforcement)
   enforceVocalPitchConstraints(all_notes, params, harmony, &song.arrangement().sections());
@@ -703,7 +698,6 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   VocalRangeResult range = calculateEffectiveVocalRange(params, song);
   uint8_t effective_vocal_low = range.effective_low;
   uint8_t effective_vocal_high = range.effective_high;
-  float velocity_scale = range.velocity_scale;
 
   // Create MelodyDesigner
   MelodyDesigner designer;
@@ -1013,7 +1007,7 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
 
     // The approach into the section that actually follows the part. It is the
     // one pass a restatement cannot inherit, so it runs last and is never
-    // cached. Run notes keep their pitch and velocity: the approach shapes the
+    // cached. Run notes keep their pitch: the approach shapes the
     // line around a chant or recitation, not the run itself.
     auto approachNext = [&](std::vector<NoteEvent>& notes, const Section& part, uint8_t part_low,
                             uint8_t part_high) {
@@ -1462,11 +1456,11 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
   // MidiWriter applies modulation to all tracks when generating MIDI bytes.
   // This ensures consistent behavior and avoids double-modulation.
 
-  // Final post-processing: sustain, groove, overlaps, breath, merge, velocity,
+  // Final post-processing: sustain, groove, overlaps, breath, merge,
   // pitch constraints and same-pitch breaks
-  postProcessVocalNotes(all_notes, track, song, params, harmony, velocity_scale,
-                        effective_vocal_low, effective_vocal_high, section_ceilings,
-                        std::move(phrase_starts), ctx.motif_track);
+  postProcessVocalNotes(all_notes, track, song, params, harmony, effective_vocal_low,
+                        effective_vocal_high, section_ceilings, std::move(phrase_starts),
+                        ctx.motif_track);
 }
 
 }  // namespace midisketch

@@ -580,15 +580,10 @@ TEST_F(ArpeggioTest, SyncChordAffectsPattern) {
 }
 
 // ============================================================================
-// Chant/MixBreak Section Velocity Tests
+// Arpeggio Presence Tests
 // ============================================================================
 
-TEST_F(ArpeggioTest, ChantSectionHasReducedVelocity) {
-  // Test that Chant sections produce lower velocity arpeggio notes
-  // This is tested indirectly via the velocity calculation function
-  // by comparing with Chorus which has highest velocity
-
-  // Generate with a structure that has Chorus (for comparison)
+TEST_F(ArpeggioTest, StandardPopGeneratesArpeggioNotes) {
   params_.structure = StructurePattern::StandardPop;
   params_.seed = 55555;
 
@@ -597,10 +592,6 @@ TEST_F(ArpeggioTest, ChantSectionHasReducedVelocity) {
 
   const auto& arpeggio = gen.getSong().arpeggio();
   EXPECT_FALSE(arpeggio.empty()) << "Arpeggio should be generated";
-
-  // Just verify generation works - the velocity calculation is internal
-  // The key test is that Chant section type is now handled in the switch
-  // and won't fall through to default case
   EXPECT_GT(arpeggio.notes().size(), 0u);
 }
 

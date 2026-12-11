@@ -10,18 +10,12 @@
 #include "core/rng_util.h"
 #include "core/swing_quantize.h"
 #include "core/timing_constants.h"
-#include "core/velocity_constants.h"
 #include "track/drums.h"
 #include "track/drums/drum_constants.h"
 #include "track/drums/ghost_notes.h"
 
 namespace midisketch {
 namespace drums {
-
-namespace {
-constexpr int kHatFloor = velocity::kTimekeepingVelocityFloor;
-constexpr float kHatFloorF = static_cast<float>(kHatFloor);
-}  // namespace
 
 float getEffectiveDrumSwing(DrumGrooveFeel groove, float swing_amount) {
   if (groove == DrumGrooveFeel::Straight) {
@@ -62,10 +56,6 @@ uint8_t getTimekeepingInstrumentLocal(SectionType section, DrumRole role, bool u
   return getDrumRoleHiHatInstrument(role, use_ride);
 }
 
-uint8_t getBackbeatSnareVelocity(uint8_t base_velocity) {
-  return static_cast<uint8_t>(std::min(127, static_cast<int>(base_velocity) + 16));
-}
-
 }  // namespace
 
 void generateKickForBeat(MidiTrack& track, const BeatContext& beat_ctx,
@@ -102,12 +92,11 @@ void generateKickForBeat(MidiTrack& track, const BeatContext& beat_ctx,
   }
 
   if (play_kick_on) {
-    addKickWithHumanize(track, beat_ctx.grid.resolve(beat_ctx.beat_tick), EIGHTH, beat_ctx.velocity,
-                        beat_ctx.rng, KICK_HUMANIZE_AMOUNT, params.humanize_timing);
+    addKickWithHumanize(track, beat_ctx.grid.resolve(beat_ctx.beat_tick), EIGHTH, beat_ctx.rng,
+                        KICK_HUMANIZE_AMOUNT, params.humanize_timing);
   }
   if (play_kick_and) {
-    uint8_t and_vel = static_cast<uint8_t>(beat_ctx.velocity * 0.85f);
-    addKickWithHumanize(track, beat_ctx.grid.resolve(beat_ctx.beat_tick + EIGHTH), EIGHTH, and_vel,
+    addKickWithHumanize(track, beat_ctx.grid.resolve(beat_ctx.beat_tick + EIGHTH), EIGHTH,
                         beat_ctx.rng, KICK_HUMANIZE_AMOUNT, params.humanize_timing);
   }
 }
@@ -135,14 +124,13 @@ void generateSnareForBeat(MidiTrack& track, const BeatContext& beat_ctx,
                                  beat_ctx.section_type == SectionType::Chorus &&
                                  params.role == DrumRole::Full;
     if (promote_sparse_chorus) {
-      addDrumNote(track, snare_tick, EIGHTH, SD, getBackbeatSnareVelocity(beat_ctx.velocity));
+      addDrumNote(track, snare_tick, EIGHTH, SD);
     } else if (params.style == DrumStyle::Sparse || params.role == DrumRole::Ambient) {
-      uint8_t snare_vel = static_cast<uint8_t>(beat_ctx.velocity * 0.8f);
       if (params.role != DrumRole::FXOnly && params.role != DrumRole::Minimal) {
-        addDrumNote(track, snare_tick, EIGHTH, SIDESTICK, snare_vel);
+        addDrumNote(track, snare_tick, EIGHTH, SIDESTICK);
       }
     } else if (params.snare_prob >= 1.0f) {
-      addDrumNote(track, snare_tick, EIGHTH, SD, getBackbeatSnareVelocity(beat_ctx.velocity));
+      addDrumNote(track, snare_tick, EIGHTH, SD);
     }
   }
 }
@@ -158,26 +146,17 @@ void generateGhostNotesForBeat(MidiTrack& track, const BeatContext& beat_ctx,
   }
   ghost_prob *= params.density_scale;
 
-  bool is_after_snare = (beat_ctx.beat == 1 || beat_ctx.beat == 3);
-
   for (auto pos : ghost_positions) {
     int sixteenth_in_beat = (pos == GhostPosition::E) ? 1 : 3;
     float pos_prob = getGhostProbabilityAtPosition(beat_ctx.beat, sixteenth_in_beat, beat_ctx.mood);
 
     if (rng_util::rollProbability(beat_ctx.rng, ghost_prob * pos_prob)) {
-      float variation = rng_util::rollFloat(beat_ctx.rng, 0.85f, 1.15f);
-      float ghost_base = getGhostVelocity(beat_ctx.section_type, beat_ctx.beat % 2, is_after_snare);
-      float base_ghost = beat_ctx.velocity * ghost_base * variation;
-      uint8_t ghost_vel = static_cast<uint8_t>(std::clamp(base_ghost, kHatFloorF, 100.0f));
+      // Draw kept so the random stream is unchanged; a later step removes it.
+      (void)rng_util::rollFloat(beat_ctx.rng, 0.85f, 1.15f);
 
       Tick ghost_offset = (pos == GhostPosition::E) ? SIXTEENTH : (SIXTEENTH * 3);
 
-      if (pos == GhostPosition::A) {
-        ghost_vel = static_cast<uint8_t>(std::max(kHatFloor, static_cast<int>(ghost_vel * 0.9f)));
-      }
-
-      addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick + ghost_offset), SIXTEENTH, SD,
-                  ghost_vel);
+      addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick + ghost_offset), SIXTEENTH, SD);
     }
   }
 }
@@ -187,8 +166,8 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
   (void)beat_ctx.section_bars;
   if (!shouldPlayHiHat(params.role)) {
     if (ctx.use_foot_hh && (beat_ctx.beat == 0 || beat_ctx.beat == 2)) {
-      addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick), EIGHTH, FHH,
-                  getFootHiHatVelocity(beat_ctx.rng));
+      drawFootHiHatVelocity(beat_ctx.rng);
+      addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick), EIGHTH, FHH);
     }
     return;
   }
@@ -196,8 +175,6 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
   uint8_t hh_instrument =
       getTimekeepingInstrumentLocal(beat_ctx.section_type, params.role, ctx.use_ride, beat_ctx.beat,
                                     params.bridge_crossstick_timekeeping);
-  HiHatType hh_type = getSectionHiHatType(beat_ctx.section_type, params.role);
-  float hh_type_vel_mult = getHiHatVelocityMultiplierForType(hh_type);
   bool is_dynamic_open_hh_beat = params.bar_has_open_hh && (beat_ctx.beat == params.open_hh_beat);
 
   switch (ctx.hh_level) {
@@ -206,18 +183,13 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
       const Tick hh_tick = beat_ctx.grid.resolve(beat_ctx.beat_tick);
       if (!is_intro_rest) {
         if (is_dynamic_open_hh_beat) {
-          uint8_t ohh_vel = static_cast<uint8_t>(std::clamp(
-              static_cast<int>(beat_ctx.velocity * params.density_mult * 0.75f * hh_type_vel_mult) +
-                  OHH_VEL_BOOST,
-              kHatFloor, 127));
-          addDrumNote(track, hh_tick, EIGHTH, OHH, ohh_vel);
+          addDrumNote(track, hh_tick, EIGHTH, OHH);
         } else {
-          uint8_t hh_vel = static_cast<uint8_t>(std::max(
-              kHatFloorF, beat_ctx.velocity * params.density_mult * 0.75f * hh_type_vel_mult));
-          addDrumNote(track, hh_tick, EIGHTH, hh_instrument, hh_vel);
+          addDrumNote(track, hh_tick, EIGHTH, hh_instrument);
         }
       } else if (ctx.use_foot_hh) {
-        addDrumNote(track, hh_tick, EIGHTH, FHH, getFootHiHatVelocity(beat_ctx.rng));
+        drawFootHiHatVelocity(beat_ctx.rng);
+        addDrumNote(track, hh_tick, EIGHTH, FHH);
       }
       break;
     }
@@ -228,19 +200,14 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
 
         if (beat_ctx.section_type == SectionType::Intro && eighth == 1) {
           if (ctx.use_foot_hh && beat_ctx.beat % 2 == 0) {
-            addDrumNote(track, hh_tick, EIGHTH, FHH, getFootHiHatVelocity(beat_ctx.rng));
+            drawFootHiHatVelocity(beat_ctx.rng);
+            addDrumNote(track, hh_tick, EIGHTH, FHH);
           }
           continue;
         }
 
-        uint8_t hh_vel = static_cast<uint8_t>(
-            std::max(kHatFloorF, beat_ctx.velocity * params.density_mult * hh_type_vel_mult *
-                                     (eighth == 0 ? 0.9f : 0.65f)));
-
         if (is_dynamic_open_hh_beat && eighth == 0) {
-          uint8_t ohh_vel = static_cast<uint8_t>(
-              std::clamp(static_cast<int>(hh_vel) + OHH_VEL_BOOST, kHatFloor, 127));
-          addDrumNote(track, hh_tick, EIGHTH, OHH, ohh_vel);
+          addDrumNote(track, hh_tick, EIGHTH, OHH);
           continue;
         }
 
@@ -262,10 +229,9 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
 
         if (use_open) {
           uint8_t open_hh_note = getHiHatNote(HiHatType::Open);
-          addDrumNote(track, hh_tick, EIGHTH, open_hh_note,
-                      static_cast<uint8_t>(std::max(kHatFloorF, hh_vel * 1.1f)));
+          addDrumNote(track, hh_tick, EIGHTH, open_hh_note);
         } else {
-          addDrumNote(track, hh_tick, EIGHTH / 2, hh_instrument, hh_vel);
+          addDrumNote(track, hh_tick, EIGHTH / 2, hh_instrument);
         }
       }
       break;
@@ -274,27 +240,22 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
       for (int sixteenth = 0; sixteenth < 4; ++sixteenth) {
         Tick hh_tick = beat_ctx.grid.resolve(beat_ctx.beat_tick + sixteenth * SIXTEENTH);
 
-        float metric_vel = getHiHatVelocityMultiplier(sixteenth, beat_ctx.rng);
-        uint8_t hh_vel = static_cast<uint8_t>(std::max(
-            kHatFloorF, beat_ctx.velocity * params.density_mult * hh_type_vel_mult * metric_vel));
+        drawHiHatVelocityJitter(beat_ctx.rng);
 
         if (is_dynamic_open_hh_beat && sixteenth == 0) {
-          uint8_t ohh_vel = static_cast<uint8_t>(
-              std::clamp(static_cast<int>(hh_vel) + OHH_VEL_BOOST, kHatFloor, 127));
-          addDrumNote(track, hh_tick, SIXTEENTH, OHH, ohh_vel);
+          addDrumNote(track, hh_tick, SIXTEENTH, OHH);
           continue;
         }
 
         if (beat_ctx.beat == 3 && sixteenth == 3) {
           float open_prob = std::clamp(30.0f / beat_ctx.bpm, 0.1f, 0.4f);
           if (rng_util::rollProbability(beat_ctx.rng, open_prob)) {
-            addDrumNote(track, hh_tick, SIXTEENTH, OHH,
-                        static_cast<uint8_t>(std::max(kHatFloorF, hh_vel * 1.2f)));
+            addDrumNote(track, hh_tick, SIXTEENTH, OHH);
             continue;
           }
         }
 
-        addDrumNote(track, hh_tick, SIXTEENTH / 2, hh_instrument, hh_vel);
+        addDrumNote(track, hh_tick, SIXTEENTH / 2, hh_instrument);
       }
       break;
   }

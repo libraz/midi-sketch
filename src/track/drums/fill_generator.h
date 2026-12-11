@@ -80,11 +80,10 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
 /// @param beat_tick Nominal tick position of beat
 /// @param beat Beat number (0-3)
 /// @param fill_type Type of fill to generate
-/// @param velocity Base velocity
 /// @param allow_kick Whether the section admits a bass drum
 /// @return true when the fill placed at least one note on this beat
 bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint8_t beat,
-                  FillType fill_type, uint8_t velocity, bool allow_kick = true);
+                  FillType fill_type, bool allow_kick = true);
 
 }  // namespace drums
 }  // namespace midisketch

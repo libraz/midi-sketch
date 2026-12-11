@@ -655,7 +655,7 @@ MidiSketchError midisketch_regenerate_accompaniment_from_json(MidiSketchHandle h
  * Each note: {"start_tick": N, "duration": N, "pitch": N, "velocity": N}
  * pitch is a sounding pitch (see Pitch spaces), as midisketch_get_events() returns
  * it. Accompaniment generated afterwards keeps each note's pitch, onset and length;
- * only velocity is shaped.
+ * every note carries the vocal's fixed velocity.
  *
  * @param handle MidiSketch handle
  * @param json JSON string with config and notes
@@ -685,7 +685,7 @@ const char* midisketch_get_melody_json(MidiSketchHandle handle);
  *
  * Pitches are sounding pitches, as midisketch_get_melody_json() returns them.
  * Accompaniment generated afterwards keeps each note's pitch, onset and length;
- * only velocity is shaped.
+ * every note carries the vocal's fixed velocity.
  *
  * @param handle MidiSketch handle with an initialized song
  * @param json JSON string with seed and notes

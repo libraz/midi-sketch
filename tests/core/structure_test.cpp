@@ -287,7 +287,6 @@ void expectSectionLayoutsEqual(const std::vector<Section>& actual,
     EXPECT_EQ(a.energy, e.energy);
     EXPECT_EQ(a.peak_level, e.peak_level);
     EXPECT_EQ(a.drum_role, e.drum_role);
-    EXPECT_EQ(a.base_velocity, e.base_velocity);
     EXPECT_EQ(a.density_percent, e.density_percent);
     EXPECT_EQ(a.swing_amount, e.swing_amount);
     EXPECT_EQ(a.time_feel, e.time_feel);
@@ -1291,7 +1290,6 @@ TEST(StructureTest, OverlayGivesAChorusPlayedIntoTheLastOneTheFinalArrangementNo
   EXPECT_EQ(doubled[3].peak_level, flow[1].peak_level);
   EXPECT_EQ(doubled[3].exit_pattern, flow[1].exit_pattern);
   EXPECT_EQ(doubled[3].energy, flow[1].energy);
-  EXPECT_EQ(doubled[3].base_velocity, flow[1].base_velocity);
   EXPECT_EQ(doubled[4].track_mask, flow[3].enabled_tracks);
   EXPECT_EQ(doubled[4].modifier, SectionModifier::Climactic);
   EXPECT_EQ(doubled[4].peak_level, PeakLevel::Max);
@@ -1926,7 +1924,6 @@ TEST(EnergyCurveTest, SteadyStateSetsAllToMedium) {
     if (section.type != SectionType::Intro && section.type != SectionType::Outro) {
       EXPECT_EQ(section.energy, SectionEnergy::Medium)
           << "SteadyState should set non-intro/outro sections to Medium";
-      EXPECT_EQ(section.base_velocity, 75) << "SteadyState should set base_velocity to 75";
     }
   }
 }
@@ -1975,8 +1972,6 @@ TEST(EnergyCurveTest, FrontLoadedPromotesChorusToPeak) {
       saw_chorus = true;
       EXPECT_EQ(section.energy, SectionEnergy::Peak)
           << "FrontLoaded should push Chorus sections to Peak energy";
-      EXPECT_GE(section.base_velocity, 90)
-          << "FrontLoaded Peak chorus should get a matching velocity floor";
     }
   }
   EXPECT_TRUE(saw_chorus);
@@ -2037,8 +2032,6 @@ TEST(EnergyCurveTest, WavePatternBreakdownsResetHighWave) {
       saw_breakdown = true;
       EXPECT_EQ(sections[i].energy, SectionEnergy::Low)
           << "WavePattern should reset to low energy for breakdown sections";
-      EXPECT_LE(sections[i].base_velocity, 68)
-          << "WavePattern breakdown sections should get the low-wave velocity cap";
     }
   }
   EXPECT_TRUE(saw_breakdown);
@@ -2068,7 +2061,6 @@ TEST(EnergyCurveTest, CurvesLeaveTheOchisabiAndTheClimaxTheirOwnDynamics) {
       if (sections[i].modifier != SectionModifier::Ochisabi) continue;
       ++ochisabi;
       EXPECT_EQ(sections[i].energy, before[i].energy) << "curve " << int(curve);
-      EXPECT_EQ(sections[i].base_velocity, before[i].base_velocity) << "curve " << int(curve);
     }
     ASSERT_GT(ochisabi, 0u);
 
@@ -2343,21 +2335,6 @@ TEST(SectionEnergyDeclarationTest, ATypeIsDeclaredAsTheFlowsMostOftenDeclareIt) 
     const SectionProperties& properties = getSectionProperties(static_cast<SectionType>(type));
     const auto declared = static_cast<SectionEnergy>(most - energy_count.begin());
     EXPECT_EQ(properties.energy, declared) << getSectionTypeName(static_cast<SectionType>(type));
-
-    int low = 127;
-    int high = 0;
-    for (uint8_t bp = 0; bp < getProductionBlueprintCount(); ++bp) {
-      const ProductionBlueprint& blueprint = getProductionBlueprint(bp);
-      for (size_t slot = 0; blueprint.section_flow != nullptr && slot < blueprint.section_count;
-           ++slot) {
-        const SectionSlot& s = blueprint.section_flow[slot];
-        if (static_cast<uint8_t>(s.type) != type || s.energy != declared) continue;
-        low = std::min(low, static_cast<int>(s.base_velocity));
-        high = std::max(high, static_cast<int>(s.base_velocity));
-      }
-    }
-    EXPECT_GE(properties.base_velocity, low) << getSectionTypeName(static_cast<SectionType>(type));
-    EXPECT_LE(properties.base_velocity, high) << getSectionTypeName(static_cast<SectionType>(type));
   }
   EXPECT_GE(types_read, 6);
 }

@@ -16,8 +16,6 @@
 #include "core/section_iteration_helper.h"
 #include "core/song.h"
 #include "core/timing_constants.h"
-#include "core/velocity.h"
-#include "core/velocity_constants.h"
 #include "instrument/fretted/guitar_model.h"
 #include "track/accompaniment_ceiling.h"
 
@@ -274,47 +272,6 @@ static std::vector<uint8_t> orderPlayableStrum(const std::vector<uint8_t>& pitch
 }
 
 // ============================================================================
-// Velocity calculation
-// ============================================================================
-
-static uint8_t calculateGuitarVelocity(uint8_t base, SectionType section, GuitarStyle style,
-                                       int beat_pos) {
-  float section_mult = getSectionVelocityMultiplier(section);
-
-  // Style-specific base adjustment
-  float style_mult = 1.0f;
-  switch (style) {
-    case GuitarStyle::Fingerpick:
-      style_mult = 0.75f;  // Softer for fingerpicking
-      break;
-    case GuitarStyle::Strum:
-      style_mult = 0.85f;
-      break;
-    case GuitarStyle::PowerChord:
-      style_mult = 1.0f;  // Full energy for power chords
-      break;
-    case GuitarStyle::PedalTone:
-      style_mult = 0.70f;  // Subdued pedal tone
-      break;
-    case GuitarStyle::RhythmChord:
-      style_mult = 0.90f;  // Near full energy rhythm chord
-      break;
-    case GuitarStyle::TremoloPick:
-      style_mult = 0.65f;  // Moderate tremolo
-      break;
-    case GuitarStyle::SweepArpeggio:
-      style_mult = 0.70f;  // Sweep energy
-      break;
-  }
-
-  // Downbeat accent
-  float accent = (beat_pos == 0) ? 1.1f : 1.0f;
-
-  int velocity = static_cast<int>(base * section_mult * style_mult * accent);
-  return static_cast<uint8_t>(std::clamp(velocity, velocity::kGuitarVelocityFloor, 120));
-}
-
-// ============================================================================
 // Vocal ceiling helper
 // ============================================================================
 
@@ -362,8 +319,7 @@ static void addGuitarNote(MidiTrack& track, IHarmonyContext& harmony, NoteOption
 /// Fingerpick pattern: individual chord tones in arpeggiated pattern.
 /// Pattern: R-5-3-5-3-5-R-5 across 8th notes (2-note voicings alternate R and the upper tone).
 static void generateFingerpickBar(MidiTrack& track, IHarmonyContext& harmony, Tick bar_start,
-                                  Tick bar_end, SectionType section, uint8_t base_vel,
-                                  uint8_t section_high) {
+                                  Tick bar_end, uint8_t section_high) {
   // 8 eighth notes per bar
   static constexpr int kNotesPerBar = 8;
   // Fingerpick pattern indices into the ascending voicing, wrapped by its size
@@ -390,9 +346,6 @@ static void generateFingerpickBar(MidiTrack& track, IHarmonyContext& harmony, Ti
       idx = kPattern2[i] % static_cast<int>(pitches.size());
     }
 
-    int beat_pos = i / 2;  // Which beat (0-3)
-    uint8_t vel = calculateGuitarVelocity(base_vel, section, GuitarStyle::Fingerpick, beat_pos);
-
     // Per-onset vocal ceiling: guitar should not exceed vocal register
     uint8_t effective_high = getEffectiveHighForVocal(harmony, pos, pos + note_dur, section_high);
 
@@ -400,7 +353,6 @@ static void generateFingerpickBar(MidiTrack& track, IHarmonyContext& harmony, Ti
     opts.start = pos;
     opts.duration = note_dur;
     opts.desired_pitch = pitches[idx];
-    opts.velocity = vel;
     opts.role = TrackRole::Guitar;
     opts.preference = PitchPreference::PreferChordTones;
     opts.range_low = kGuitarLow;
@@ -416,8 +368,8 @@ static void generateFingerpickBar(MidiTrack& track, IHarmonyContext& harmony, Ti
 /// Normal: D-x-DU-D-x-DU (D=downstrum, U=upstrum, x=rest)
 /// High/Peak energy: straight 8th down-up strumming (J-pop chorus comping)
 static void generateStrumBar(MidiTrack& track, IHarmonyContext& harmony, Tick bar_start,
-                             Tick bar_end, SectionType section, SectionEnergy energy,
-                             uint8_t base_vel, std::mt19937& rng, uint8_t section_high) {
+                             Tick bar_end, SectionEnergy energy, std::mt19937& rng,
+                             uint8_t section_high) {
   // Normal strum rhythm: 8th note grid, hits on beats 1, 2.5, 3, 4.5
   // (positions 0, 3, 4, 7 in 8th-note grid)
   static constexpr int kStrumPositionsNormal[] = {0, 3, 4, 7};
@@ -454,14 +406,6 @@ static void generateStrumBar(MidiTrack& track, IHarmonyContext& harmony, Tick ba
       if (s > 0 && rng_util::rollRange(rng, 0, 5) == 0) continue;
     }
 
-    int beat_pos = strum_positions[s] / 2;
-    uint8_t vel = calculateGuitarVelocity(base_vel, section, GuitarStyle::Strum, beat_pos);
-
-    // Upstrokes are lighter for natural strumming feel
-    if (dense && is_upstroke) {
-      vel = static_cast<uint8_t>(std::max(40, static_cast<int>(vel) - 10));
-    }
-
     // Per-onset vocal ceiling
     uint8_t effective_high = getEffectiveHighForVocal(harmony, pos, pos + strum_dur, section_high);
 
@@ -495,7 +439,6 @@ static void generateStrumBar(MidiTrack& track, IHarmonyContext& harmony, Tick ba
       opts.start = note_start;
       opts.duration = std::max<Tick>(1, pos + strum_dur - note_start);
       opts.desired_pitch = safe;
-      opts.velocity = vel;
       opts.role = TrackRole::Guitar;
       opts.preference = PitchPreference::NoCollisionCheck;  // Already verified safe
       opts.range_low = kGuitarLow;
@@ -510,8 +453,7 @@ static void generateStrumBar(MidiTrack& track, IHarmonyContext& harmony, Tick ba
 
 /// Power chord pattern: root+5th on half-note downstrokes.
 static void generatePowerChordBar(MidiTrack& track, IHarmonyContext& harmony, Tick bar_start,
-                                  Tick bar_end, SectionType section, uint8_t base_vel,
-                                  uint8_t section_high) {
+                                  Tick bar_end, uint8_t section_high) {
   OnsetVoicing voicing(harmony, GuitarStyle::PowerChord);
 
   // 2 half-note hits per bar
@@ -520,8 +462,6 @@ static void generatePowerChordBar(MidiTrack& track, IHarmonyContext& harmony, Ti
     Tick dur = static_cast<Tick>(TICK_HALF * 0.9f);  // Sustain
     if (pos + dur > bar_end) dur = bar_end - pos;
     if (dur <= 0) break;
-
-    uint8_t vel = calculateGuitarVelocity(base_vel, section, GuitarStyle::PowerChord, beat * 2);
 
     // Per-onset vocal ceiling
     uint8_t effective_high = getEffectiveHighForVocal(harmony, pos, pos + dur, section_high);
@@ -549,7 +489,6 @@ static void generatePowerChordBar(MidiTrack& track, IHarmonyContext& harmony, Ti
       opts.start = note_start;
       opts.duration = std::max<Tick>(1, pos + dur - note_start);
       opts.desired_pitch = safe;
-      opts.velocity = vel;
       opts.role = TrackRole::Guitar;
       opts.preference = PitchPreference::NoCollisionCheck;
       opts.range_low = kGuitarLow;
@@ -567,8 +506,7 @@ static void generatePowerChordBar(MidiTrack& track, IHarmonyContext& harmony, Ti
 ///   Lo Lo Lo Hi | Lo Lo Hi Lo | Lo Lo Lo Hi | Lo Hi Lo Lo
 /// Lo = root, Hi = root+12. Occasional 5th/octave decoration.
 static void generatePedalToneBar(MidiTrack& track, IHarmonyContext& harmony, Tick bar_start,
-                                 Tick bar_end, SectionType section, uint8_t base_vel,
-                                 std::mt19937& rng, uint8_t section_high) {
+                                 Tick bar_end, std::mt19937& rng, uint8_t section_high) {
   // 16 sixteenth notes per bar
   static constexpr int kNotesPerBar = 16;
   // Octave pattern: 0=Lo, 1=Hi
@@ -589,14 +527,6 @@ static void generatePedalToneBar(MidiTrack& track, IHarmonyContext& harmony, Tic
     // changes inside the bar, the root the pedal states changes with it.
     voicing.moveTo(pos);
     const uint8_t base_root = static_cast<uint8_t>(normalizeToOctave(voicing.root(), kBaseOctave));
-
-    int beat_pos = pos_idx / 4;  // Which beat (0-3)
-    uint8_t vel = calculateGuitarVelocity(base_vel, section, GuitarStyle::PedalTone, beat_pos);
-
-    // Accent: beat heads (pos_idx % 4 == 0) are stronger
-    if (pos_idx % 4 != 0) {
-      vel = static_cast<uint8_t>(std::max(40, static_cast<int>(vel) - 8));
-    }
 
     // Determine pitch: base root or octave up
     uint8_t pitch = base_root;
@@ -621,7 +551,6 @@ static void generatePedalToneBar(MidiTrack& track, IHarmonyContext& harmony, Tic
     opts.start = pos;
     opts.duration = note_dur;
     opts.desired_pitch = pitch;
-    opts.velocity = vel;
     opts.role = TrackRole::Guitar;
     opts.preference = PitchPreference::PreferChordTones;
     opts.range_low = kGuitarLow;
@@ -636,8 +565,7 @@ static void generatePedalToneBar(MidiTrack& track, IHarmonyContext& harmony, Tic
 /// RhythmChord pattern: 16th note root+5th power chord with skip variation.
 /// ~25% skip on weak 16th positions (positions where beat_pos % 4 != 0).
 static void generateRhythmChordBar(MidiTrack& track, IHarmonyContext& harmony, Tick bar_start,
-                                   Tick bar_end, SectionType section, uint8_t base_vel,
-                                   std::mt19937& rng, uint8_t section_high) {
+                                   Tick bar_end, std::mt19937& rng, uint8_t section_high) {
   static constexpr int kNotesPerBar = 16;
   Tick note_dur = static_cast<Tick>(TICK_SIXTEENTH * 0.70f);
   OnsetVoicing voicing(harmony, GuitarStyle::RhythmChord);
@@ -657,9 +585,6 @@ static void generateRhythmChordBar(MidiTrack& track, IHarmonyContext& harmony, T
     const uint8_t base_root = static_cast<uint8_t>(normalizeToOctave(voicing.root(), kBaseOctave));
     const uint8_t fifth = static_cast<uint8_t>(base_root + voicing.fifthInterval());
 
-    int beat_pos = pos_idx / 4;
-    uint8_t vel = calculateGuitarVelocity(base_vel, section, GuitarStyle::RhythmChord, beat_pos);
-
     // Per-onset vocal ceiling
     uint8_t effective_high = getEffectiveHighForVocal(harmony, pos, pos + note_dur, section_high);
 
@@ -674,7 +599,6 @@ static void generateRhythmChordBar(MidiTrack& track, IHarmonyContext& harmony, T
       opts.start = pos;
       opts.duration = note_dur;
       opts.desired_pitch = pitch;
-      opts.velocity = vel;
       opts.role = TrackRole::Guitar;
       opts.preference = PitchPreference::NoCollisionCheck;  // Already verified safe
       opts.range_low = kGuitarLow;
@@ -689,10 +613,9 @@ static void generateRhythmChordBar(MidiTrack& track, IHarmonyContext& harmony, T
 
 /// TremoloPick pattern: 32nd note tremolo picking with diatonic scale runs.
 /// 32 notes per bar (60 tick intervals), ascending 4 + descending 4 wave pattern.
-/// Gate: 55% (33 ticks). Beat-head accent (every 8 notes).
+/// Gate: 55% (33 ticks).
 static void generateTremoloPickBar(MidiTrack& track, IHarmonyContext& harmony, Tick bar_start,
-                                   Tick bar_end, SectionType section, uint8_t base_vel,
-                                   std::mt19937& /*rng*/, uint8_t section_high) {
+                                   Tick bar_end, std::mt19937& /*rng*/, uint8_t section_high) {
   static constexpr int kNotesPerBar = 32;
   Tick note_dur = static_cast<Tick>(TICK_32ND * 0.55f);  // 33 ticks
   OnsetVoicing voicing(harmony, GuitarStyle::TremoloPick);
@@ -753,13 +676,6 @@ static void generateTremoloPickBar(MidiTrack& track, IHarmonyContext& harmony, T
         std::clamp(toRunScale(snapToNearestScaleTone(ceiling_limited, 0)),
                    static_cast<int>(kGuitarLow), static_cast<int>(kGuitarHigh)));
 
-    // Velocity: beat-head accent (every 8 notes), others -10
-    int beat_pos = pos_idx / 8;
-    uint8_t vel = calculateGuitarVelocity(base_vel, section, GuitarStyle::TremoloPick, beat_pos);
-    if (pos_idx % 8 != 0) {
-      vel = static_cast<uint8_t>(std::max(40, static_cast<int>(vel) - 10));
-    }
-
     // Keep the run on its scale even when the desired tone clashes. Resolve only
     // to another safe tone of it; the generic resolver may pick a chromatic
     // neighbor to satisfy collision constraints.
@@ -784,7 +700,6 @@ static void generateTremoloPickBar(MidiTrack& track, IHarmonyContext& harmony, T
     opts.start = pos;
     opts.duration = note_dur;
     opts.desired_pitch = *safe_pitch;
-    opts.velocity = vel;
     opts.role = TrackRole::Guitar;
     // The candidate was pre-checked above, so preserve its pitch.
     opts.preference = PitchPreference::NoCollisionCheck;
@@ -799,10 +714,9 @@ static void generateTremoloPickBar(MidiTrack& track, IHarmonyContext& harmony, T
 
 /// SweepArpeggio pattern: 32nd note sweep arpeggios across chord tones.
 /// Up-sweep (8 notes) then down-sweep (8 notes), repeated for 4 beats.
-/// Gate: 70% (42 ticks). Accent on sweep starts.
+/// Gate: 70% (42 ticks).
 static void generateSweepArpeggioBar(MidiTrack& track, IHarmonyContext& harmony, Tick bar_start,
-                                     Tick bar_end, SectionType section, uint8_t base_vel,
-                                     uint8_t section_high) {
+                                     Tick bar_end, uint8_t section_high) {
   static constexpr int kNotesPerBar = 32;
   Tick note_dur = static_cast<Tick>(TICK_32ND * 0.70f);  // 42 ticks
 
@@ -866,13 +780,6 @@ static void generateSweepArpeggioBar(MidiTrack& track, IHarmonyContext& harmony,
       if (pitch > effective_high) continue;
     }
 
-    // Velocity: accent on sweep start (first note of each 8-note group)
-    int beat_pos = beat;
-    uint8_t vel = calculateGuitarVelocity(base_vel, section, GuitarStyle::SweepArpeggio, beat_pos);
-    if (within == 0) {
-      vel = static_cast<uint8_t>(std::min(120, static_cast<int>(vel) + 8));
-    }
-
     // Pre-check consonance (same as strum - skip unsafe rather than remap)
     if (!harmony.isConsonantWithOtherTracks(pitch, pos, note_dur, TrackRole::Guitar)) {
       continue;
@@ -882,7 +789,6 @@ static void generateSweepArpeggioBar(MidiTrack& track, IHarmonyContext& harmony,
     opts.start = pos;
     opts.duration = note_dur;
     opts.desired_pitch = pitch;
-    opts.velocity = vel;
     opts.role = TrackRole::Guitar;
     opts.preference = PitchPreference::NoCollisionCheck;  // Already verified safe
     opts.range_low = kGuitarLow;
@@ -912,8 +818,6 @@ void GuitarGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackConte
   const auto& progression = getChordProgression(params);
   auto& rng = *ctx.rng;
 
-  uint8_t base_vel = 80;
-
   // guitar_below_vocal: section-wide pitch ceiling from blueprint constraints
   bool guitar_below_vocal =
       (params.blueprint_ref != nullptr && params.blueprint_ref->constraints.guitar_below_vocal);
@@ -922,36 +826,28 @@ void GuitarGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackConte
   // Helper to generate one half-bar with the appropriate style. Each style
   // reads the chord at the onset it is about to write, so nothing harmonic is
   // decided here: this range says only *when* the style may play.
-  auto generateHalf = [&](Tick start, Tick end, SectionType sec_type, SectionEnergy energy,
-                          GuitarStyle cur_style) {
+  auto generateHalf = [&](Tick start, Tick end, SectionEnergy energy, GuitarStyle cur_style) {
     switch (cur_style) {
       case GuitarStyle::Fingerpick:
-        generateFingerpickBar(track, *ctx.harmony, start, end, sec_type, base_vel,
-                              section_guitar_high);
+        generateFingerpickBar(track, *ctx.harmony, start, end, section_guitar_high);
         break;
       case GuitarStyle::Strum:
-        generateStrumBar(track, *ctx.harmony, start, end, sec_type, energy, base_vel, rng,
-                         section_guitar_high);
+        generateStrumBar(track, *ctx.harmony, start, end, energy, rng, section_guitar_high);
         break;
       case GuitarStyle::PowerChord:
-        generatePowerChordBar(track, *ctx.harmony, start, end, sec_type, base_vel,
-                              section_guitar_high);
+        generatePowerChordBar(track, *ctx.harmony, start, end, section_guitar_high);
         break;
       case GuitarStyle::PedalTone:
-        generatePedalToneBar(track, *ctx.harmony, start, end, sec_type, base_vel, rng,
-                             section_guitar_high);
+        generatePedalToneBar(track, *ctx.harmony, start, end, rng, section_guitar_high);
         break;
       case GuitarStyle::RhythmChord:
-        generateRhythmChordBar(track, *ctx.harmony, start, end, sec_type, base_vel, rng,
-                               section_guitar_high);
+        generateRhythmChordBar(track, *ctx.harmony, start, end, rng, section_guitar_high);
         break;
       case GuitarStyle::TremoloPick:
-        generateTremoloPickBar(track, *ctx.harmony, start, end, sec_type, base_vel, rng,
-                               section_guitar_high);
+        generateTremoloPickBar(track, *ctx.harmony, start, end, rng, section_guitar_high);
         break;
       case GuitarStyle::SweepArpeggio:
-        generateSweepArpeggioBar(track, *ctx.harmony, start, end, sec_type, base_vel,
-                                 section_guitar_high);
+        generateSweepArpeggioBar(track, *ctx.harmony, start, end, section_guitar_high);
         break;
     }
   };
@@ -994,13 +890,13 @@ void GuitarGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackConte
                 bc.bar_start + phraseTailSilenceOffset(bc.section.phrase_tail_rest, bc.bar_index,
                                                        bc.section.bars,
                                                        GuitarGenerator::kPhraseTailSilence);
-            generateHalf(bc.bar_start, silence_start, bc.section.type, bc.section.energy, style);
+            generateHalf(bc.bar_start, silence_start, bc.section.energy, style);
             return;
           }
           // Penultimate bar: both halves use the same style; the bar is split so each half
           // voices its own onsets
-          generateHalf(bc.bar_start, half_bar, bc.section.type, bc.section.energy, style);
-          generateHalf(half_bar, bc.bar_end, bc.section.type, bc.section.energy, style);
+          generateHalf(bc.bar_start, half_bar, bc.section.energy, style);
+          generateHalf(half_bar, bc.bar_end, bc.section.energy, style);
           return;
         }
 
@@ -1009,13 +905,12 @@ void GuitarGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackConte
         bool split = should_split || bc.harmonic.subdivision == 2;
 
         // Generate first half (or full bar)
-        generateHalf(bc.bar_start, split ? half_bar : bc.bar_end, bc.section.type,
-                     bc.section.energy, style);
+        generateHalf(bc.bar_start, split ? half_bar : bc.bar_end, bc.section.energy, style);
 
         // Generate the second half separately when the phrasing calls for it.
         // The chord is no longer a reason to split: each onset reads it.
         if (split) {
-          generateHalf(half_bar, bc.bar_end, bc.section.type, bc.section.energy, style);
+          generateHalf(half_bar, bc.bar_end, bc.section.energy, style);
         }
       });
 }

@@ -21,8 +21,6 @@
 #include "core/song.h"
 #include "core/swing_quantize.h"
 #include "core/timing_constants.h"
-#include "core/velocity.h"
-#include "core/velocity_helper.h"
 #include "track/drums.h"
 #include "track/drums/beat_processors.h"
 
@@ -264,19 +262,6 @@ std::vector<uint8_t> arrangeByPattern(const std::vector<uint8_t>& notes, Arpeggi
   return result;
 }
 
-// Calculate velocity based on section and position.
-// Uses centralized getSectionVelocityMultiplier() from velocity.h for consistent dynamics.
-uint8_t calculateArpeggioVelocity(uint8_t base_velocity, SectionType section, int note_in_pattern) {
-  // Use centralized section velocity multiplier
-  float section_mult = getSectionVelocityMultiplier(section);
-
-  // Slight accent on the first note of each pattern cycle (not tied to the beat)
-  float accent = (note_in_pattern == 0) ? 1.1f : 1.0f;
-
-  int velocity = static_cast<int>(base_velocity * section_mult * accent);
-  return vel::clamp(velocity, 40, 127);
-}
-
 }  // namespace
 
 uint8_t resolveArpeggioOctaveRange(uint8_t requested, PeakLevel peak_level, bool prefer_stepwise) {
@@ -502,8 +487,6 @@ void ArpeggioGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackCon
           const std::vector<uint8_t>& current_notes = arp_notes;
 
           uint8_t note = current_notes[pattern_index % current_notes.size()];
-          uint8_t velocity = calculateArpeggioVelocity(arp.base_velocity, bc.section.type,
-                                                       pattern_index % current_notes.size());
 
           int density_threshold = getDensityThreshold(bc.section.getEffectiveBackingDensity());
           bool add_note = true;
@@ -531,7 +514,6 @@ void ArpeggioGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackCon
             opts.start = note_pos;
             opts.duration = effective_gate;
             opts.desired_pitch = note;
-            opts.velocity = velocity;
             opts.role = TrackRole::Arpeggio;
             opts.preference = PitchPreference::PreferChordTones;
             opts.range_low = 48;
@@ -567,16 +549,12 @@ void ArpeggioGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackCon
               if (pattern_index % 2 == 0 && note + 12 <= opts.range_high) {
                 NoteOptions shimmer_opts = opts;
                 shimmer_opts.desired_pitch = static_cast<uint8_t>(note + 12);
-                shimmer_opts.velocity =
-                    static_cast<uint8_t>(std::max(30, static_cast<int>(velocity) - 22));
                 shimmer_opts.preference = PitchPreference::PreferChordTones;
                 add_arp_note(shimmer_opts);
               }
               if (pattern_index % 6 == 3 && note + 12 <= opts.range_high) {
                 NoteOptions shimmer_opts = opts;
                 shimmer_opts.desired_pitch = static_cast<uint8_t>(note + 12);
-                shimmer_opts.velocity =
-                    static_cast<uint8_t>(std::max(28, static_cast<int>(velocity) - 26));
                 shimmer_opts.preference = PitchPreference::PreferChordTones;
                 add_arp_note(shimmer_opts);
               }
@@ -586,8 +564,6 @@ void ArpeggioGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackCon
                                                       TrackRole::Arpeggio)) {
                 NoteOptions layer_opts = opts;
                 layer_opts.desired_pitch = layer_pitch;
-                layer_opts.velocity =
-                    static_cast<uint8_t>(std::max(35, static_cast<int>(velocity) - 14));
                 layer_opts.preference = PitchPreference::PreferChordTones;
                 layer_opts.range_low = 48;
                 layer_opts.range_high = opts.range_high;
@@ -601,8 +577,6 @@ void ArpeggioGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackCon
                                                         TrackRole::Arpeggio)) {
                   NoteOptions sub_layer_opts = opts;
                   sub_layer_opts.desired_pitch = sub_pitch;
-                  sub_layer_opts.velocity =
-                      static_cast<uint8_t>(std::max(32, static_cast<int>(velocity) - 24));
                   sub_layer_opts.preference = PitchPreference::PreferChordTones;
                   sub_layer_opts.range_low = 48;
                   sub_layer_opts.range_high = opts.range_high;

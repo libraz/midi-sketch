@@ -18,6 +18,7 @@
 #include "core/i_harmony_context.h"
 #include "core/melody_templates.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 #include "test_helpers/note_event_test_helper.h"
 #include "track/melody/contour_direction.h"
 #include "track/melody/melody_utils.h"
@@ -1205,8 +1206,6 @@ TEST(MelodyDesignerTest, GetTransitionBToChorus) {
   EXPECT_EQ(trans->pitch_tendency, 2);
   // Use leading tone for melodic preparation
   EXPECT_TRUE(trans->use_leading_tone);
-  // Should have stronger velocity growth (excitement)
-  EXPECT_GE(trans->velocity_growth, 1.20f);
 }
 
 TEST(MelodyDesignerTest, GetTransitionBridgeToChorus) {
@@ -1224,8 +1223,6 @@ TEST(MelodyDesignerTest, GetTransitionChorusToA) {
 
   // Chorus→A should calm down (negative tendency)
   EXPECT_LT(trans->pitch_tendency, 0);
-  // Should have velocity decrease
-  EXPECT_LT(trans->velocity_growth, 1.0f);
 }
 
 TEST(MelodyDesignerTest, GetTransitionNoTransition) {
@@ -1234,7 +1231,9 @@ TEST(MelodyDesignerTest, GetTransitionNoTransition) {
   EXPECT_EQ(trans, nullptr);
 }
 
-TEST(MelodyDesignerTest, ApplyTransitionApproachModifiesNotes) {
+// The approach moves pitches only inside the approach window (within the vocal range) and
+// never retimes a note; at most one pickup note is added.
+TEST(MelodyDesignerTest, ApplyTransitionApproachOnlyRepitchesNotesInsideTheApproachWindow) {
   MelodyDesigner designer;
   auto ctx = createTestContext();
   ctx.section_type = SectionType::B;
@@ -1245,26 +1244,24 @@ TEST(MelodyDesignerTest, ApplyTransitionApproachModifiesNotes) {
   const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::PlateauTalk);
   auto notes = designer.generateSection(tmpl, ctx, harmony, rng);
 
-  // Store original velocities near section end
-  std::vector<uint8_t> original_velocities;
-  Tick approach_start = ctx.section_end - 4 * TICKS_PER_BEAT;
-  for (const auto& note : notes) {
-    if (note.start_tick >= approach_start) {
-      original_velocities.push_back(note.velocity);
-    }
-  }
+  ASSERT_NE(ctx.transition_to_next, nullptr);
+  ASSERT_FALSE(notes.empty());
+  const Tick approach_start =
+      ctx.section_end - ctx.transition_to_next->approach_beats * TICKS_PER_BEAT;
+  const std::vector<NoteEvent> before = notes;
 
-  // Apply transition
   designer.applyTransitionApproach(notes, ctx, harmony);
 
-  // Verify velocities changed (should be louder due to velocity_growth > 1)
-  size_t idx = 0;
-  for (const auto& note : notes) {
-    if (note.start_tick >= approach_start && idx < original_velocities.size()) {
-      // Due to crescendo, later notes should be louder or same
-      EXPECT_GE(note.velocity, original_velocities[idx] * 0.9f)
-          << "Velocity should not decrease significantly during approach";
-      ++idx;
+  ASSERT_GE(notes.size(), before.size());
+  EXPECT_LE(notes.size(), before.size() + 1) << "At most one leading-tone pickup is added";
+  for (size_t i = 0; i < before.size(); ++i) {
+    EXPECT_EQ(notes[i].start_tick, before[i].start_tick) << "note " << i;
+    EXPECT_EQ(notes[i].duration, before[i].duration) << "note " << i;
+    if (before[i].start_tick < approach_start) {
+      EXPECT_EQ(notes[i].note, before[i].note) << "note " << i << " precedes the approach";
+    } else {
+      EXPECT_GE(notes[i].note, ctx.vocal_low) << "note " << i;
+      EXPECT_LE(notes[i].note, ctx.vocal_high) << "note " << i;
     }
   }
 }
@@ -2568,8 +2565,7 @@ TEST(SectionContextTest, StepSizeMultiplier) {
 // Melody Climax Point Tests
 // ============================================================================
 
-TEST(VelocityContourTest, MelodyGeneratesWithVaryingVelocity) {
-  // Test that melody notes have velocity variation (not all the same)
+TEST(VelocityContourTest, MelodyCarriesTheVocalVelocityOnEveryNote) {
   MelodyDesigner designer;
   HarmonyContext harmony;  // Default harmony context
   std::mt19937 rng(12345);
@@ -2591,13 +2587,9 @@ TEST(VelocityContourTest, MelodyGeneratesWithVaryingVelocity) {
 
   auto notes = designer.generateSection(tmpl, ctx, harmony, rng);
 
-  if (notes.size() > 5) {
-    std::set<uint8_t> velocities;
-    for (const auto& note : notes) {
-      velocities.insert(note.velocity);
-    }
-    // Should have some velocity variation
-    EXPECT_GT(velocities.size(), 1u) << "Melody should have velocity variation";
+  ASSERT_FALSE(notes.empty());
+  for (const auto& note : notes) {
+    EXPECT_EQ(note.velocity, kVocalVelocity);
   }
 }
 

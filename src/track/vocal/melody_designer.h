@@ -116,8 +116,8 @@ class MelodyDesigner {
     // Creates song-wide melodic unity by echoing chorus motif in verses
     bool enforce_motif_fragments = false;  ///< Enable motif fragment injection
 
-    // Motif rhythm template for RhythmSync accent-linked velocity
-    const MotifParams* motif_params = nullptr;  ///< Motif params for template accent weights
+    // Motif rhythm template for RhythmSync
+    const MotifParams* motif_params = nullptr;  ///< Motif params for the rhythm template
 
     // Occurrence count for occurrence-dependent embellishment density
     int section_occurrence = 1;  ///< Which occurrence of this section type (1-based)
@@ -443,9 +443,8 @@ class MelodyDesigner {
     std::array<uint8_t, 8> sabi_pitches{};
     bool pitches_cached = false;
 
-    /// Cached sabi head rhythm (first 8 durations and velocities).
+    /// Cached sabi head rhythm (first 8 durations).
     std::array<Tick, 8> sabi_durations{};
-    std::array<uint8_t, 8> sabi_velocities{};
     /// Cached tick advances (pre-gate durations) for grid-aligned timing.
     std::array<Tick, 8> sabi_tick_advances{};
     bool rhythm_cached = false;

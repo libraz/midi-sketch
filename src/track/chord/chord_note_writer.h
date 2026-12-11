@@ -149,7 +149,7 @@ TimelineChord claimChord(IHarmonyContext& harmony, Tick start, Tick end, ChordEx
 
 /// @brief Write one chord voice, letting the note creator resolve collisions.
 void addSafeChordNote(MidiTrack& track, IHarmonyContext& harmony, Tick start, Tick duration,
-                      uint8_t pitch, uint8_t velocity, uint8_t vocal_ceiling = 0);
+                      uint8_t pitch, uint8_t vocal_ceiling = 0);
 
 /// @brief Write one chord voice, recording it against the voices already at this tick.
 ///
@@ -157,13 +157,11 @@ void addSafeChordNote(MidiTrack& track, IHarmonyContext& harmony, Tick start, Ti
 /// pitch, and below the minimum-voice floor it will accept a collision rather
 /// than leave the chord unstated. Above the floor the voice is simply skipped.
 void addChordNoteWithState(MidiTrack& track, IHarmonyContext& harmony, Tick start, Tick duration,
-                           uint8_t pitch, uint8_t velocity, ChordVoicingState& state,
-                           uint8_t vocal_ceiling = 0);
+                           uint8_t pitch, ChordVoicingState& state, uint8_t vocal_ceiling = 0);
 
 /// @brief Put voices back at a tick that ended up with too few to state the chord.
 void ensureMinVoicesAtTick(MidiTrack& track, IHarmonyContext& harmony, Tick tick, Tick duration,
-                           uint8_t velocity, ChordVoicingState& state, uint8_t vocal_ceiling,
-                           uint8_t voicing_low);
+                           ChordVoicingState& state, uint8_t vocal_ceiling, uint8_t voicing_low);
 
 /// @brief How an eighth-note chord pulse is thinned.
 ///
@@ -187,9 +185,8 @@ enum class EighthPulseShape : uint8_t {
 /// @brief Write one rhythmic segment of a chord entry.
 void generateChordSegment(MidiTrack& track, Tick bar_start, Tick segment_start,
                           Tick segment_duration, const chord_voicing::VoicedChord& voicing,
-                          chord_voicing::ChordRhythm rhythm, SectionType section, Mood mood,
-                          IHarmonyContext& harmony, uint8_t root_pitch_class,
-                          uint8_t vocal_ceiling = 0,
+                          chord_voicing::ChordRhythm rhythm, IHarmonyContext& harmony,
+                          uint8_t root_pitch_class, uint8_t vocal_ceiling = 0,
                           EighthPulseShape pulse_shape = EighthPulseShape::Full);
 
 }  // namespace midisketch

@@ -14,7 +14,7 @@
 #include "core/note_source.h"
 #include "core/pitch_utils.h"
 #include "core/timing_constants.h"
-#include "core/velocity_helper.h"
+#include "core/track_velocity.h"
 #include "track/melody/melody_utils.h"
 #include "track/vocal/melody_designer.h"
 #include "track/vocal/phrase_cache.h"
@@ -86,13 +86,9 @@ void MelodyDesigner::applyTransitionApproach(std::vector<NoteEvent>& notes,
     }
 #endif
     prev_pitch = new_pitch;
-
-    // 2. Apply velocity gradient (crescendo/decrescendo)
-    float vel_factor = 1.0f + (trans.velocity_growth - 1.0f) * progress;
-    note.velocity = vel::scale(note.velocity, vel_factor);
   }
 
-  // 3. Insert leading tone where the transition table calls for one, unless the
+  // 2. Insert leading tone where the transition table calls for one, unless the
   // caller switched pickups off (melodyUseLeadingTone = 1). insertLeadingTone()
   // applies the same interval bound to the pitch it actually chooses, so
   // screening here against a differently-derived candidate would reject usable pickups.
@@ -146,11 +142,8 @@ void MelodyDesigner::insertLeadingTone(std::vector<NoteEvent>& notes, const Sect
     return;
   }
 
-  uint8_t velocity = static_cast<uint8_t>(
-      std::min(127, static_cast<int>(last_note.velocity) + 10));  // Slightly louder
-
-  NoteEvent leading_note = createNoteWithoutHarmony(leading_tone_start, leading_duration,
-                                                    static_cast<uint8_t>(leading_pitch), velocity);
+  NoteEvent leading_note = createNoteWithoutHarmony(
+      leading_tone_start, leading_duration, static_cast<uint8_t>(leading_pitch), kVocalVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
   leading_note.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
   leading_note.prov_chord_degree = harmony.getChordDegreeAt(leading_tone_start);

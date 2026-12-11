@@ -12,11 +12,10 @@
 namespace midisketch {
 namespace {
 
-TEST(SectionConstructionTest, ASectionIsDeclaredWithItsTypesEnergyAndBaseVelocity) {
+TEST(SectionConstructionTest, ASectionIsDeclaredWithItsTypesEnergy) {
   for (size_t type = 0; type < kSectionProperties.size(); ++type) {
     const Section section(static_cast<SectionType>(type));
     EXPECT_EQ(section.energy, kSectionProperties[type].energy) << "type " << type;
-    EXPECT_EQ(section.base_velocity, kSectionProperties[type].base_velocity) << "type " << type;
   }
 }
 

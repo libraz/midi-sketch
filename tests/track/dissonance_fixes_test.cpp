@@ -85,7 +85,6 @@ class MotifCounterChordAwareTest : public ::testing::Test {
     ctx_.section_end = 4 * TICKS_PER_BAR;
     ctx_.chord_degree = 0;  // Section starts on C, but should NOT be used for all notes
     ctx_.key_offset = 0;
-    ctx_.base_velocity = 100;
     ctx_.main_tessitura = {60, 72, 66, 55, 77};
     ctx_.main_melody = &vocal_track_.notes();
     ctx_.section_type = SectionType::A;
@@ -113,7 +112,6 @@ TEST_F(MotifCounterChordAwareTest, GeneratesNotesAcrossMultipleBars) {
 
   AuxConfig config;
   config.function = AuxFunction::MotifCounter;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateMotifCounter(ctx_, config, harmony_, vocal_analysis_, rng);
@@ -140,7 +138,6 @@ TEST_F(MotifCounterChordAwareTest, ChordDegreeLookedUpAtNotePosition) {
 
   AuxConfig config;
   config.function = AuxFunction::MotifCounter;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateMotifCounter(ctx_, config, harmony_, vocal_analysis_, rng);
@@ -655,7 +652,7 @@ TEST(ResidualDissonanceRegressionTest, BassApproachUsesTheoreticalChordWhenChord
   harmony.setAllPitchesSafe(true);
   MidiTrack bass;
 
-  addBassApproachNoteWithTritoneGuard(bass, harmony, 0, TICK_EIGHTH, 47, 41, 100);
+  addBassApproachNoteWithTritoneGuard(bass, harmony, 0, TICK_EIGHTH, 47, 41);
 
   ASSERT_EQ(bass.notes().size(), 1u);
   const int bass_pc = bass.notes()[0].note % 12;

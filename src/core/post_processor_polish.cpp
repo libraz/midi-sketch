@@ -22,8 +22,6 @@
 #include "core/post_processor.h"
 #include "core/timing_constants.h"
 #include "core/track_clash_gates.h"
-#include "core/velocity.h"
-#include "core/velocity_helper.h"
 
 namespace midisketch {
 

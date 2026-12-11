@@ -20,6 +20,7 @@
 #include "core/preset_data.h"
 #include "core/song.h"
 #include "core/structure.h"
+#include "core/track_velocity.h"
 #include "core/types.h"
 #include "track/melody/melody_utils.h"
 
@@ -706,7 +707,7 @@ TEST_F(HarmonyIntegrationTest, BassSyncWithDominantPreparation) {
 // Test 12: Arpeggio track included in transition dynamics
 // =============================================================================
 
-TEST_F(HarmonyIntegrationTest, ArpeggioIncludedInTransitionDynamics) {
+TEST_F(HarmonyIntegrationTest, ArpeggioKeepsItsFixedVelocityAcrossSections) {
   params_.arpeggio_enabled = true;
   params_.structure = StructurePattern::BuildUp;  // Has sections with different energy
 
@@ -715,26 +716,14 @@ TEST_F(HarmonyIntegrationTest, ArpeggioIncludedInTransitionDynamics) {
 
   const auto& song = gen.getSong();
   const auto& arpeggio_notes = song.arpeggio().notes();
-  const auto& sections = song.arrangement().sections();
 
   ASSERT_FALSE(arpeggio_notes.empty()) << "Transition fixture must generate Arpeggio notes";
-  ASSERT_GE(sections.size(), 2u) << "Transition fixture must contain multiple sections";
-
-  // Find velocity distribution near section transitions
-  // Check that velocities change near section boundaries
-
-  bool velocity_varies = false;
-  uint8_t prev_velocity = 0;
+  ASSERT_GE(song.arrangement().sections().size(), 2u)
+      << "Transition fixture must contain multiple sections";
 
   for (const auto& note : arpeggio_notes) {
-    if (note.velocity != prev_velocity && prev_velocity != 0) {
-      velocity_varies = true;
-      break;
-    }
-    prev_velocity = note.velocity;
+    EXPECT_EQ(note.velocity, kArpeggioVelocity);
   }
-
-  EXPECT_TRUE(velocity_varies) << "Arpeggio velocities should vary with transition dynamics";
 }
 
 // =============================================================================

@@ -36,8 +36,8 @@ struct SerializedNote {
  * and this is the only place either is implemented.
  *
  * - Sustained material (@p percussive false): overlapping copies of a pitch are
- *   one sounding voice, so they collapse into their union (latest end, loudest
- *   velocity). Re-striking would not be audible anyway.
+ *   one sounding voice, so they collapse into their union (latest end, the
+ *   first-written note's velocity). Re-striking would not be audible anyway.
  * - Percussive material (@p percussive true): every note is a discrete strike
  *   whose nominal length only models decay. The earlier strike is truncated at
  *   the next onset so the later one keeps its own note-on. Collapsing these
@@ -82,8 +82,6 @@ class MidiTrack {
   /// @name Editing Operations
   /// @{
   void transpose(int8_t semitones);
-  void scaleVelocity(float factor);
-  void clampVelocity(uint8_t min_vel, uint8_t max_vel);
   /// @}
 
   /// @name Structure Operations

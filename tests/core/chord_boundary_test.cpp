@@ -135,7 +135,6 @@ TEST_F(ChordBoundaryPolicyTest, NonePolicy_NoClipping) {
   opts.start = 960;
   opts.duration = 1920;     // Crosses bar boundary
   opts.desired_pitch = 65;  // F4 - non-chord tone in V
-  opts.velocity = 100;
   opts.role = TrackRole::Arpeggio;
   opts.source = NoteSource::Arpeggio;
   opts.chord_boundary = ChordBoundaryPolicy::None;
@@ -152,7 +151,6 @@ TEST_F(ChordBoundaryPolicyTest, ClipAtBoundary_AlwaysClips) {
   opts.start = 960;
   opts.duration = 1920;
   opts.desired_pitch = 67;  // G4 - chord tone in BOTH I and V
-  opts.velocity = 100;
   opts.role = TrackRole::Arpeggio;
   opts.source = NoteSource::Arpeggio;
   opts.chord_boundary = ChordBoundaryPolicy::ClipAtBoundary;
@@ -171,7 +169,6 @@ TEST_F(ChordBoundaryPolicyTest, ClipIfUnsafe_ClipsNonChordTone) {
   opts.start = 960;
   opts.duration = 1920;
   opts.desired_pitch = 65;  // F4 - non-chord tone in V
-  opts.velocity = 100;
   opts.role = TrackRole::Bass;
   opts.source = NoteSource::BassPattern;
   opts.chord_boundary = ChordBoundaryPolicy::ClipIfUnsafe;
@@ -188,7 +185,6 @@ TEST_F(ChordBoundaryPolicyTest, ClipIfUnsafe_KeepsChordTone) {
   opts.start = 960;
   opts.duration = 1920;
   opts.desired_pitch = 67;  // G4 - chord tone in both I and V
-  opts.velocity = 100;
   opts.role = TrackRole::Bass;
   opts.source = NoteSource::BassPattern;
   opts.chord_boundary = ChordBoundaryPolicy::ClipIfUnsafe;
@@ -205,7 +201,6 @@ TEST_F(ChordBoundaryPolicyTest, ClipIfUnsafe_KeepsTension) {
   opts.start = 960;
   opts.duration = 1920;
   opts.desired_pitch = 69;  // A4 - tension (9th) over V
-  opts.velocity = 100;
   opts.role = TrackRole::Motif;
   opts.source = NoteSource::Motif;
   opts.chord_boundary = ChordBoundaryPolicy::ClipIfUnsafe;
@@ -223,7 +218,6 @@ TEST_F(ChordBoundaryPolicyTest, PassingTone_ShortOverlapNotClipped) {
   opts.start = 1800;
   opts.duration = 240;      // Ends at 2040, overlap = 120 ticks (< 240 threshold)
   opts.desired_pitch = 65;  // F4 - non-chord tone in V
-  opts.velocity = 100;
   opts.role = TrackRole::Bass;
   opts.source = NoteSource::BassPattern;
   opts.chord_boundary = ChordBoundaryPolicy::ClipIfUnsafe;
@@ -241,7 +235,6 @@ TEST_F(ChordBoundaryPolicyTest, NoBoundaryCrossing_Unaffected) {
   opts.start = 0;
   opts.duration = 480;  // Quarter note at start of bar 1
   opts.desired_pitch = 65;
-  opts.velocity = 100;
   opts.role = TrackRole::Arpeggio;
   opts.source = NoteSource::Arpeggio;
   opts.chord_boundary = ChordBoundaryPolicy::ClipAtBoundary;
@@ -259,7 +252,6 @@ TEST_F(ChordBoundaryPolicyTest, ChordBoundaryClip_RecordsProvenance) {
   opts.start = 960;
   opts.duration = 1920;
   opts.desired_pitch = 65;  // F4 - non-chord tone in V
-  opts.velocity = 100;
   opts.role = TrackRole::Arpeggio;
   opts.source = NoteSource::Arpeggio;
   opts.chord_boundary = ChordBoundaryPolicy::ClipAtBoundary;
@@ -287,7 +279,6 @@ TEST_F(ChordBoundaryPolicyTest, CreateNoteResult_OriginalDuration) {
   opts.start = 960;
   opts.duration = 1920;
   opts.desired_pitch = 65;
-  opts.velocity = 100;
   opts.role = TrackRole::Arpeggio;
   opts.source = NoteSource::Arpeggio;
   opts.chord_boundary = ChordBoundaryPolicy::ClipAtBoundary;

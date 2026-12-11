@@ -14,6 +14,7 @@
 #include "core/rewrite_pitch_guard.h"
 #include "core/timing_constants.h"
 #include "core/track_pitch_editor.h"
+#include "core/track_velocity.h"
 #include "track/melody/melody_utils.h"
 #include "track/vocal/vocal_helpers.h"
 
@@ -561,7 +562,7 @@ void strengthenRhythmLockBassDrive(MidiTrack& bass, const std::vector<Section>& 
       }
 
       note.duration = TICK_EIGHTH - 24;
-      NoteEvent added = NoteEventBuilder::create(offbeat, TICK_EIGHTH, note.note, note.velocity);
+      NoteEvent added = NoteEventBuilder::create(offbeat, TICK_EIGHTH, note.note, kBassVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       added.prov_source = static_cast<uint8_t>(NoteSource::PostProcess);
       added.prov_lookup_tick = offbeat;

@@ -82,32 +82,6 @@ TEST(MidiTrackTest, TransposeClampLow) {
   EXPECT_EQ(notes[0].note, 0);  // Clamped to min
 }
 
-TEST(MidiTrackTest, ScaleVelocity) {
-  MidiTrack track;
-  track.addNote(NoteEventBuilder::create(0, 480, 60, 100));
-  track.addNote(NoteEventBuilder::create(480, 480, 64, 50));
-
-  track.scaleVelocity(0.5f);
-
-  const auto& notes = track.notes();
-  EXPECT_EQ(notes[0].velocity, 50);
-  EXPECT_EQ(notes[1].velocity, 25);
-}
-
-TEST(MidiTrackTest, ClampVelocity) {
-  MidiTrack track;
-  track.addNote(NoteEventBuilder::create(0, 480, 60, 120));
-  track.addNote(NoteEventBuilder::create(480, 480, 64, 30));
-  track.addNote(NoteEventBuilder::create(960, 480, 67, 80));
-
-  track.clampVelocity(50, 100);
-
-  const auto& notes = track.notes();
-  EXPECT_EQ(notes[0].velocity, 100);  // Clamped down
-  EXPECT_EQ(notes[1].velocity, 50);   // Clamped up
-  EXPECT_EQ(notes[2].velocity, 80);   // Unchanged
-}
-
 TEST(MidiTrackTest, Slice) {
   MidiTrack track;
   track.addNote(NoteEventBuilder::create(0, 480, 60, 100));

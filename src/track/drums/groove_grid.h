@@ -27,7 +27,7 @@ namespace drums {
 /// they decorate and only follow the grid's time feel.
 ///
 /// A note never leaves the bar it belongs to. The bar is the unit every later
-/// pass indexes by - texture thinning, velocity curves, section dynamics - so a
+/// pass indexes by - texture thinning, bar-keyed rewrites - so a
 /// pushed downbeat sits on the bar line rather than at the end of the previous
 /// bar.
 struct GrooveGrid {

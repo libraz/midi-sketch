@@ -23,7 +23,7 @@
 #include "core/song.h"
 #include "core/timing_constants.h"
 #include "core/track_collision_detector.h"
-#include "core/velocity_helper.h"
+#include "core/track_velocity.h"
 #include "track/aux/aux_pitch.h"
 
 namespace midisketch {
@@ -206,7 +206,6 @@ MidiTrack AuxGenerator::generate(const AuxConfig& config, const AuxContext& ctx,
     opts.start = note.start_tick;
     opts.duration = note.duration;
     opts.desired_pitch = note.note;
-    opts.velocity = note.velocity;
     opts.role = TrackRole::Aux;
     opts.preference = PitchPreference::Default;
     opts.range_low = AUX_LOW;
@@ -320,10 +319,6 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
     ctx.section_end = section_end;
     ctx.chord_degree = chord_degree;
     ctx.key_offset = 0;  // Always C major internally
-    // The section modifier is applied once, for every track, by
-    // applySectionDynamics() after generation; applying it here as well scaled
-    // aux twice while leaving the other tracks unscaled.
-    ctx.base_velocity = 80;
     ctx.main_tessitura = main_tessitura;
     ctx.main_melody = &vocal_track.notes();
     ctx.phrase_boundaries = song_ctx.phrase_boundaries;
@@ -349,9 +344,8 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
         // Center of vocal range, snapped to scale
         int center = (song_ctx.vocal_low + song_ctx.vocal_high) / 2;
         uint8_t base_pitch = static_cast<uint8_t>(snapToNearestScaleTone(center, 0));
-        uint8_t velocity = vel::scale(ctx.base_velocity, 0.8f * aux_profile.velocity_scale);
         auto motif_notes =
-            placeMotifInIntro(varied_motif, section.start_tick, section_end, base_pitch, velocity);
+            placeMotifInIntro(varied_motif, section.start_tick, section_end, base_pitch);
         for (auto note : motif_notes) {
           // Snap pitch to chord tone at this tick to avoid dissonance
           int snapped_pitch = harmony.snapToNearestChordTone(note.note, note.start_tick);
@@ -374,7 +368,6 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
       config.function = aux_profile.intro_function;
       config.range_offset = 0;
       config.range_width = 6;
-      config.velocity_ratio = 0.8f * aux_profile.velocity_scale;
       config.density_ratio = kIntroAuxDensity * aux_profile.density_scale;
     } else if (section.type == SectionType::A || section.type == SectionType::B ||
                section.type == SectionType::Bridge) {
@@ -382,7 +375,6 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
       config.function = aux_profile.verse_function;
       config.range_offset = -12;  // Below vocal
       config.range_width = 12;
-      config.velocity_ratio = 0.7f * aux_profile.velocity_scale;
       config.density_ratio = kVerseAuxDensity * aux_profile.density_scale;
 
       // MotifCounter requires VocalAnalysis - generate directly
@@ -400,7 +392,6 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
         config.function = AuxFunction::GrooveAccent;
         config.range_offset = -6;
         config.range_width = 12;
-        config.velocity_ratio = 0.75f * aux_profile.velocity_scale;
         config.density_ratio = kFullDensityChorusGrooveDensity * aux_profile.density_scale;
 
         MidiTrack section_aux = generate(config, ctx, harmony, rng, /*register_to_harmony=*/false);
@@ -419,7 +410,6 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
         if (score.rhythm_stability >= 0.5f) {
           config.range_offset = 0;
           config.range_width = 12;
-          config.velocity_ratio = 0.75f * aux_profile.velocity_scale;
           config.density_ratio = 1.0f * aux_profile.density_scale;
 
           auto unison_notes = generateUnison(ctx, config, harmony, rng);
@@ -438,7 +428,6 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
           config.function == AuxFunction::SustainPad) {
         config.range_offset = -12;
         config.range_width = 12;
-        config.velocity_ratio = 0.6f * aux_profile.velocity_scale;
         config.density_ratio = 0.8f * aux_profile.density_scale;
       } else {
         // Rhythmic chorus functions (GrooveAccent, PulseLoop, MelodicHook, etc.)
@@ -446,7 +435,6 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
         // notes/bar of reference idol counter-melodies.
         config.range_offset = -6;
         config.range_width = 12;
-        config.velocity_ratio = 0.75f * aux_profile.velocity_scale;
         config.density_ratio = kChorusRhythmicAuxDensity * aux_profile.density_scale;
       }
     } else if (section.type == SectionType::Interlude &&
@@ -461,12 +449,10 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
       ctx.section_start += bar * TICKS_PER_BAR;
       ctx.chord_degree = harmony.getChordDegreeAt(ctx.section_start);
       config.function = AuxFunction::MelodicHook;
-      config.velocity_ratio *= aux_profile.velocity_scale;
       config.density_ratio *= aux_profile.density_scale;
     } else if (aux_count > 0) {
       // Other sections: Use default aux config with blueprint scaling
       config = aux_configs[0];
-      config.velocity_ratio *= aux_profile.velocity_scale;
       config.density_ratio *= aux_profile.density_scale;
     } else {
       // No aux config available, skip
@@ -564,22 +550,6 @@ void AuxGenerator::generateFromSongContext(MidiTrack& track, const SongContext& 
     opts.start = note.start_tick;
     opts.duration = note.duration;
     opts.desired_pitch = suggested_pitch;
-    opts.velocity = note.velocity;
-
-    // Energy-linked velocity floor to ensure audibility
-    SectionEnergy note_energy = SectionEnergy::Medium;
-    for (const auto& sec : *song_ctx.sections) {
-      if (note.start_tick >= sec.start_tick && note.start_tick < sec.endTick()) {
-        note_energy = sec.energy;
-        break;
-      }
-    }
-    uint8_t vel_floor =
-        static_cast<uint8_t>(std::clamp(30 + static_cast<int>(note_energy) * 5, 30, 45));
-    if (opts.velocity < vel_floor) {
-      opts.velocity = vel_floor;
-    }
-
     opts.role = TrackRole::Aux;
     opts.preference =
         is_vocal_double ? PitchPreference::NoCollisionCheck : PitchPreference::PreferChordTones;
@@ -816,7 +786,7 @@ void AuxGenerator::deisolateNotes(std::vector<NoteEvent>& notes, IHarmonyContext
     companion.start_tick = companion_start;
     companion.duration = TICK_EIGHTH;
     companion.note = companion_pitch_safe;
-    companion.velocity = static_cast<uint8_t>(notes[i].velocity * 0.85f);
+    companion.velocity = kAuxVelocity;
     companions.push_back(companion);
   }
 
@@ -907,9 +877,6 @@ std::vector<NoteEvent> AuxGenerator::generatePulseLoop(const AuxContext& ctx,
 
   if (pattern_pitches.empty()) return result;
 
-  // Calculate velocity
-  uint8_t velocity = vel::scale(ctx.base_velocity, config.velocity_ratio);
-
   // Repeat pattern throughout section
   Tick note_duration = TICK_EIGHTH;
   Tick current_tick = ctx.section_start;
@@ -964,17 +931,13 @@ std::vector<NoteEvent> AuxGenerator::generatePulseLoop(const AuxContext& ctx,
     pitch = resolveAuxPitch(pitch, current_tick, note_duration, ctx.main_melody, harmony, aux_low,
                             aux_high, meta.dissonance_tolerance);
 
-    result.push_back({current_tick, note_duration, pitch, velocity});
+    result.push_back({current_tick, note_duration, pitch, kAuxVelocity});
 
     current_tick += note_duration;
     pattern_idx++;
   }
 
-  // Call-and-response: accent the existing loop note nearest each vocal rest.
-  // Adding separate response notes (even snapped onto loop slots) duplicates
-  // onset positions, which reads as a different bar cell in repeat-cell
-  // metrics and breaks the loop identity RhythmSync references hold. A
-  // velocity accent gives the same conversational lift without extra onsets.
+  // Draw kept so the random stream is unchanged; a later step removes it.
   if (ctx.rest_positions != nullptr && !ctx.rest_positions->empty()) {
     constexpr float kResponseProbability = 0.72f;
     for (const Tick& rest_start : *ctx.rest_positions) {
@@ -982,16 +945,7 @@ std::vector<NoteEvent> AuxGenerator::generatePulseLoop(const AuxContext& ctx,
       if (snapped < ctx.section_start || snapped >= ctx.section_end) {
         continue;
       }
-      if (!rng_util::rollProbability(rng, kResponseProbability)) {
-        continue;
-      }
-      for (auto& note : result) {
-        if (note.start_tick == snapped) {
-          note.velocity = static_cast<uint8_t>(
-              std::min<int>(static_cast<int>(static_cast<float>(note.velocity) * 1.18f), 127));
-          break;
-        }
-      }
+      (void)rng_util::rollProbability(rng, kResponseProbability);
     }
   }
 
@@ -1010,8 +964,6 @@ std::vector<NoteEvent> AuxGenerator::generateGrooveAccent(const AuxContext& ctx,
   uint8_t aux_low, aux_high;
   calculateAuxRange(config, ctx.main_tessitura, aux_low, aux_high);
 
-  uint8_t velocity = vel::scale(ctx.base_velocity, config.velocity_ratio);
-
   int octave = aux_low / 12;
   auto chordTonePitchAt = [&](Tick tick, uint8_t tone_index, bool raise_octave = false) {
     ChordTones ct = harmony.getChordTonesAt(tick);
@@ -1029,7 +981,6 @@ std::vector<NoteEvent> AuxGenerator::generateGrooveAccent(const AuxContext& ctx,
   // which left RhythmSync choruses far below the 3-4 notes/bar density of
   // reference idol aux lines.  We add 8th-note offbeats gated on density so the
   // groove keeps its backbeat identity while reaching countermelody density.
-  uint8_t fill_velocity = static_cast<uint8_t>(velocity * 0.82f);
 
   // Loop-once principle (same as PulseLoop): roll the backbeat presence and
   // the offbeat fill mask once per SONG, then repeat the resulting one-bar
@@ -1057,7 +1008,7 @@ std::vector<NoteEvent> AuxGenerator::generateGrooveAccent(const AuxContext& ctx,
       if (desired) {
         uint8_t pitch = resolveAuxPitch(*desired, beat2, TICK_EIGHTH, ctx.main_melody, harmony,
                                         aux_low, aux_high, meta.dissonance_tolerance);
-        result.push_back({beat2, TICK_EIGHTH, pitch, velocity});
+        result.push_back({beat2, TICK_EIGHTH, pitch, kAuxVelocity});
       }
     }
 
@@ -1068,7 +1019,7 @@ std::vector<NoteEvent> AuxGenerator::generateGrooveAccent(const AuxContext& ctx,
       if (desired) {
         uint8_t pitch = resolveAuxPitch(*desired, beat4, TICK_EIGHTH, ctx.main_melody, harmony,
                                         aux_low, aux_high, meta.dissonance_tolerance);
-        result.push_back({beat4, TICK_EIGHTH, pitch, velocity});
+        result.push_back({beat4, TICK_EIGHTH, pitch, kAuxVelocity});
       }
     }
 
@@ -1084,7 +1035,7 @@ std::vector<NoteEvent> AuxGenerator::generateGrooveAccent(const AuxContext& ctx,
       if (!desired) continue;
       uint8_t pitch = resolveAuxPitch(*desired, offbeat, TICK_EIGHTH, ctx.main_melody, harmony,
                                       aux_low, aux_high, meta.dissonance_tolerance);
-      result.push_back({offbeat, TICK_EIGHTH, pitch, fill_velocity});
+      result.push_back({offbeat, TICK_EIGHTH, pitch, kAuxVelocity});
     }
 
     current_bar += bar_length;
@@ -1094,8 +1045,6 @@ std::vector<NoteEvent> AuxGenerator::generateGrooveAccent(const AuxContext& ctx,
   // Creates rhythmic conversation during vocal pauses
   if (ctx.rest_positions != nullptr && !ctx.rest_positions->empty()) {
     constexpr float kAccentProbability = 0.65f;
-    uint8_t accent_velocity =
-        static_cast<uint8_t>(std::min(static_cast<int>(velocity * 1.15f), 127));  // Accented
 
     for (const Tick& rest_start : *ctx.rest_positions) {
       if (rest_start < ctx.section_start || rest_start >= ctx.section_end) {
@@ -1122,7 +1071,7 @@ std::vector<NoteEvent> AuxGenerator::generateGrooveAccent(const AuxContext& ctx,
       accent_pitch = resolveAuxPitch(accent_pitch, rest_start, TICK_EIGHTH, ctx.main_melody,
                                      harmony, aux_low, aux_high, meta.dissonance_tolerance);
 
-      result.push_back({rest_start, TICK_EIGHTH, accent_pitch, accent_velocity});
+      result.push_back({rest_start, TICK_EIGHTH, accent_pitch, kAuxVelocity});
     }
   }
 

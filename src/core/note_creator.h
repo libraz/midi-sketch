@@ -31,8 +31,7 @@ struct NoteOptions {
   Tick start = 0;                     ///< Start tick
   Tick duration = 0;                  ///< Duration in ticks
   uint8_t desired_pitch = 60;         ///< Desired MIDI pitch
-  uint8_t velocity = 100;             ///< MIDI velocity
-  TrackRole role = TrackRole::Vocal;  ///< Track role
+  TrackRole role = TrackRole::Vocal;  ///< Track role; the note takes that track's velocity
 
   // Pitch selection strategy
   PitchPreference preference = PitchPreference::Default;

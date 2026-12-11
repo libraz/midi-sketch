@@ -16,8 +16,6 @@
 #include "core/rng_util.h"
 #include "core/timing_constants.h"
 #include "core/track_pitch_editor.h"
-#include "core/velocity.h"
-#include "core/velocity_helper.h"
 #include "track/bass/bass_pattern_selection.h"
 
 namespace midisketch {
@@ -259,8 +257,7 @@ uint8_t avoidChordClashAtTick(const IHarmonyContext& harmony, uint8_t pitch, Tic
 //        one pitch under changing harmony, so retreating to the local chord is
 //        exactly what it must not do.
 void addBassNotePreferRoot(MidiTrack& track, Tick start, Tick duration, uint8_t pitch,
-                           uint8_t velocity, IHarmonyContext& harmony,
-                           bool hold_through_chord_changes = false) {
+                           IHarmonyContext& harmony, bool hold_through_chord_changes = false) {
   if (!hold_through_chord_changes) {
     pitch = avoidChordClashAtTick(harmony, pitch, start);
   }
@@ -271,7 +268,6 @@ void addBassNotePreferRoot(MidiTrack& track, Tick start, Tick duration, uint8_t 
   opts.start = start;
   opts.duration = duration;
   opts.desired_pitch = pitch;
-  opts.velocity = velocity;
   opts.role = TrackRole::Bass;
   opts.preference = PitchPreference::PreferRootFifth;
   opts.range_low = BASS_LOW;
@@ -290,7 +286,7 @@ void addBassNotePreferRoot(MidiTrack& track, Tick start, Tick duration, uint8_t 
 // Uses chord tone fallback within BASS_LOW/BASS_HIGH range for safety.
 // Also checks for tritone with chord track and falls back if found.
 void addBassNoteWithTritoneCheck(MidiTrack& track, IHarmonyContext& harmony, Tick start,
-                                 Tick duration, uint8_t pitch, uint8_t root, uint8_t velocity) {
+                                 Tick duration, uint8_t pitch, uint8_t root) {
   // Get chord pitch classes for the entire note duration to check tritone
   Tick end = start + duration;
   std::vector<int> chord_pcs =
@@ -329,7 +325,6 @@ void addBassNoteWithTritoneCheck(MidiTrack& track, IHarmonyContext& harmony, Tic
   NoteOptions opts;
   opts.start = start;
   opts.duration = duration;
-  opts.velocity = velocity;
   opts.role = TrackRole::Bass;
   opts.range_low = BASS_LOW;
   opts.range_high = BASS_HIGH;
@@ -391,8 +386,8 @@ void addBassGhostNotes(MidiTrack& track, IHarmonyContext& harmony, Tick bar_star
     }
     if (overlaps) continue;
 
-    // Ghost note velocity range: 25-35 (barely audible, felt more than heard)
-    uint8_t ghost_vel = static_cast<uint8_t>(rng_util::rollRange(rng, 25, 35));
+    // Draw kept so the random stream is unchanged; a later step removes it.
+    (void)rng_util::rollRange(rng, 25, 35);
 
     // Use root note for ghost (dead note / muted string effect)
     // SkipIfUnsafe: ghost notes are optional, skip if collision
@@ -401,7 +396,6 @@ void addBassGhostNotes(MidiTrack& track, IHarmonyContext& harmony, Tick bar_star
     opts.duration = SIXTEENTH;
     opts.desired_pitch = separateFromVocalDoubling(
         harmony, avoidChordClashAtTick(harmony, root, tick), tick, SIXTEENTH);
-    opts.velocity = ghost_vel;
     opts.role = TrackRole::Bass;
     opts.preference = PitchPreference::SkipIfUnsafe;
     opts.range_low = BASS_LOW;
@@ -428,10 +422,7 @@ struct BassBarContext {
   uint8_t next_root;
   int8_t next_degree;
   SectionType section;
-  Mood mood;
   bool is_last_bar;
-  uint8_t vel;
-  uint8_t vel_weak;
   uint8_t fifth;
   uint8_t octave;
   std::mt19937* rng;
@@ -480,7 +471,7 @@ int bassBarVariant(Tick bar_start, bool steady_cell = false) {
 }
 
 void generateWholeNotePattern(const BassBarContext& ctx) {
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_HALF, ctx.root, ctx.vel, ctx.harmony);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_HALF, ctx.root, ctx.harmony);
   if (hasApproachTarget(ctx)) {
     uint8_t approach = getApproachNote(ctx);
     bool half_bar_harmony_change = ctx.harmony.getChordDegreeAt(ctx.bar_start + TICK_HALF) !=
@@ -490,66 +481,65 @@ void generateWholeNotePattern(const BassBarContext& ctx) {
     if (variant == 2) {
       // Sustain through beat 3, quarter approach on beat 4
       addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_HALF, TICK_QUARTER, middle_root,
-                            ctx.vel_weak, ctx.harmony);
+                            ctx.harmony);
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + 3 * TICK_QUARTER,
-                                  TICK_QUARTER, approach, ctx.chord_root, ctx.vel_weak);
+                                  TICK_QUARTER, approach, ctx.chord_root);
     } else if (variant == 3) {
       // Fifth color tone on the and-of-3 before the approach 8th
       addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_HALF, TICK_EIGHTH, middle_root,
-                            ctx.vel_weak, ctx.harmony);
+                            ctx.harmony);
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_HALF + TICK_EIGHTH,
-                                  TICK_QUARTER, ctx.fifth, ctx.chord_root, ctx.vel_weak);
+                                  TICK_QUARTER, ctx.fifth, ctx.chord_root);
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
                                   ctx.bar_start + 3 * TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                                  approach, ctx.chord_root, ctx.vel_weak);
+                                  approach, ctx.chord_root);
     } else {
       addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_HALF, TICK_QUARTER + TICK_EIGHTH,
-                            middle_root, ctx.vel_weak, ctx.harmony);
+                            middle_root, ctx.harmony);
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
                                   ctx.bar_start + 3 * TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                                  approach, ctx.chord_root, ctx.vel_weak);
+                                  approach, ctx.chord_root);
     }
   } else {
-    addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_HALF, TICK_HALF, ctx.root, ctx.vel_weak,
-                          ctx.harmony);
+    addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_HALF, TICK_HALF, ctx.root, ctx.harmony);
   }
 }
 
 void generateRootFifthPattern(const BassBarContext& ctx) {
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER, ctx.root, ctx.vel, ctx.harmony);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER, ctx.root, ctx.harmony);
   addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_QUARTER, TICK_QUARTER, ctx.root,
-                        ctx.vel_weak, ctx.harmony);
+                        ctx.harmony);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + 2 * TICK_QUARTER,
-                              TICK_QUARTER, ctx.fifth, ctx.chord_root, ctx.vel);
+                              TICK_QUARTER, ctx.fifth, ctx.chord_root);
   if (hasApproachTarget(ctx)) {
     addBassNotePreferRoot(ctx.track, ctx.bar_start + 3 * TICK_QUARTER, TICK_EIGHTH, ctx.root,
-                          ctx.vel_weak, ctx.harmony);
+                          ctx.harmony);
     uint8_t approach = getApproachNote(ctx);
     addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
                                 ctx.bar_start + 3 * TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                                approach, ctx.chord_root, ctx.vel_weak);
+                                approach, ctx.chord_root);
   } else {
     addBassNotePreferRoot(ctx.track, ctx.bar_start + 3 * TICK_QUARTER, TICK_QUARTER, ctx.root,
-                          ctx.vel_weak, ctx.harmony);
+                          ctx.harmony);
   }
 }
 
 void generateSyncopatedPattern(const BassBarContext& ctx) {
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER, ctx.root, ctx.vel, ctx.harmony);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER, ctx.root, ctx.harmony);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_QUARTER, TICK_EIGHTH,
-                              ctx.fifth, ctx.chord_root, ctx.vel_weak);
+                              ctx.fifth, ctx.chord_root);
   addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                        ctx.root, ctx.vel_weak, ctx.harmony);
+                        ctx.root, ctx.harmony);
   addBassNotePreferRoot(ctx.track, ctx.bar_start + 2 * TICK_QUARTER, TICK_QUARTER, ctx.root,
-                        ctx.vel, ctx.harmony);
+                        ctx.harmony);
   if (hasApproachTarget(ctx)) {
     uint8_t approach = getApproachNote(ctx);
     addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
                                 ctx.bar_start + 3 * TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                                approach, ctx.chord_root, ctx.vel_weak);
+                                approach, ctx.chord_root);
   } else {
     addBassNotePreferRoot(ctx.track, ctx.bar_start + 3 * TICK_QUARTER, TICK_QUARTER, ctx.fifth,
-                          ctx.vel_weak, ctx.harmony);
+                          ctx.harmony);
   }
 }
 
@@ -557,75 +547,67 @@ void generateDrivingPattern(const BassBarContext& ctx) {
   int variant = bassBarVariant(ctx.bar_start, ctx.steady_cell);
   for (int beat = 0; beat < 4; ++beat) {
     Tick beat_tick = ctx.bar_start + beat * TICK_QUARTER;
-    uint8_t beat_vel = (beat == 0 || beat == 2) ? ctx.vel : ctx.vel_weak;
 
     if (beat == 0) {
-      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, beat_vel, ctx.harmony);
+      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, ctx.harmony);
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, beat_tick + TICK_EIGHTH, TICK_EIGHTH,
-                                  ctx.octave, ctx.chord_root, ctx.vel_weak);
+                                  ctx.octave, ctx.chord_root);
     } else if (beat == 2) {
-      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, beat_vel, ctx.harmony);
+      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, ctx.harmony);
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, beat_tick + TICK_EIGHTH, TICK_EIGHTH,
-                                  ctx.fifth, ctx.chord_root, ctx.vel_weak);
+                                  ctx.fifth, ctx.chord_root);
     } else if (beat == 3 && hasApproachTarget(ctx)) {
-      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, beat_vel, ctx.harmony);
+      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, ctx.harmony);
       uint8_t approach = getApproachNote(ctx);
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, beat_tick + TICK_EIGHTH, TICK_EIGHTH,
-                                  approach, ctx.chord_root, ctx.vel_weak);
+                                  approach, ctx.chord_root);
     } else if (variant == 2 && beat == 1) {
       // Rest on the off-8th of beat 2: syncopated push into beat 3
-      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, beat_vel, ctx.harmony);
+      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, ctx.harmony);
     } else if (variant == 3 && beat == 3) {
       // 16th split at the bar tail: drive into the next bar
-      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, beat_vel, ctx.harmony);
+      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, ctx.harmony);
       addBassNotePreferRoot(ctx.track, beat_tick + TICK_EIGHTH, TICK_SIXTEENTH, ctx.root,
-                            ctx.vel_weak, ctx.harmony);
-      addBassNotePreferRoot(ctx.track, beat_tick + TICK_EIGHTH + TICK_SIXTEENTH, TICK_SIXTEENTH,
-                            ctx.root, ctx.vel_weak, ctx.harmony);
-    } else {
-      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, beat_vel, ctx.harmony);
-      addBassNotePreferRoot(ctx.track, beat_tick + TICK_EIGHTH, TICK_EIGHTH, ctx.root, ctx.vel_weak,
                             ctx.harmony);
+      addBassNotePreferRoot(ctx.track, beat_tick + TICK_EIGHTH + TICK_SIXTEENTH, TICK_SIXTEENTH,
+                            ctx.root, ctx.harmony);
+    } else {
+      addBassNotePreferRoot(ctx.track, beat_tick, TICK_EIGHTH, ctx.root, ctx.harmony);
+      addBassNotePreferRoot(ctx.track, beat_tick + TICK_EIGHTH, TICK_EIGHTH, ctx.root, ctx.harmony);
     }
   }
 }
 
 void generateRhythmicDrivePattern(const BassBarContext& ctx) {
-  uint8_t accent_vel = static_cast<uint8_t>(std::min(127, ctx.vel + 10));
   int variant = bassBarVariant(ctx.bar_start, ctx.steady_cell);
   for (int eighth = 0; eighth < 8; ++eighth) {
     Tick tick = ctx.bar_start + eighth * TICK_EIGHTH;
-    uint8_t note_vel = ctx.vel_weak;
 
     // Per-bar cell variation: rest one weak 8th (positions vary by bar hash)
     if (variant == 2 && eighth == 5) continue;
     if (variant == 3 && eighth == 1) continue;
 
-    if (eighth == 0) {
-      addBassNotePreferRoot(ctx.track, tick, TICK_EIGHTH, ctx.root, accent_vel, ctx.harmony);
-    } else if (eighth == 3) {
+    if (eighth == 3) {
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, tick, TICK_EIGHTH, ctx.fifth,
-                                  ctx.chord_root, note_vel);
-    } else if (eighth == 4) {
-      addBassNotePreferRoot(ctx.track, tick, TICK_EIGHTH, ctx.root, ctx.vel, ctx.harmony);
+                                  ctx.chord_root);
     } else if (eighth == 7 && hasApproachTarget(ctx)) {
       uint8_t approach = getApproachNote(ctx);
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, tick, TICK_EIGHTH, approach,
-                                  ctx.chord_root, note_vel);
+                                  ctx.chord_root);
     } else {
-      addBassNotePreferRoot(ctx.track, tick, TICK_EIGHTH, ctx.root, note_vel, ctx.harmony);
+      addBassNotePreferRoot(ctx.track, tick, TICK_EIGHTH, ctx.root, ctx.harmony);
     }
   }
 }
 
 void generateWalkingPattern(const BassBarContext& ctx) {
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER, ctx.root, ctx.vel, ctx.harmony);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER, ctx.root, ctx.harmony);
   uint8_t walk1 = getNextDiatonic(ctx.root, +1);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_QUARTER, TICK_QUARTER,
-                              walk1, ctx.chord_root, ctx.vel_weak);
+                              walk1, ctx.chord_root);
   uint8_t walk2 = getNextDiatonic(walk1, +1);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + 2 * TICK_QUARTER,
-                              TICK_QUARTER, walk2, ctx.chord_root, ctx.vel_weak);
+                              TICK_QUARTER, walk2, ctx.chord_root);
   if (hasApproachTarget(ctx)) {
     // Prefer chromatic approach when interval to next root is small (M2/m3).
     // This creates more idiomatic jazz walking bass voice leading.
@@ -638,55 +620,44 @@ void generateWalkingPattern(const BassBarContext& ctx) {
       approach = getApproachNote(ctx);
     }
     addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + 3 * TICK_QUARTER,
-                                TICK_QUARTER, approach, ctx.chord_root, ctx.vel_weak);
+                                TICK_QUARTER, approach, ctx.chord_root);
   } else {
     addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + 3 * TICK_QUARTER,
-                                TICK_QUARTER, ctx.fifth, ctx.chord_root, ctx.vel_weak);
+                                TICK_QUARTER, ctx.fifth, ctx.chord_root);
   }
 }
 
 void generatePowerDrivePattern(const BassBarContext& ctx) {
-  uint8_t power_vel = static_cast<uint8_t>(std::min(127, ctx.vel + 15));
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_EIGHTH, ctx.root, power_vel, ctx.harmony);
-  addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_EIGHTH, TICK_EIGHTH, ctx.root, ctx.vel,
-                        ctx.harmony);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_EIGHTH, ctx.root, ctx.harmony);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_EIGHTH, TICK_EIGHTH, ctx.root, ctx.harmony);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_QUARTER, TICK_EIGHTH,
-                              ctx.fifth, ctx.chord_root, ctx.vel);
+                              ctx.fifth, ctx.chord_root);
   addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                        ctx.root, ctx.vel_weak, ctx.harmony);
+                        ctx.root, ctx.harmony);
   addBassNotePreferRoot(ctx.track, ctx.bar_start + 2 * TICK_QUARTER, TICK_EIGHTH, ctx.root,
-                        power_vel, ctx.harmony);
+                        ctx.harmony);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
                               ctx.bar_start + 2 * TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                              ctx.octave, ctx.chord_root, ctx.vel);
+                              ctx.octave, ctx.chord_root);
   if (hasApproachTarget(ctx)) {
     addBassNotePreferRoot(ctx.track, ctx.bar_start + 3 * TICK_QUARTER, TICK_EIGHTH, ctx.root,
-                          ctx.vel, ctx.harmony);
+                          ctx.harmony);
     uint8_t approach = getApproachNote(ctx);
     addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
                                 ctx.bar_start + 3 * TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                                approach, ctx.chord_root, ctx.vel_weak);
+                                approach, ctx.chord_root);
   } else {
     addBassNotePreferRoot(ctx.track, ctx.bar_start + 3 * TICK_QUARTER, TICK_QUARTER, ctx.root,
-                          ctx.vel, ctx.harmony);
+                          ctx.harmony);
   }
 }
 
 void generateAggressivePattern(const BassBarContext& ctx) {
   constexpr Tick SIXTEENTH_NOTE = TICK_SIXTEENTH;
-  uint8_t aggro_vel = static_cast<uint8_t>(std::min(127, ctx.vel + 20));
   for (int sixteenth = 0; sixteenth < 16; ++sixteenth) {
     Tick tick = ctx.bar_start + sixteenth * SIXTEENTH_NOTE;
-    uint8_t note_vel = ctx.vel_weak;
-    if (sixteenth % 4 == 0) {
-      note_vel = aggro_vel;
-    } else if (sixteenth % 2 == 0) {
-      note_vel = ctx.vel;
-    }
-    if (ctx.rng) {
-      int varied = note_vel + rng_util::rollRange(*ctx.rng, -5, 5);
-      note_vel = static_cast<uint8_t>(std::clamp(varied, 40, 127));
-    }
+    // Draw kept so the random stream is unchanged; a later step removes it.
+    if (ctx.rng) (void)rng_util::rollRange(*ctx.rng, -5, 5);
     uint8_t pitch = ctx.root;
     if (sixteenth == 4 || sixteenth == 12) {
       pitch = ctx.octave;
@@ -696,10 +667,10 @@ void generateAggressivePattern(const BassBarContext& ctx) {
       pitch = getApproachNote(ctx);
     }
     if (pitch == ctx.root || pitch == ctx.octave) {
-      addBassNotePreferRoot(ctx.track, tick, SIXTEENTH_NOTE, pitch, note_vel, ctx.harmony);
+      addBassNotePreferRoot(ctx.track, tick, SIXTEENTH_NOTE, pitch, ctx.harmony);
     } else {
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, tick, SIXTEENTH_NOTE, pitch,
-                                  ctx.chord_root, note_vel);
+                                  ctx.chord_root);
     }
   }
 }
@@ -711,60 +682,58 @@ void generateSidechainPulsePattern(const BassBarContext& ctx) {
     // The bar states its first beat; the pulse after the beat is for beats 2-4.
     Tick sidechain_start = beat == 0 ? beat_tick : beat_tick + SIXTEENTH_NOTE;
     Tick sidechain_duration = beat_tick + TICK_QUARTER - SIXTEENTH_NOTE - sidechain_start;
-    uint8_t beat_vel = (beat == 0 || beat == 2) ? ctx.vel : ctx.vel_weak;
     if (beat == 3 && hasApproachTarget(ctx)) {
       // The pulse starts a 16th late, so it ends where the approach is struck.
       const Tick approach_start = beat_tick + TICK_QUARTER - TICK_EIGHTH;
       addBassNotePreferRoot(ctx.track, sidechain_start, approach_start - sidechain_start, ctx.root,
-                            beat_vel, ctx.harmony);
+                            ctx.harmony);
       uint8_t approach = getApproachNote(ctx);
       addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, approach_start, TICK_EIGHTH, approach,
-                                  ctx.chord_root, ctx.vel_weak);
+                                  ctx.chord_root);
     } else {
-      addBassNotePreferRoot(ctx.track, sidechain_start, sidechain_duration, ctx.root, beat_vel,
-                            ctx.harmony);
+      addBassNotePreferRoot(ctx.track, sidechain_start, sidechain_duration, ctx.root, ctx.harmony);
     }
   }
 }
 
 void generateGroovePattern(const BassBarContext& ctx) {
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER, ctx.root, ctx.vel, ctx.harmony);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER, ctx.root, ctx.harmony);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_QUARTER + TICK_EIGHTH,
-                              TICK_EIGHTH, ctx.fifth, ctx.chord_root, ctx.vel_weak);
+                              TICK_EIGHTH, ctx.fifth, ctx.chord_root);
   addBassNotePreferRoot(ctx.track, ctx.bar_start + 2 * TICK_QUARTER, TICK_QUARTER, ctx.root,
-                        ctx.vel, ctx.harmony);
+                        ctx.harmony);
   if (hasApproachTarget(ctx)) {
     uint8_t approach = getApproachNote(ctx);
     addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
                                 ctx.bar_start + 3 * TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                                approach, ctx.chord_root, ctx.vel_weak);
+                                approach, ctx.chord_root);
   } else {
     addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + 3 * TICK_QUARTER,
-                                TICK_QUARTER, ctx.fifth, ctx.chord_root, ctx.vel_weak);
+                                TICK_QUARTER, ctx.fifth, ctx.chord_root);
   }
 }
 
 void generateOctaveJumpPattern(const BassBarContext& ctx) {
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_EIGHTH, ctx.root, ctx.vel, ctx.harmony);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_EIGHTH, ctx.root, ctx.harmony);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_EIGHTH, TICK_EIGHTH,
-                              ctx.octave, ctx.chord_root, ctx.vel_weak);
+                              ctx.octave, ctx.chord_root);
   addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_QUARTER, TICK_QUARTER, ctx.root,
-                        ctx.vel_weak, ctx.harmony);
-  addBassNotePreferRoot(ctx.track, ctx.bar_start + 2 * TICK_QUARTER, TICK_EIGHTH, ctx.root, ctx.vel,
+                        ctx.harmony);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start + 2 * TICK_QUARTER, TICK_EIGHTH, ctx.root,
                         ctx.harmony);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
                               ctx.bar_start + 2 * TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                              ctx.fifth, ctx.chord_root, ctx.vel_weak);
+                              ctx.fifth, ctx.chord_root);
   if (hasApproachTarget(ctx)) {
     addBassNotePreferRoot(ctx.track, ctx.bar_start + 3 * TICK_QUARTER, TICK_EIGHTH, ctx.root,
-                          ctx.vel_weak, ctx.harmony);
+                          ctx.harmony);
     uint8_t approach = getApproachNote(ctx);
     addBassNoteWithTritoneCheck(ctx.track, ctx.harmony,
                                 ctx.bar_start + 3 * TICK_QUARTER + TICK_EIGHTH, TICK_EIGHTH,
-                                approach, ctx.chord_root, ctx.vel_weak);
+                                approach, ctx.chord_root);
   } else {
     addBassNotePreferRoot(ctx.track, ctx.bar_start + 3 * TICK_QUARTER, TICK_QUARTER, ctx.root,
-                          ctx.vel_weak, ctx.harmony);
+                          ctx.harmony);
   }
 }
 
@@ -789,36 +758,34 @@ void generatePedalTonePattern(const BassBarContext& ctx) {
   // Rhythm: half notes with optional re-attack on beat 3. The pedal holds its
   // pitch through whatever the timeline puts above it, including a secondary
   // dominant planned inside the bridge; that tension is the device.
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_HALF, pedal_pitch, ctx.vel, ctx.harmony,
+  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_HALF, pedal_pitch, ctx.harmony,
                         /*hold_through_chord_changes=*/true);
-  uint8_t beat3_vel = static_cast<uint8_t>(ctx.vel * 0.9f);
-  addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_HALF, TICK_HALF, pedal_pitch, beat3_vel,
-                        ctx.harmony, /*hold_through_chord_changes=*/true);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start + TICK_HALF, TICK_HALF, pedal_pitch, ctx.harmony,
+                        /*hold_through_chord_changes=*/true);
 }
 
 void generateTresilloPattern(const BassBarContext& ctx) {
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER + TICK_EIGHTH, ctx.root, ctx.vel,
+  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER + TICK_EIGHTH, ctx.root,
                         ctx.harmony);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_QUARTER + TICK_EIGHTH,
-                              TICK_QUARTER + TICK_EIGHTH, ctx.fifth, ctx.chord_root, ctx.vel);
+                              TICK_QUARTER + TICK_EIGHTH, ctx.fifth, ctx.chord_root);
   // 3+3+2 eighths: the last group is a quarter that ends on the bar line.
   const Tick third_start = ctx.bar_start + 3 * TICK_QUARTER;
   if (hasApproachTarget(ctx)) {
-    addBassNotePreferRoot(ctx.track, third_start, TICK_EIGHTH, ctx.root, ctx.vel_weak, ctx.harmony);
+    addBassNotePreferRoot(ctx.track, third_start, TICK_EIGHTH, ctx.root, ctx.harmony);
     uint8_t approach = getApproachNote(ctx);
     addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, third_start + TICK_EIGHTH, TICK_EIGHTH,
-                                approach, ctx.chord_root, ctx.vel_weak);
+                                approach, ctx.chord_root);
   } else {
-    addBassNotePreferRoot(ctx.track, third_start, TICK_QUARTER, ctx.root, ctx.vel, ctx.harmony);
+    addBassNotePreferRoot(ctx.track, third_start, TICK_QUARTER, ctx.root, ctx.harmony);
   }
 }
 
 void generateSubBass808Pattern(const BassBarContext& ctx) {
   uint8_t sub_pitch = subBassPitchFor(ctx.root);
-  uint8_t sub_vel = static_cast<uint8_t>(std::min(127, ctx.vel + 10));
   if (hasApproachTarget(ctx)) {
     addBassNotePreferRoot(ctx.track, ctx.bar_start, 3 * TICK_QUARTER + TICK_EIGHTH, sub_pitch,
-                          sub_vel, ctx.harmony);
+                          ctx.harmony);
     uint8_t next_sub = subBassPitchFor(ctx.next_root);
     // Chromatic slide toward the next root while preserving the pitch class
     // across range boundaries.
@@ -831,7 +798,6 @@ void generateSubBass808Pattern(const BassBarContext& ctx) {
     slide_opts.desired_pitch = separateFromVocalDoubling(
         ctx.harmony, avoidChordClashAtTick(ctx.harmony, slide_note, slide_opts.start),
         slide_opts.start, slide_opts.duration);
-    slide_opts.velocity = static_cast<uint8_t>(sub_vel * 0.7f);
     slide_opts.role = TrackRole::Bass;
     slide_opts.preference = PitchPreference::SkipIfUnsafe;
     slide_opts.range_low = BASS_LOW;
@@ -840,48 +806,45 @@ void generateSubBass808Pattern(const BassBarContext& ctx) {
     slide_opts.source = NoteSource::BassPattern;
     createNoteAndAdd(ctx.track, ctx.harmony, slide_opts);
   } else {
-    addBassNotePreferRoot(ctx.track, ctx.bar_start, TICKS_PER_BAR, sub_pitch, sub_vel, ctx.harmony);
+    addBassNotePreferRoot(ctx.track, ctx.bar_start, TICKS_PER_BAR, sub_pitch, ctx.harmony);
   }
 }
 
 void generateRnBNeoSoulPattern(const BassBarContext& ctx) {
-  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER, ctx.root, ctx.vel, ctx.harmony);
+  addBassNotePreferRoot(ctx.track, ctx.bar_start, TICK_QUARTER, ctx.root, ctx.harmony);
   uint8_t passing = getNextDiatonic(ctx.root, +1);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_QUARTER, TICK_EIGHTH,
-                              passing, ctx.chord_root, ctx.vel_weak);
+                              passing, ctx.chord_root);
   // The chord's own third: Fm's Ab under iv, not the A a diatonic F would take.
   uint8_t third = getChordThirdAbove(ctx.chord_root, timelineChordAt(ctx.harmony, ctx.bar_start));
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + TICK_QUARTER + TICK_EIGHTH,
-                              TICK_EIGHTH, third, ctx.chord_root, ctx.vel_weak);
+                              TICK_EIGHTH, third, ctx.chord_root);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + 2 * TICK_QUARTER,
-                              TICK_QUARTER, ctx.fifth, ctx.chord_root, ctx.vel);
+                              TICK_QUARTER, ctx.fifth, ctx.chord_root);
   uint8_t approach = hasApproachTarget(ctx) ? getApproachNote(ctx) : getNextDiatonic(ctx.root, -1);
   addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, ctx.bar_start + 3 * TICK_QUARTER,
-                              TICK_QUARTER, approach, ctx.chord_root, ctx.vel_weak);
+                              TICK_QUARTER, approach, ctx.chord_root);
 }
 
 void generateSlapPopCell(MidiTrack& track, IHarmonyContext& harmony, Tick cell_start, uint8_t root,
-                         uint8_t chord_root, uint8_t octave, uint8_t velocity, int downbeat_boost,
-                         uint8_t final_pitch);
+                         uint8_t chord_root, uint8_t octave, uint8_t final_pitch);
 
 void generateSlapPopPattern(const BassBarContext& ctx) {
-  // Keep the two original cells and their separate downbeat accents for unsplit bars.
+  // Keep the two original cells for unsplit bars.
   const uint8_t approach =
       hasApproachTarget(ctx) ? getApproachNote(ctx) : getNextDiatonic(ctx.root, -1);
   generateSlapPopCell(ctx.track, ctx.harmony, ctx.bar_start, ctx.root, ctx.chord_root, ctx.octave,
-                      ctx.vel, 20, ctx.fifth);
+                      ctx.fifth);
   generateSlapPopCell(ctx.track, ctx.harmony, ctx.bar_start + TICK_HALF, ctx.root, ctx.chord_root,
-                      ctx.octave, ctx.vel, 15, approach);
+                      ctx.octave, approach);
 }
 
-void addSlapPopGhost(MidiTrack& track, IHarmonyContext& harmony, Tick start, uint8_t root,
-                     uint8_t velocity) {
+void addSlapPopGhost(MidiTrack& track, IHarmonyContext& harmony, Tick start, uint8_t root) {
   NoteOptions opts;
   opts.start = start;
   opts.duration = static_cast<Tick>(TICK_EIGHTH * 0.25f);
   opts.desired_pitch = separateFromVocalDoubling(
       harmony, avoidChordClashAtTick(harmony, root, opts.start), opts.start, opts.duration);
-  opts.velocity = velocity;
   opts.role = TrackRole::Bass;
   opts.preference = PitchPreference::SkipIfUnsafe;
   opts.range_low = BASS_LOW;
@@ -896,25 +859,17 @@ void addSlapPopGhost(MidiTrack& track, IHarmonyContext& harmony, Tick start, uin
 /// The fifth or approach on the final offbeat is supplied by the caller because
 /// the next harmonic target is different for each half-bar.
 void generateSlapPopCell(MidiTrack& track, IHarmonyContext& harmony, Tick cell_start, uint8_t root,
-                         uint8_t chord_root, uint8_t octave, uint8_t velocity, int downbeat_boost,
-                         uint8_t final_pitch) {
-  const uint8_t ghost_velocity =
-      static_cast<uint8_t>(std::max(30, static_cast<int>(velocity) - 30));
-
+                         uint8_t chord_root, uint8_t octave, uint8_t final_pitch) {
   // Beat 1: slap root, followed by the muted "and" and a short octave pop.
-  addBassNotePreferRoot(
-      track, cell_start, static_cast<Tick>(TICK_QUARTER * 0.50f), root,
-      static_cast<uint8_t>(std::min(127, static_cast<int>(velocity) + downbeat_boost)), harmony);
-  addSlapPopGhost(track, harmony, cell_start + TICK_EIGHTH, root, ghost_velocity);
+  addBassNotePreferRoot(track, cell_start, static_cast<Tick>(TICK_QUARTER * 0.50f), root, harmony);
+  addSlapPopGhost(track, harmony, cell_start + TICK_EIGHTH, root);
   addBassNoteWithTritoneCheck(track, harmony, cell_start + TICK_EIGHTH + TICK_SIXTEENTH,
-                              static_cast<Tick>(TICK_SIXTEENTH * 0.35f), octave, chord_root,
-                              static_cast<uint8_t>(std::min(127, static_cast<int>(velocity) + 10)));
+                              static_cast<Tick>(TICK_SIXTEENTH * 0.35f), octave, chord_root);
 
   // Beat 2: a muted root and a short fifth or approach at the offbeat.
-  addSlapPopGhost(track, harmony, cell_start + TICK_QUARTER, root, ghost_velocity);
+  addSlapPopGhost(track, harmony, cell_start + TICK_QUARTER, root);
   addBassNoteWithTritoneCheck(track, harmony, cell_start + TICK_QUARTER + TICK_EIGHTH,
-                              static_cast<Tick>(TICK_QUARTER * 0.50f), final_pitch, chord_root,
-                              velocity);
+                              static_cast<Tick>(TICK_QUARTER * 0.50f), final_pitch, chord_root);
 }
 
 void generateFastRunPattern(const BassBarContext& ctx) {
@@ -941,16 +896,10 @@ void generateFastRunPattern(const BassBarContext& ctx) {
     while (pitch > BASS_HIGH) pitch -= 12;
     while (pitch < BASS_LOW) pitch += 12;
 
-    // Velocity: beat head +10, off-beat -5
-    uint8_t vel = is_beat_head
-                      ? static_cast<uint8_t>(std::min(127, static_cast<int>(ctx.vel) + 10))
-                      : static_cast<uint8_t>(std::max(30, static_cast<int>(ctx.vel_weak) - 5));
-
     if (is_beat_head) {
-      addBassNotePreferRoot(ctx.track, pos, note_dur, pitch, vel, ctx.harmony);
+      addBassNotePreferRoot(ctx.track, pos, note_dur, pitch, ctx.harmony);
     } else {
-      addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, pos, note_dur, pitch, ctx.chord_root,
-                                  vel);
+      addBassNoteWithTritoneCheck(ctx.track, ctx.harmony, pos, note_dur, pitch, ctx.chord_root);
     }
   }
 }
@@ -987,29 +936,24 @@ constexpr std::array<BassPatternHandler, 17> kBassPatternHandlers = {{
 }};
 }  // namespace
 
-void writeBassEndingBar(MidiTrack& track, Tick bar_start, uint8_t root, SectionType section,
-                        Mood mood, IHarmonyContext& harmony) {
-  addBassNotePreferRoot(track, bar_start, TICK_WHOLE, root, calculateVelocity(section, 0, mood),
-                        harmony);
+void writeBassEndingBar(MidiTrack& track, Tick bar_start, uint8_t root, IHarmonyContext& harmony) {
+  addBassNotePreferRoot(track, bar_start, TICK_WHOLE, root, harmony);
 }
 
 // Generate one bar of bass based on pattern
 // Uses HarmonyContext for all notes to ensure vocal priority
-// @param rng Optional random generator for ghost note velocity in Aggressive pattern
+// @param rng Optional random generator, drawn from in the Aggressive pattern
 void generateBassBar(MidiTrack& track, Tick bar_start, uint8_t root, uint8_t chord_root,
                      uint8_t next_root, int8_t next_degree, BassPattern pattern,
-                     SectionType section, Mood mood, bool is_last_bar, IHarmonyContext& harmony,
+                     SectionType section, bool is_last_bar, IHarmonyContext& harmony,
                      std::mt19937* rng, bool steady_cell) {
-  uint8_t vel = calculateVelocity(section, 0, mood);
-  uint8_t vel_weak = static_cast<uint8_t>(vel * 0.85f);
   // Keep the intended fifth here; actual safety is checked at each emitted note's tick.
   uint8_t fifth = getChordFifthAbove(chord_root, root, timelineChordAt(harmony, bar_start));
   uint8_t octave = getOctave(root);
 
   // Build context for pattern functions
-  BassBarContext ctx{track,       harmony, bar_start, root,        chord_root, next_root,
-                     next_degree, section, mood,      is_last_bar, vel,        vel_weak,
-                     fifth,       octave,  rng,       steady_cell};
+  BassBarContext ctx{track,   harmony,     bar_start, root,   chord_root, next_root,  next_degree,
+                     section, is_last_bar, fifth,     octave, rng,        steady_cell};
 
   // Table-driven dispatch: O(1) lookup instead of switch
   size_t pattern_idx = static_cast<size_t>(pattern);
@@ -1171,9 +1115,8 @@ void applyBassMicrovariation(MidiTrack& track, Tick bar_start, IHarmonyContext& 
 }
 
 void addBassApproachNoteWithTritoneGuard(MidiTrack& track, IHarmonyContext& harmony, Tick start,
-                                         Tick duration, uint8_t pitch, uint8_t root,
-                                         uint8_t velocity) {
-  addBassNoteWithTritoneCheck(track, harmony, start, duration, pitch, root, velocity);
+                                         Tick duration, uint8_t pitch, uint8_t root) {
+  addBassNoteWithTritoneCheck(track, harmony, start, duration, pitch, root);
 }
 
 uint8_t selectBassApproachNote(uint8_t current_root, uint8_t next_root, int8_t target_degree) {
@@ -1193,10 +1136,8 @@ uint8_t selectBassDiatonicThird(uint8_t root) { return getDiatonicThird(root); }
 // Generate half-bar of bass (for split bars with dominant preparation)
 // Uses HarmonyContext for all notes to ensure vocal priority
 void generateBassHalfBar(MidiTrack& track, Tick half_start, uint8_t root, uint8_t chord_root,
-                         SectionType section, Mood mood, bool is_first_half,
-                         IHarmonyContext& harmony, BassPattern pattern, bool steady_cell) {
-  uint8_t vel = calculateVelocity(section, 0, mood);
-  uint8_t vel_weak = static_cast<uint8_t>(vel * 0.85f);
+                         SectionType section, bool is_first_half, IHarmonyContext& harmony,
+                         BassPattern pattern, bool steady_cell) {
   // Keep the intended fifth here; actual safety is checked at each emitted note's tick.
   uint8_t fifth = getChordFifthAbove(chord_root, root, timelineChordAt(harmony, half_start));
 
@@ -1214,8 +1155,7 @@ void generateBassHalfBar(MidiTrack& track, Tick half_start, uint8_t root, uint8_
         }
       }
     }
-    generateSlapPopCell(track, harmony, half_start, root, chord_root, getOctave(root), vel,
-                        is_first_half ? 20 : 15, final_pitch);
+    generateSlapPopCell(track, harmony, half_start, root, chord_root, getOctave(root), final_pitch);
     return;
   }
 
@@ -1225,19 +1165,17 @@ void generateBassHalfBar(MidiTrack& track, Tick half_start, uint8_t root, uint8_
     int variant = bassBarVariant(half_start, steady_cell);
     for (int i = 0; i < 4; ++i) {
       Tick tick = half_start + i * TICK_EIGHTH;
-      uint8_t v = (i == 0) ? vel : vel_weak;
       if (variant == 2 && i == 1) continue;  // rest: push into the 5th
       if (variant == 3 && i == 3) {
         // 16th split on the last 8th: drive into the next half bar
-        addBassNotePreferRoot(track, tick, TICK_SIXTEENTH, root, vel_weak, harmony);
-        addBassNotePreferRoot(track, tick + TICK_SIXTEENTH, TICK_SIXTEENTH, root, vel_weak,
-                              harmony);
+        addBassNotePreferRoot(track, tick, TICK_SIXTEENTH, root, harmony);
+        addBassNotePreferRoot(track, tick + TICK_SIXTEENTH, TICK_SIXTEENTH, root, harmony);
         continue;
       }
       if (i == 2) {
-        addBassNoteWithTritoneCheck(track, harmony, tick, TICK_EIGHTH, fifth, chord_root, vel_weak);
+        addBassNoteWithTritoneCheck(track, harmony, tick, TICK_EIGHTH, fifth, chord_root);
       } else {
-        addBassNotePreferRoot(track, tick, TICK_EIGHTH, root, v, harmony);
+        addBassNotePreferRoot(track, tick, TICK_EIGHTH, root, harmony);
       }
     }
     return;
@@ -1247,15 +1185,13 @@ void generateBassHalfBar(MidiTrack& track, Tick half_start, uint8_t root, uint8_
   // the chord change that split the bar.
   switch (pattern) {
     case BassPattern::WholeNote:
-      addBassNotePreferRoot(track, half_start, TICK_HALF, root, vel, harmony);
+      addBassNotePreferRoot(track, half_start, TICK_HALF, root, harmony);
       return;
     case BassPattern::SubBass808:
-      addBassNotePreferRoot(track, half_start, TICK_HALF, subBassPitchFor(root),
-                            static_cast<uint8_t>(std::min(127, vel + 10)), harmony);
+      addBassNotePreferRoot(track, half_start, TICK_HALF, subBassPitchFor(root), harmony);
       return;
     case BassPattern::PedalTone:
-      addBassNotePreferRoot(track, half_start, TICK_HALF, pedalPitchFor(section),
-                            is_first_half ? vel : static_cast<uint8_t>(vel * 0.9f), harmony,
+      addBassNotePreferRoot(track, half_start, TICK_HALF, pedalPitchFor(section), harmony,
                             /*hold_through_chord_changes=*/true);
       return;
     default:
@@ -1264,14 +1200,13 @@ void generateBassHalfBar(MidiTrack& track, Tick half_start, uint8_t root, uint8_
 
   // Simple half-bar pattern: root + fifth or root, all with safety checks
   if (is_first_half) {
-    addBassNotePreferRoot(track, half_start, TICK_QUARTER, root, vel, harmony);
+    addBassNotePreferRoot(track, half_start, TICK_QUARTER, root, harmony);
     addBassNoteWithTritoneCheck(track, harmony, half_start + TICK_QUARTER, TICK_QUARTER, fifth,
-                                chord_root, vel_weak);
+                                chord_root);
   } else {
     // Second half: emphasize dominant with safety checks
-    uint8_t accent_vel = static_cast<uint8_t>(std::min(127, static_cast<int>(vel) + 5));
-    addBassNotePreferRoot(track, half_start, TICK_QUARTER, root, accent_vel, harmony);
-    addBassNotePreferRoot(track, half_start + TICK_QUARTER, TICK_QUARTER, root, vel_weak, harmony);
+    addBassNotePreferRoot(track, half_start, TICK_QUARTER, root, harmony);
+    addBassNotePreferRoot(track, half_start + TICK_QUARTER, TICK_QUARTER, root, harmony);
   }
 }
 

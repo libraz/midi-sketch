@@ -23,7 +23,6 @@
 #include "core/chord.h"
 #include "core/config_converter.h"
 #include "core/coordinator.h"
-#include "core/emotion_curve.h"
 #include "core/generator.h"
 #include "core/harmony_coordinator.h"
 #include "core/post_processing_pipeline.h"
@@ -2001,7 +2000,6 @@ TEST_F(ProductionBlueprintTest, BlueprintConstraintsDefaultValues) {
   BlueprintConstraints constraints{};
 
   // Default constraint values
-  EXPECT_EQ(constraints.max_velocity, 127);
   EXPECT_EQ(constraints.max_pitch, 108);
   EXPECT_EQ(constraints.max_leap_semitones, 12);
   EXPECT_FALSE(constraints.prefer_stepwise);
@@ -2180,7 +2178,6 @@ const GenerationProbe kGenerationProbes[] = {
     {"intro_bass_enabled",
      [](ProductionBlueprint& bp) { bp.intro_bass_enabled = !bp.intro_bass_enabled; }, 1},
     {"section_count", [](ProductionBlueprint& bp) { bp.section_count = 3; }},
-    {"constraints.max_velocity", [](ProductionBlueprint& bp) { bp.constraints.max_velocity = 60; }},
     {"constraints.max_pitch", [](ProductionBlueprint& bp) { bp.constraints.max_pitch = 72; }},
     {"constraints.max_leap_semitones",
      [](ProductionBlueprint& bp) { bp.constraints.max_leap_semitones = 2; }},
@@ -2233,8 +2230,8 @@ const char* const kAssemblyCheckedFields[] = {
 /// difference, and it should only shrink.
 const char* const kUnprovenLivenessFields[] = {
     "euclidean_drums_percent",    "constraints.bass_skill",      "aux_profile.intro_function",
-    "aux_profile.verse_function", "aux_profile.chorus_function", "aux_profile.velocity_scale",
-    "aux_profile.density_scale",  "aux_profile.range_ceiling",
+    "aux_profile.verse_function", "aux_profile.chorus_function", "aux_profile.density_scale",
+    "aux_profile.range_ceiling",
 };
 
 /// @brief Fields read only while a blueprint is being chosen.
@@ -2309,10 +2306,8 @@ void renderSongWithBlueprint(const ProductionBlueprint& blueprint, Song& out_son
   out_song.setArrangement(arrangement);
   coord.generateAllTracks(out_song);
 
-  EmotionCurve emotion_curve;
-  emotion_curve.plan(arrangement.sections(), params.mood);
   PostProcessingPipeline pipeline;
-  PostProcessingPipeline::Context ctx{out_song, params, harmony, &blueprint, emotion_curve};
+  PostProcessingPipeline::Context ctx{out_song, params, harmony, &blueprint};
   pipeline.run(ctx);
 }
 

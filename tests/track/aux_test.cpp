@@ -30,6 +30,7 @@
 #include "core/song.h"
 #include "core/timing_constants.h"
 #include "core/track_collision_detector.h"
+#include "core/track_velocity.h"
 #include "midisketch.h"
 #include "test_helpers/note_event_test_helper.h"
 #include "test_support/stub_harmony_context.h"
@@ -46,10 +47,9 @@ namespace {
 AuxGenerator::AuxContext createTestContext() {
   AuxGenerator::AuxContext ctx;
   ctx.section_start = 0;
-  ctx.section_end = TICKS_PER_BAR * 4;  // 4 bars
-  ctx.chord_degree = 0;                 // I chord
-  ctx.key_offset = 0;                   // C major
-  ctx.base_velocity = 100;
+  ctx.section_end = TICKS_PER_BAR * 4;        // 4 bars
+  ctx.chord_degree = 0;                       // I chord
+  ctx.key_offset = 0;                         // C major
   ctx.main_tessitura = {60, 72, 66, 55, 77};  // C4 to C5
   ctx.main_melody = nullptr;
   return ctx;
@@ -219,7 +219,6 @@ TEST(AuxTest, RhythmicPatternsFollowHarmonyAtEachOnset) {
   pulse.function = AuxFunction::PulseLoop;
   pulse.range_offset = -12;
   pulse.range_width = 24;
-  pulse.velocity_ratio = 0.7f;
   pulse.density_ratio = 1.0f;
 
   AuxGenerator pulse_generator;
@@ -264,7 +263,6 @@ TEST(AuxTest, PulseLoopProducesNotes) {
   config.function = AuxFunction::PulseLoop;
   config.range_offset = -12;
   config.range_width = 5;
-  config.velocity_ratio = 0.6f;
   config.density_ratio = 0.5f;
 
   auto notes = generator.generatePulseLoop(ctx, config, harmony, rng);
@@ -282,7 +280,6 @@ TEST(AuxTest, PulseLoopNotesInRange) {
   config.function = AuxFunction::PulseLoop;
   config.range_offset = -12;
   config.range_width = 10;
-  config.velocity_ratio = 0.6f;
   config.density_ratio = 0.8f;
 
   auto notes = generator.generatePulseLoop(ctx, config, harmony, rng);
@@ -301,7 +298,6 @@ TEST(AuxTest, PulseLoopPlaysWhereverTheWindowSits) {
   config.function = AuxFunction::PulseLoop;
   config.range_offset = -12;
   config.range_width = 4;
-  config.velocity_ratio = 0.6f;
   config.density_ratio = 1.0f;
 
   for (uint8_t center = 60; center < 72; ++center) {
@@ -339,7 +335,6 @@ TEST(AuxTest, TargetHintWithMainMelody) {
   config.function = AuxFunction::TargetHint;
   config.range_offset = 0;
   config.range_width = 7;
-  config.velocity_ratio = 0.5f;
   config.density_ratio = 0.8f;
 
   std::vector<NoteEvent> notes;
@@ -368,7 +363,6 @@ TEST(AuxTest, TargetHintEmptyWithNoMelody) {
   config.function = AuxFunction::TargetHint;
   config.range_offset = 0;
   config.range_width = 7;
-  config.velocity_ratio = 0.5f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateTargetHint(ctx, config, harmony, rng);
@@ -390,7 +384,6 @@ TEST(AuxTest, GrooveAccentProducesNotes) {
   config.function = AuxFunction::GrooveAccent;
   config.range_offset = -7;
   config.range_width = 5;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 0.8f;
 
   auto notes = generator.generateGrooveAccent(ctx, config, harmony, rng);
@@ -408,7 +401,6 @@ TEST(AuxTest, GrooveAccentOnBackbeats) {
   config.function = AuxFunction::GrooveAccent;
   config.range_offset = -7;
   config.range_width = 5;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateGrooveAccent(ctx, config, harmony, rng);
@@ -460,7 +452,6 @@ TEST(AuxTest, PhraseTailWithMainMelody) {
   config.function = AuxFunction::PhraseTail;
   config.range_offset = 0;
   config.range_width = 5;
-  config.velocity_ratio = 0.5f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generatePhraseTail(ctx, config, harmony, rng);
@@ -479,7 +470,6 @@ TEST(AuxTest, PhraseTailEmptyWithNoMelody) {
   config.function = AuxFunction::PhraseTail;
   config.range_offset = 0;
   config.range_width = 5;
-  config.velocity_ratio = 0.5f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generatePhraseTail(ctx, config, harmony, rng);
@@ -501,7 +491,6 @@ TEST(AuxTest, EmotionalPadProducesLongNotes) {
   config.function = AuxFunction::EmotionalPad;
   config.range_offset = -5;
   config.range_width = 8;
-  config.velocity_ratio = 0.4f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateEmotionalPad(ctx, config, harmony, rng);
@@ -523,14 +512,12 @@ TEST(AuxTest, EmotionalPadLowVelocity) {
   config.function = AuxFunction::EmotionalPad;
   config.range_offset = -5;
   config.range_width = 8;
-  config.velocity_ratio = 0.4f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateEmotionalPad(ctx, config, harmony, rng);
 
   for (const auto& note : notes) {
-    EXPECT_LE(note.velocity, ctx.base_velocity);
-    EXPECT_GE(note.velocity, ctx.base_velocity * 0.3f);
+    EXPECT_EQ(note.velocity, kAuxVelocity);
   }
 }
 
@@ -548,7 +535,6 @@ TEST(AuxTest, GenerateDispatchesPulseLoop) {
   config.function = AuxFunction::PulseLoop;
   config.range_offset = -12;
   config.range_width = 5;
-  config.velocity_ratio = 0.6f;
   config.density_ratio = 0.5f;
 
   auto track = generator.generate(config, ctx, harmony, rng);
@@ -566,7 +552,6 @@ TEST(AuxTest, GenerateDispatchesEmotionalPad) {
   config.function = AuxFunction::EmotionalPad;
   config.range_offset = -5;
   config.range_width = 8;
-  config.velocity_ratio = 0.4f;
   config.density_ratio = 1.0f;
 
   auto track = generator.generate(config, ctx, harmony, rng);
@@ -584,8 +569,6 @@ TEST(AuxTest, GenerateDispatchesUnison) {
 
   AuxConfig config;
   config.function = AuxFunction::Unison;
-  config.velocity_ratio = 0.7f;
-
   MidiTrack track = generator.generate(config, ctx, harmony, rng);
 
   EXPECT_GT(track.noteCount(), 0u) << "Generate should dispatch to Unison";
@@ -599,8 +582,6 @@ TEST(AuxTest, GenerateDispatchesMelodicHook) {
 
   AuxConfig config;
   config.function = AuxFunction::MelodicHook;
-  config.velocity_ratio = 0.8f;
-
   MidiTrack track = generator.generate(config, ctx, harmony, rng);
 
   EXPECT_GT(track.noteCount(), 0u) << "Generate should dispatch to MelodicHook";
@@ -626,7 +607,6 @@ TEST(AuxTest, AvoidsClashWithMainMelody) {
   config.function = AuxFunction::PulseLoop;
   config.range_offset = 0;
   config.range_width = 4;
-  config.velocity_ratio = 0.6f;
   config.density_ratio = 0.8f;
 
   auto notes = generator.generatePulseLoop(ctx, config, harmony, rng);
@@ -662,8 +642,6 @@ TEST(AuxTest, UnisonProducesNotes) {
 
   AuxConfig config;
   config.function = AuxFunction::Unison;
-  config.velocity_ratio = 0.7f;
-
   auto notes = generator.generateUnison(ctx, config, harmony, rng);
 
   EXPECT_GT(notes.size(), 0u);
@@ -680,8 +658,6 @@ TEST(AuxTest, UnisonMatchesMelodyPitches) {
 
   AuxConfig config;
   config.function = AuxFunction::Unison;
-  config.velocity_ratio = 0.7f;
-
   auto notes = generator.generateUnison(ctx, config, harmony, rng);
 
   for (const auto& unison : notes) {
@@ -706,12 +682,10 @@ TEST(AuxTest, UnisonHasReducedVelocity) {
 
   AuxConfig config;
   config.function = AuxFunction::Unison;
-  config.velocity_ratio = 0.7f;
-
   auto notes = generator.generateUnison(ctx, config, harmony, rng);
 
   for (const auto& note : notes) {
-    EXPECT_LE(note.velocity, 100 * 0.8f) << "Unison velocity should be reduced";
+    EXPECT_EQ(note.velocity, kAuxVelocity);
   }
 }
 
@@ -744,8 +718,6 @@ TEST(AuxTest, HarmonyProducesNotes) {
 
   AuxConfig config;
   config.function = AuxFunction::Unison;
-  config.velocity_ratio = 0.7f;
-
   auto notes = generator.generateHarmony(ctx, config, harmony, HarmonyMode::ThirdAbove, rng);
 
   EXPECT_GT(notes.size(), 0u);
@@ -760,8 +732,6 @@ TEST(AuxTest, HarmonyThirdAboveIsHigher) {
   std::mt19937 rng(42);
 
   AuxConfig config;
-  config.velocity_ratio = 0.7f;
-
   auto notes = generator.generateHarmony(ctx, config, harmony, HarmonyMode::ThirdAbove, rng);
 
   int higher_count = 0;
@@ -784,7 +754,6 @@ TEST(AuxTest, MelodicHookProducesNotes) {
 
   AuxConfig config;
   config.function = AuxFunction::MelodicHook;
-  config.velocity_ratio = 0.8f;
   config.range_offset = 0;
   config.range_width = 12;
 
@@ -802,8 +771,6 @@ TEST(AuxTest, MelodicHookHasRepetition) {
 
   AuxConfig config;
   config.function = AuxFunction::MelodicHook;
-  config.velocity_ratio = 0.8f;
-
   auto notes = generator.generateMelodicHook(ctx, config, harmony, rng);
 
   EXPECT_GT(notes.size(), 8u) << "MelodicHook should produce multiple phrases";
@@ -818,8 +785,6 @@ TEST(AuxTest, MelodicHookFillsOddBarSectionWithoutOverrun) {
 
   AuxConfig config;
   config.function = AuxFunction::MelodicHook;
-  config.velocity_ratio = 0.8f;
-
   auto notes = generator.generateMelodicHook(ctx, config, harmony, rng);
 
   EXPECT_TRUE(std::any_of(notes.begin(), notes.end(), [](const NoteEvent& note) {
@@ -847,7 +812,6 @@ TEST(AuxTest, MelodicHookUsesMinorThirdForMinorChord) {
 
   AuxConfig config;
   config.function = AuxFunction::MelodicHook;
-  config.velocity_ratio = 0.8f;
   config.range_offset = 0;
   config.range_width = 24;
 
@@ -887,7 +851,6 @@ TEST(AuxTest, MotifCounterProducesNotes) {
 
   AuxConfig config;
   config.function = AuxFunction::MotifCounter;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateMotifCounter(ctx, config, harmony, va, rng);
@@ -921,7 +884,6 @@ TEST(AuxTest, MotifCounterUsesSeparateRegister) {
 
   AuxConfig config;
   config.function = AuxFunction::MotifCounter;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateMotifCounter(ctx, config, harmony, va, rng);
@@ -956,7 +918,6 @@ TEST(AuxTest, MotifCounterLowVocalStaysInTheRegisterBelowTheVocalFloor) {
 
   AuxConfig config;
   config.function = AuxFunction::MotifCounter;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateMotifCounter(ctx, config, harmony, va, rng);
@@ -994,7 +955,6 @@ TEST(AuxTest, MotifCounterNeverSoundsAPairTheDetectorRefuses) {
 
   AuxConfig config;
   config.function = AuxFunction::MotifCounter;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateMotifCounter(ctx, config, harmony, va, rng);
@@ -1038,7 +998,6 @@ TEST(AuxTest, MotifCounterNeverMovesWithARisingVocal) {
 
   AuxConfig config;
   config.function = AuxFunction::MotifCounter;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateMotifCounter(ctx, config, harmony, va, rng);
@@ -1081,7 +1040,6 @@ TEST(AuxTest, MotifCounterRhythmicComplementation) {
 
   AuxConfig config;
   config.function = AuxFunction::MotifCounter;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   auto notes = generator.generateMotifCounter(ctx, config, harmony, va, rng);
@@ -1135,7 +1093,6 @@ TEST(AuxTest, MotifCounterAvoidsVocalCollision) {
 
   AuxConfig config;
   config.function = AuxFunction::MotifCounter;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
   // The placement fields decide which pitches the counter may use at all, so the
   // assertion below is only meaningful with them pinned. These are the values
@@ -1341,7 +1298,6 @@ TEST(AuxChorusBehaviorTest, ChorusAuxUsesChordTones) {
     ctx.section_end = TICKS_PER_BAR * 4;
     ctx.chord_degree = 0;
     ctx.key_offset = 0;
-    ctx.base_velocity = 100;
     ctx.main_tessitura = {72, 84, 78, 67, 89};
     ctx.main_melody = &vocal_melody;
 
@@ -1349,7 +1305,6 @@ TEST(AuxChorusBehaviorTest, ChorusAuxUsesChordTones) {
     config.function = AuxFunction::EmotionalPad;
     config.range_offset = -12;
     config.range_width = 12;
-    config.velocity_ratio = 0.6f;
     config.density_ratio = 0.8f;
 
     auto track = generator.generate(config, ctx, harmony, rng);
@@ -1402,7 +1357,6 @@ TEST(AuxChorusBehaviorTest, ChorusAuxInLowerRegisterThanVocal) {
     ctx.section_end = TICKS_PER_BAR * 4;
     ctx.chord_degree = 0;
     ctx.key_offset = 0;
-    ctx.base_velocity = 100;
     ctx.main_tessitura = {72, 84, 78, 67, 89};
     ctx.main_melody = &vocal_melody;
 
@@ -1410,7 +1364,6 @@ TEST(AuxChorusBehaviorTest, ChorusAuxInLowerRegisterThanVocal) {
     config.function = AuxFunction::EmotionalPad;
     config.range_offset = -12;
     config.range_width = 12;
-    config.velocity_ratio = 0.6f;
     config.density_ratio = 0.8f;
 
     auto track = generator.generate(config, ctx, harmony, rng);
@@ -1449,7 +1402,6 @@ TEST(AuxChorusBehaviorTest, ChorusAuxNoExactUnisonWithVocal) {
     ctx.section_end = TICKS_PER_BAR * 4;
     ctx.chord_degree = 0;
     ctx.key_offset = 0;
-    ctx.base_velocity = 100;
     ctx.main_tessitura = {72, 84, 78, 67, 89};
     ctx.main_melody = &vocal_melody;
 
@@ -1457,7 +1409,6 @@ TEST(AuxChorusBehaviorTest, ChorusAuxNoExactUnisonWithVocal) {
     config.function = AuxFunction::EmotionalPad;
     config.range_offset = -12;
     config.range_width = 12;
-    config.velocity_ratio = 0.6f;
     config.density_ratio = 0.8f;
 
     auto track = generator.generate(config, ctx, harmony, rng);
@@ -1498,7 +1449,6 @@ TEST(AuxChorusBehaviorTest, UnisonFunctionCreatesExactMatches) {
   ctx.section_end = TICKS_PER_BAR * 4;
   ctx.chord_degree = 0;
   ctx.key_offset = 0;
-  ctx.base_velocity = 100;
   ctx.main_tessitura = {72, 84, 78, 67, 89};
   ctx.main_melody = &vocal_melody;
 
@@ -1506,7 +1456,6 @@ TEST(AuxChorusBehaviorTest, UnisonFunctionCreatesExactMatches) {
   config.function = AuxFunction::Unison;
   config.range_offset = 0;
   config.range_width = 0;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   auto track = generator.generate(config, ctx, harmony, rng);
@@ -1548,7 +1497,6 @@ TEST(AuxChorusBehaviorTest, EmotionalPadProducesSustainedNotes) {
     ctx.section_end = TICKS_PER_BAR * 8;
     ctx.chord_degree = 0;
     ctx.key_offset = 0;
-    ctx.base_velocity = 100;
     ctx.main_tessitura = {72, 84, 78, 67, 89};
     ctx.main_melody = &vocal_melody;
 
@@ -1556,7 +1504,6 @@ TEST(AuxChorusBehaviorTest, EmotionalPadProducesSustainedNotes) {
     config.function = AuxFunction::EmotionalPad;
     config.range_offset = -12;
     config.range_width = 12;
-    config.velocity_ratio = 0.6f;
     config.density_ratio = 1.0f;
 
     auto track = generator.generate(config, ctx, harmony, rng);
@@ -1757,20 +1704,6 @@ TEST(AuxBlueprintProfile, IdolKawaiiUsesMelodicHook) {
   EXPECT_EQ(bp.aux_profile.chorus_function, AuxFunction::MelodicHook);
 }
 
-TEST(AuxBlueprintProfile, VelocityScaling) {
-  // Ballad (ID 3) should have low velocity scale
-  const auto& ballad = getProductionBlueprint(3);
-  EXPECT_FLOAT_EQ(ballad.aux_profile.velocity_scale, 0.5f);
-
-  // Traditional (ID 0) should have default (1.0) velocity scale
-  const auto& trad = getProductionBlueprint(0);
-  EXPECT_FLOAT_EQ(trad.aux_profile.velocity_scale, 1.0f);
-
-  // IdolHyper (ID 5) should have higher velocity
-  const auto& hyper = getProductionBlueprint(5);
-  EXPECT_GT(hyper.aux_profile.velocity_scale, 0.8f);
-}
-
 TEST(AuxBlueprintProfile, DensityScaling) {
   // Ballad (ID 3) should have low density
   const auto& ballad = getProductionBlueprint(3);
@@ -1826,9 +1759,7 @@ TEST(AuxBlueprintProfile, AllBlueprintsHaveValidAuxProfile) {
   uint8_t count = getProductionBlueprintCount();
   for (uint8_t i = 0; i < count; ++i) {
     const auto& bp = getProductionBlueprint(i);
-    // Verify all profiles have valid velocity/density scales
-    EXPECT_GT(bp.aux_profile.velocity_scale, 0.0f) << "BP " << static_cast<int>(i);
-    EXPECT_LE(bp.aux_profile.velocity_scale, 1.0f) << "BP " << static_cast<int>(i);
+    // Verify all profiles have valid density scales
     EXPECT_GT(bp.aux_profile.density_scale, 0.0f) << "BP " << static_cast<int>(i);
     // density_scale may exceed 1.0 as a boost multiplier (BP1 uses 1.25 to
     // keep the pulse loop dense after vocal-clash removal); event
@@ -2046,7 +1977,6 @@ TEST(AuxBlueprintPlumbingTest, TheFullTrackEntryPointReadsTheBlueprintReference)
   ASSERT_FALSE(baseline.empty());
 
   ProductionBlueprint adjusted = shipped;
-  adjusted.aux_profile.velocity_scale = 0.4f;
   adjusted.aux_profile.density_scale = 0.2f;
   EXPECT_NE(run(&adjusted), baseline) << "params.blueprint_ref did not reach the aux generator";
 }
@@ -2083,11 +2013,6 @@ TEST(AuxBlueprintPlumbingTest, EachAuxProfileFieldReachesTheGenerator) {
     ProductionBlueprint bp = shipped;
     bp.aux_profile.chorus_function = AuxFunction::PulseLoop;
     expectDiffers("chorus_function", bp);
-  }
-  {
-    ProductionBlueprint bp = shipped;
-    bp.aux_profile.velocity_scale = 0.4f;
-    expectDiffers("velocity_scale", bp);
   }
   {
     ProductionBlueprint bp = shipped;
@@ -2168,7 +2093,6 @@ TEST(AuxTimelineChordTest, PatternsVoiceTheTimelineChordRatherThanTheDegreesTria
   AuxConfig config;
   config.range_offset = -12;
   config.range_width = 24;
-  config.velocity_ratio = 0.7f;
   config.density_ratio = 1.0f;
 
   // Patterns that build their pitches from the chord tones at a tick. PulseLoop

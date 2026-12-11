@@ -416,7 +416,6 @@ void getAuxConfigsForTemplate(MelodyTemplateId id, AuxConfig* out_configs, uint8
           AuxFunction::PulseLoop,
           -12,   // range_offset: one octave below
           5,     // range_width
-          0.6f,  // velocity_ratio
           0.5f,  // density_ratio
       };
       *out_count = 1;
@@ -428,14 +427,12 @@ void getAuxConfigsForTemplate(MelodyTemplateId id, AuxConfig* out_configs, uint8
           AuxFunction::TargetHint,
           0,     // range_offset: same range
           7,     // range_width
-          0.5f,  // velocity_ratio
           0.3f,  // density_ratio
       };
       out_configs[1] = {
           AuxFunction::GrooveAccent,
           -7,    // range_offset: below
           5,     // range_width
-          0.7f,  // velocity_ratio
           0.4f,  // density_ratio
       };
       *out_count = 2;
@@ -447,7 +444,6 @@ void getAuxConfigsForTemplate(MelodyTemplateId id, AuxConfig* out_configs, uint8
           AuxFunction::PhraseTail,
           0,     // range_offset
           5,     // range_width
-          0.5f,  // velocity_ratio
           0.2f,  // density_ratio
       };
       *out_count = 1;
@@ -459,7 +455,6 @@ void getAuxConfigsForTemplate(MelodyTemplateId id, AuxConfig* out_configs, uint8
           AuxFunction::PulseLoop,
           -12,   // range_offset
           4,     // range_width: narrow
-          0.7f,  // velocity_ratio
           0.6f,  // density_ratio
       };
       *out_count = 1;
@@ -471,7 +466,6 @@ void getAuxConfigsForTemplate(MelodyTemplateId id, AuxConfig* out_configs, uint8
           AuxFunction::EmotionalPad,
           -5,     // range_offset: slightly below
           8,      // range_width: wide
-          0.4f,   // velocity_ratio: soft
           0.15f,  // density_ratio: very sparse
       };
       *out_count = 1;
@@ -483,7 +477,6 @@ void getAuxConfigsForTemplate(MelodyTemplateId id, AuxConfig* out_configs, uint8
           AuxFunction::MotifCounter,
           0,     // range_offset: same register
           6,     // range_width
-          0.7f,  // velocity_ratio: slightly softer than vocal
           0.5f,  // density_ratio: active response
       };
       // Add target hint for harmonic support
@@ -491,7 +484,6 @@ void getAuxConfigsForTemplate(MelodyTemplateId id, AuxConfig* out_configs, uint8
           AuxFunction::TargetHint,
           -5,    // range_offset: lower register
           5,     // range_width
-          0.5f,  // velocity_ratio: softer background
           0.3f,  // density_ratio: sparse
       };
       *out_count = 2;
@@ -503,14 +495,12 @@ void getAuxConfigsForTemplate(MelodyTemplateId id, AuxConfig* out_configs, uint8
           AuxFunction::PhraseTail,
           0,      // range_offset
           5,      // range_width
-          0.5f,   // velocity_ratio
           0.25f,  // density_ratio
       };
       out_configs[1] = {
           AuxFunction::EmotionalPad,
           -7,    // range_offset
           6,     // range_width
-          0.4f,  // velocity_ratio
           0.2f,  // density_ratio
       };
       *out_count = 2;

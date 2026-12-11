@@ -399,8 +399,6 @@ TEST(GeneratorPlanParityTest, StandaloneCoordinatorPlansTheSectionsTheGeneratorD
     for (size_t i = 0; i < planned.size(); ++i) {
       EXPECT_EQ(planned[i].density_percent, expected[i].density_percent)
           << "blueprint " << int(blueprint) << " section " << i;
-      EXPECT_EQ(planned[i].base_velocity, expected[i].base_velocity)
-          << "blueprint " << int(blueprint) << " section " << i;
       EXPECT_EQ(planned[i].layer_events.size(), expected[i].layer_events.size())
           << "blueprint " << int(blueprint) << " section " << i;
     }

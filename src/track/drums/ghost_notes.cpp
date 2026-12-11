@@ -131,41 +131,6 @@ float getGhostDensity(Mood mood, SectionType section, BackingDensity backing_den
   return prob;
 }
 
-float getGhostVelocity(SectionType section, int beat_position, bool is_after_snare) {
-  float base = 0.40f;
-
-  switch (section) {
-    case SectionType::A:
-    case SectionType::Interlude:
-      base = 0.35f + (beat_position % 2 == 0 ? 0.05f : 0.0f);
-      break;
-    case SectionType::Chorus:
-    case SectionType::MixBreak:
-    case SectionType::Drop:
-      base = 0.50f + (beat_position % 2 == 0 ? 0.05f : 0.0f);
-      break;
-    case SectionType::Bridge:
-      base = 0.25f + (beat_position % 2 == 0 ? 0.05f : 0.0f);
-      break;
-    case SectionType::B:
-      base = 0.40f + (beat_position % 2 == 0 ? 0.05f : 0.0f);
-      break;
-    case SectionType::Intro:
-    case SectionType::Outro:
-      base = 0.38f;
-      break;
-    case SectionType::Chant:
-      base = 0.30f;
-      break;
-  }
-
-  if (is_after_snare) {
-    base += 0.10f;
-  }
-
-  return std::clamp(base, 0.25f, 0.65f);
-}
-
 float getGhostProbabilityAtPosition(int beat, int sixteenth_in_beat, Mood mood) {
   constexpr float NEAR_SNARE_PROB = 0.60f;
   constexpr float DEFAULT_PROB = 0.25f;

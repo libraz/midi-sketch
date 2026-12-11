@@ -20,6 +20,7 @@
 #include "core/section_types.h"
 #include "core/song.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 #include "test_support/generator_test_fixture.h"
 #include "test_support/test_helpers.h"
 #include "track/generators/motif.h"
@@ -516,33 +517,22 @@ TEST_F(RhythmSyncTest, MotifRhythmTemplateVariety) {
       << "Expected at least 2 different patterns for template variety.";
 }
 
-// Test: Motif accent pattern produces velocity variation
-TEST_F(RhythmSyncTest, MotifAccentPatternApplied) {
+// Test: every note of the motif pattern carries the motif velocity
+TEST_F(RhythmSyncTest, MotifPatternCarriesTheMotifVelocity) {
   Generator gen;
   gen.generate(params_);
 
-  // Use the motif pattern (one cycle) which has template accent weights applied
   const auto& pattern = gen.getSong().motifPattern();
-
-  ASSERT_GE(pattern.size(), 4u)
-      << "RhythmSync must generate enough Motif pattern notes to analyze accents";
-
-  // Collect unique velocities from the pattern
-  std::set<uint8_t> unique_velocities;
+  ASSERT_GE(pattern.size(), 4u) << "RhythmSync must generate Motif pattern notes";
   for (const auto& note : pattern) {
-    unique_velocities.insert(note.velocity);
+    EXPECT_EQ(note.velocity, kMotifVelocity);
   }
-
-  // Accent patterns should produce at least 2 different velocity levels
-  EXPECT_GE(unique_velocities.size(), 2u)
-      << "Only " << unique_velocities.size() << " distinct velocity levels in motif pattern. "
-      << "Expected at least 2 for accent pattern variation.";
 }
 
 // Test: RhythmSync with humanize=true adds timing variation compared to humanize=false
 TEST_F(RhythmSyncTest, RhythmSyncHumanizeKeepsVocalTimingStable) {
   // Vocal timing is intentionally not humanized (reference track).
-  // Humanization should affect velocity but not timing.
+  // The published humanize fields change neither timing nor velocity.
   params_.humanize = false;
   Generator gen_no_humanize;
   gen_no_humanize.generate(params_);
@@ -565,18 +555,9 @@ TEST_F(RhythmSyncTest, RhythmSyncHumanizeKeepsVocalTimingStable) {
   for (size_t i = 0; i < compare_count; ++i) {
     EXPECT_EQ(vocal_no_h[i].start_tick, vocal_h[i].start_tick)
         << "Vocal timing should not change with humanization (note " << i << ")";
+    EXPECT_EQ(vocal_no_h[i].velocity, vocal_h[i].velocity)
+        << "Humanization must not change the vocal's fixed velocity (note " << i << ")";
   }
-
-  // But velocity should differ (velocity humanization is active)
-  int vel_diffs = 0;
-  for (size_t i = 0; i < compare_count; ++i) {
-    if (vocal_no_h[i].velocity != vocal_h[i].velocity) {
-      vel_diffs++;
-    }
-  }
-  float vel_diff_ratio = static_cast<float>(vel_diffs) / compare_count;
-  EXPECT_GT(vel_diff_ratio, 0.1f) << "Velocity humanization should still affect vocal (found "
-                                  << (vel_diff_ratio * 100) << "% differences)";
 }
 
 // Test: RhythmSync motif should maintain density consistent with its template

@@ -12,6 +12,7 @@
 #include "core/i_harmony_context.h"
 #include "core/midi_track.h"
 #include "core/pitch_utils.h"
+#include "core/track_velocity.h"
 #include "track/vocal/vocal_helpers.h"
 
 namespace midisketch {
@@ -48,11 +49,11 @@ bool isRootOrFifth(int pitch_class, const ChordTones& chord_tones) {
   return pitch_class == chord_tones[0] || pitch_class == chordFifthPitchClass(chord_tones);
 }
 
-// Create NoteEvent with provenance
+// Create NoteEvent with provenance; it carries the track's velocity
 NoteEvent buildNoteEvent(const IHarmonyContext& harmony, Tick start, Tick duration, uint8_t pitch,
-                         uint8_t velocity, NoteSource source, bool record_provenance,
+                         TrackRole role, NoteSource source, bool record_provenance,
                          uint8_t original_pitch = 0) {
-  NoteEvent event = NoteEventBuilder::create(start, duration, pitch, velocity);
+  NoteEvent event = NoteEventBuilder::create(start, duration, pitch, trackVelocity(role));
 
 #ifdef MIDISKETCH_NOTE_PROVENANCE
   if (record_provenance) {
@@ -432,9 +433,8 @@ CreateNoteResult createNoteWithResult(IHarmonyContext& harmony, const NoteOption
       final_pitch = static_cast<uint8_t>(folded);
     }
 
-    NoteEvent event =
-        buildNoteEvent(harmony, opts.start, effective_duration, final_pitch, opts.velocity,
-                       opts.source, opts.record_provenance, true_original);
+    NoteEvent event = buildNoteEvent(harmony, opts.start, effective_duration, final_pitch,
+                                     opts.role, opts.source, opts.record_provenance, true_original);
 
     ProvenanceParams prov;
     prov.true_original = true_original;
@@ -529,9 +529,8 @@ CreateNoteResult createNoteWithResult(IHarmonyContext& harmony, const NoteOption
       result.was_chord_clipped = true;
     }
 
-    NoteEvent event =
-        buildNoteEvent(harmony, opts.start, effective_duration, opts.desired_pitch, opts.velocity,
-                       opts.source, opts.record_provenance, true_original);
+    NoteEvent event = buildNoteEvent(harmony, opts.start, effective_duration, opts.desired_pitch,
+                                     opts.role, opts.source, opts.record_provenance, true_original);
 
     ProvenanceParams prov;
     prov.true_original = true_original;
@@ -642,9 +641,8 @@ CreateNoteResult createNoteWithResult(IHarmonyContext& harmony, const NoteOption
       }
     }
 
-    NoteEvent event =
-        buildNoteEvent(harmony, opts.start, effective_duration, fallback_pitch, opts.velocity,
-                       opts.source, opts.record_provenance, true_original);
+    NoteEvent event = buildNoteEvent(harmony, opts.start, effective_duration, fallback_pitch,
+                                     opts.role, opts.source, opts.record_provenance, true_original);
 
     ProvenanceParams prov;
     prov.true_original = true_original;
@@ -679,7 +677,7 @@ CreateNoteResult createNoteWithResult(IHarmonyContext& harmony, const NoteOption
     result.was_chord_clipped = true;
   }
 
-  NoteEvent event = buildNoteEvent(harmony, opts.start, final_duration, best.pitch, opts.velocity,
+  NoteEvent event = buildNoteEvent(harmony, opts.start, final_duration, best.pitch, opts.role,
                                    opts.source, opts.record_provenance, true_original);
 
   ProvenanceParams prov;

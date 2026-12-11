@@ -14,7 +14,6 @@
 #include "core/production_blueprint.h"
 #include "core/swing_quantize.h"
 #include "core/timing_constants.h"
-#include "core/velocity.h"
 #include "track/drums/drum_constants.h"
 #include "track/drums/drum_track_generator.h"
 #include "track/drums/kick_patterns.h"

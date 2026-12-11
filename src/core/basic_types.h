@@ -221,8 +221,7 @@ struct NoteEventBuilder;
 
 // Forward declarations for friend functions (drums)
 namespace drums {
-inline void addDrumNote(MidiTrack& track, Tick start, Tick duration, uint8_t note,
-                        uint8_t velocity);
+inline void addDrumNote(MidiTrack& track, Tick start, Tick duration, uint8_t note);
 }  // namespace drums
 
 /// @brief How firmly a phrase ends, as NoteEvent::phrase_close on the note that closes it.
@@ -280,8 +279,7 @@ struct NoteEvent {
   friend struct NoteEventBuilder;    ///< Track generation helper
 
   // Friend declaration for drum note helper (no harmony context needed)
-  friend void drums::addDrumNote(MidiTrack& track, Tick start, Tick duration, uint8_t note,
-                                 uint8_t velocity);
+  friend void drums::addDrumNote(MidiTrack& track, Tick start, Tick duration, uint8_t note);
 
  public:
 #ifdef MIDISKETCH_NOTE_PROVENANCE

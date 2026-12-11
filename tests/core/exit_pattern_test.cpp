@@ -63,78 +63,28 @@ TEST(ExitPatternTest, NoneDoesNotModifyNotes) {
 }
 
 // ============================================================================
-// ExitPattern::Fadeout - Velocity decrease in last 2 bars
+// ExitPattern::Fadeout - a fade changes only loudness, which is fixed per track
 // ============================================================================
 
-TEST(ExitPatternTest, FadeoutDecreasesVelocityInLastTwoBars) {
-  MidiTrack track;
-  constexpr uint8_t kBars = 8;
-  Section section = makeSection(SectionType::Bridge, kBars, 0, ExitPattern::Fadeout);
-  fillTrackWithNotes(track, 0, kBars, 100);
+TEST(ExitPatternTest, FadeoutLeavesEveryNoteAsWritten) {
+  for (SectionType type : {SectionType::Bridge, SectionType::Outro}) {
+    for (uint8_t bars : {uint8_t{1}, uint8_t{2}, uint8_t{4}, uint8_t{8}}) {
+      MidiTrack track;
+      Section section = makeSection(type, bars, 0, ExitPattern::Fadeout);
+      fillTrackWithNotes(track, 0, bars, 100);
+      const auto original_notes = track.notes();
 
-  PostProcessor::applyExitPattern(track, section);
+      PostProcessor::applyExitPattern(track, section);
 
-  Tick fade_start = (kBars - 2) * TICKS_PER_BAR;
-  Tick section_end = kBars * TICKS_PER_BAR;
-
-  for (const auto& note : track.notes()) {
-    if (note.start_tick < fade_start) {
-      // Notes before fade zone should be unchanged
-      EXPECT_EQ(note.velocity, 100) << "Note at tick " << note.start_tick << " should be unchanged";
-    } else if (note.start_tick > fade_start && note.start_tick < section_end) {
-      // Notes after the fade start (not exactly at the boundary) should be reduced.
-      // The note exactly at fade_start has progress=0 so multiplier=1.0.
-      EXPECT_LT(note.velocity, 100)
-          << "Note at tick " << note.start_tick << " should have reduced velocity";
-      EXPECT_GE(note.velocity, 1) << "Note at tick " << note.start_tick << " should not be zero";
+      ASSERT_EQ(track.notes().size(), original_notes.size());
+      for (size_t idx = 0; idx < original_notes.size(); ++idx) {
+        EXPECT_EQ(track.notes()[idx].velocity, original_notes[idx].velocity)
+            << static_cast<int>(bars) << " bars, tick " << original_notes[idx].start_tick;
+        EXPECT_EQ(track.notes()[idx].start_tick, original_notes[idx].start_tick);
+        EXPECT_EQ(track.notes()[idx].duration, original_notes[idx].duration);
+      }
     }
   }
-}
-
-TEST(ExitPatternTest, FadeoutVelocityDecreasesProgressively) {
-  MidiTrack track;
-  constexpr uint8_t kBars = 4;
-  Section section = makeSection(SectionType::Bridge, kBars, 0, ExitPattern::Fadeout);
-  fillTrackWithNotes(track, 0, kBars, 100);
-
-  PostProcessor::applyExitPattern(track, section);
-
-  Tick fade_start = (kBars - 2) * TICKS_PER_BAR;
-
-  // Collect velocities in the fade zone and verify they decrease
-  uint8_t prev_vel = 127;
-  for (const auto& note : track.notes()) {
-    if (note.start_tick >= fade_start) {
-      EXPECT_LE(note.velocity, prev_vel)
-          << "Velocity should decrease progressively at tick " << note.start_tick;
-      prev_vel = note.velocity;
-    }
-  }
-  EXPECT_LT(track.notes().back().velocity, 100) << "The fade reaches the last note";
-}
-
-// An outro that closes on a held strike is brought down by the ritardando alone,
-// so the exit fade leaves it as written; an outro of one bar has no such bar.
-TEST(ExitPatternTest, FadeoutStandsDownOnAnOutroWithAnEndingBar) {
-  for (uint8_t bars : {uint8_t{2}, uint8_t{4}, uint8_t{8}}) {
-    MidiTrack track;
-    Section section = makeSection(SectionType::Outro, bars, 0, ExitPattern::Fadeout);
-    ASSERT_TRUE(hasEndingBar(section));
-    fillTrackWithNotes(track, 0, bars, 100);
-
-    PostProcessor::applyExitPattern(track, section);
-
-    for (const auto& note : track.notes()) {
-      EXPECT_EQ(note.velocity, 100) << static_cast<int>(bars) << " bars, tick " << note.start_tick;
-    }
-  }
-
-  MidiTrack track;
-  Section one_bar = makeSection(SectionType::Outro, 1, 0, ExitPattern::Fadeout);
-  ASSERT_FALSE(hasEndingBar(one_bar));
-  fillTrackWithNotes(track, 0, 1, 100);
-  PostProcessor::applyExitPattern(track, one_bar);
-  EXPECT_LT(track.notes().back().velocity, 100);
 }
 
 // ============================================================================
@@ -332,10 +282,10 @@ TEST(ExitPatternTest, ApplyAllExitPatternsProcessesMultipleSections) {
   MidiTrack track1, track2;
   std::vector<MidiTrack*> tracks = {&track1, &track2};
 
-  // Two sections: one with None, one with Fadeout
+  // Two sections: one with None, one with CutOff
   std::vector<Section> sections;
   sections.push_back(makeSection(SectionType::A, 4, 0, ExitPattern::None));
-  sections.push_back(makeSection(SectionType::Bridge, 4, 4 * TICKS_PER_BAR, ExitPattern::Fadeout));
+  sections.push_back(makeSection(SectionType::Bridge, 4, 4 * TICKS_PER_BAR, ExitPattern::CutOff));
 
   // Fill both tracks across both sections
   fillTrackWithNotes(track1, 0, 8, 100);
@@ -343,17 +293,19 @@ TEST(ExitPatternTest, ApplyAllExitPatternsProcessesMultipleSections) {
 
   PostProcessor::applyAllExitPatterns(tracks, sections);
 
-  // Check that notes in the second section's last 2 bars have reduced velocity
-  Tick fade_start_tick = 4 * TICKS_PER_BAR + 2 * TICKS_PER_BAR;  // bars 6-7
-  bool found_reduced = false;
-  for (const auto& note : track1.notes()) {
-    if (note.start_tick >= fade_start_tick) {
-      if (note.velocity < 100) {
-        found_reduced = true;
-      }
+  // CutOff drops only the note starting in the second section's last beat, on every track;
+  // the None section keeps the note in its own last beat.
+  const Tick first_section_last_beat = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
+  const Tick second_section_last_beat = 8 * TICKS_PER_BAR - TICKS_PER_BEAT;
+  for (const MidiTrack* track : {&track1, &track2}) {
+    ASSERT_EQ(track->notes().size(), 8u * TICKS_PER_BAR / TICKS_PER_BEAT - 1);
+    bool has_first_section_last_beat = false;
+    for (const auto& note : track->notes()) {
+      EXPECT_NE(note.start_tick, second_section_last_beat);
+      if (note.start_tick == first_section_last_beat) has_first_section_last_beat = true;
     }
+    EXPECT_TRUE(has_first_section_last_beat);
   }
-  EXPECT_TRUE(found_reduced) << "Fadeout should reduce velocity in last 2 bars";
 }
 
 TEST(ExitPatternTest, ApplyAllSkipsSectionsWithNonePattern) {
@@ -468,24 +420,6 @@ TEST(ExitPatternTest, EmptyTrackHandledGracefully) {
   // Should not crash
   PostProcessor::applyExitPattern(track, section);
   EXPECT_TRUE(track.notes().empty());
-}
-
-TEST(ExitPatternTest, SingleBarSectionFadeout) {
-  MidiTrack track;
-  // Section with only 1 bar - fadeout should use min(bars, 2) = 1 bar
-  Section section = makeSection(SectionType::Outro, 1, 0, ExitPattern::Fadeout);
-  fillTrackWithNotes(track, 0, 1, 100);
-
-  PostProcessor::applyExitPattern(track, section);
-
-  // All notes should be in the fade zone (since only 1 bar)
-  // The first note at tick 0 should still be at or near 100 (start of fade)
-  // but subsequent notes should decrease
-  EXPECT_GE(track.notes().size(), 1u);
-  // At least the last note should have reduced velocity
-  if (track.notes().size() > 1) {
-    EXPECT_LT(track.notes().back().velocity, 100);
-  }
 }
 
 }  // namespace

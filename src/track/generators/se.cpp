@@ -18,14 +18,15 @@
 #include "core/rng_util.h"
 #include "core/song.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 
 namespace midisketch {
 
 namespace {
 
 // Helper to add SE notes with provenance tracking
-void addSENote(MidiTrack& track, Tick start, Tick duration, uint8_t note, uint8_t velocity) {
-  NoteEvent event = NoteEventBuilder::create(start, duration, note, velocity);
+void addSENote(MidiTrack& track, Tick start, Tick duration, uint8_t note) {
+  NoteEvent event = NoteEventBuilder::create(start, duration, note, kSEVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
   event.prov_source = static_cast<uint8_t>(NoteSource::SE);
   event.prov_lookup_tick = start;
@@ -45,49 +46,35 @@ constexpr Tick QUARTER_NOTE = TICK_QUARTER;
 // Maximum notes in a chant preset
 constexpr size_t MAX_CHANT_NOTES = 16;
 
-// Chant preset for rhythm and velocity patterns
+// Chant preset for rhythm patterns
 struct ChantPreset {
   const char* name;
   uint8_t note_count;
   uint8_t rhythm[MAX_CHANT_NOTES];  // Note values (1=8th, 2=quarter)
-  uint8_t velocity[MAX_CHANT_NOTES];
 };
 
 // Tiger Fire pattern (2 bars)
 // "Ta-i-ga-a | Fa-i-ya-a"
-constexpr ChantPreset TIGER_FIRE = {"TigerFire",
-                                    8,
-                                    {1, 1, 1, 2, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0},
-                                    {70, 72, 75, 85, 80, 82, 88, 95, 0, 0, 0, 0, 0, 0, 0, 0}};
+constexpr ChantPreset TIGER_FIRE = {
+    "TigerFire", 8, {1, 1, 1, 2, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0}};
 
 // Standard MIX pattern (1 bar)
-constexpr ChantPreset STANDARD_MIX = {"StandardMix",
-                                      4,
-                                      {1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-                                      {80, 85, 90, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+constexpr ChantPreset STANDARD_MIX = {
+    "StandardMix", 4, {1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
 
 // Gachikoi intro phrase
 // "I-i-ta-i-ko-to-ga-a-ru-n-da-yo"
 constexpr ChantPreset GACHIKOI_INTRO = {
-    "GachikoiIntro",
-    12,
-    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 0, 0, 0, 0},
-    {65, 68, 70, 72, 75, 78, 80, 82, 85, 88, 92, 110, 0, 0, 0, 0}};
+    "GachikoiIntro", 12, {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 0, 0, 0, 0}};
 
 // PPPH: 3 claps + "hai" (B section ending, lead into Chorus)
 // "Pan-Pan-Pan-Hai!"
-constexpr ChantPreset PPPH_PATTERN = {"PPPH",
-                                      4,
-                                      {1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-                                      {90, 95, 100, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+constexpr ChantPreset PPPH_PATTERN = {"PPPH", 4, {1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
 
 // Intro MIX pattern (extended version for Intro sections)
 // "Fu-Fu-Fu-Fu-Fu-Fuu-Fuu-Waa"
 constexpr ChantPreset INTRO_MIX_PATTERN = {
-    "IntroMix",
-    8,
-    {1, 1, 1, 1, 1, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0},
-    {80, 82, 85, 88, 90, 95, 100, 110, 0, 0, 0, 0, 0, 0, 0, 0}};
+    "IntroMix", 8, {1, 1, 1, 1, 1, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0}};
 
 // Add chant notes from a preset; notes never start at or sound past limit_tick
 void addChantNotes(MidiTrack& track, Tick start_tick, const ChantPreset& preset, bool notes_enabled,
@@ -95,20 +82,19 @@ void addChantNotes(MidiTrack& track, Tick start_tick, const ChantPreset& preset,
   Tick current = start_tick;
   for (size_t i = 0; i < preset.note_count && current < limit_tick; ++i) {
     Tick duration = preset.rhythm[i] * EIGHTH_NOTE;
-    uint8_t vel = preset.velocity[i];
     if (notes_enabled) {
-      addSENote(track, current, std::min(duration, limit_tick - current), CALL_PITCH, vel);
+      addSENote(track, current, std::min(duration, limit_tick - current), CALL_PITCH);
     }
     current += duration;
   }
 }
 
 // Add a simple call (HAI, FU, SORE)
-void addSimpleCall(MidiTrack& track, Tick tick, const char* tag, Tick duration, uint8_t velocity,
+void addSimpleCall(MidiTrack& track, Tick tick, const char* tag, Tick duration,
                    bool notes_enabled) {
   track.addText(tick, tag);
   if (notes_enabled) {
-    addSENote(track, tick, duration, CALL_PITCH, velocity);
+    addSENote(track, tick, duration, CALL_PITCH);
   }
 }
 
@@ -184,15 +170,15 @@ void addChorusResponse(MidiTrack& track, Tick bar_start, Tick bar_end,
     for (Tick first_start : kCallStarts) {
       if (!fits(first_start, 2)) continue;
       const Tick first = bar_start + first_start;
-      addSimpleCall(track, first, "[CALL:HAI]", EIGHTH_NOTE, 100, notes_enabled);
-      addSimpleCall(track, first + QUARTER_NOTE, "[CALL:HAI]", EIGHTH_NOTE, 100, notes_enabled);
+      addSimpleCall(track, first, "[CALL:HAI]", EIGHTH_NOTE, notes_enabled);
+      addSimpleCall(track, first + QUARTER_NOTE, "[CALL:HAI]", EIGHTH_NOTE, notes_enabled);
       return;
     }
   }
 
   for (Tick first_start : kCallStarts) {
     if (!fits(first_start, 1)) continue;
-    addSimpleCall(track, bar_start + first_start, "[CALL:HAI]", EIGHTH_NOTE, 100, notes_enabled);
+    addSimpleCall(track, bar_start + first_start, "[CALL:HAI]", EIGHTH_NOTE, notes_enabled);
     return;
   }
 }
@@ -222,7 +208,7 @@ void generateCallsForSection(MidiTrack& track, const Section& section, IntroChan
         if (notes_enabled) {
           // Simple repeated shouts
           for (Tick t = section.start_tick; t < section_end; t += TICKS_PER_BAR) {
-            addSENote(track, t, QUARTER_NOTE, CALL_PITCH, 100);
+            addSENote(track, t, QUARTER_NOTE, CALL_PITCH);
           }
         }
       }
@@ -259,7 +245,7 @@ void generateCallsForSection(MidiTrack& track, const Section& section, IntroChan
             // Keep the instrumental caller's established downbeat cue. With a vocal,
             // answer its phrase in a real gap during the second half of the bar.
             if (vocal_spans.empty()) {
-              addSimpleCall(track, t, "[CALL:HAI]", EIGHTH_NOTE, 100, notes_enabled);
+              addSimpleCall(track, t, "[CALL:HAI]", EIGHTH_NOTE, notes_enabled);
             } else {
               const Tick bar_end = std::min(section_end, t + TICKS_PER_BAR);
               addChorusResponse(track, t, bar_end, vocal_spans, density, notes_enabled);

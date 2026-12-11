@@ -1714,18 +1714,18 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         nullptr,
         0,  // Use existing StructurePattern
         RiffPolicy::Free,
-        false,                                // drums_sync_vocal
-        false,                                // drums_required
-        true,                                 // intro_kick
-        true,                                 // intro_bass
-        40,                                   // intro_stagger_percent
-        30,                                   // euclidean_drums_percent
-        PercussionPolicy::Standard,           // percussion_policy
-        false,                                // addictive_mode
-        0,                                    // mood_mask: all moods allowed
-        {127, 108, 12, false,                 // max_velocity, max_pitch, max_leap, prefer_stepwise
-         InstrumentSkillLevel::Intermediate,  // bass_skill
-         InstrumentSkillLevel::Intermediate,  // keys_skill
+        false,                                  // drums_sync_vocal
+        false,                                  // drums_required
+        true,                                   // intro_kick
+        true,                                   // intro_bass
+        40,                                     // intro_stagger_percent
+        30,                                     // euclidean_drums_percent
+        PercussionPolicy::Standard,             // percussion_policy
+        false,                                  // addictive_mode
+        0,                                      // mood_mask: all moods allowed
+        {108, 12, false,                        // max_pitch, max_leap, prefer_stepwise
+         InstrumentSkillLevel::Intermediate,    // bass_skill
+         InstrumentSkillLevel::Intermediate,    // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
          false,                                 // guitar_below_vocal
          0.3f},                                 // ritardando_amount (Traditional: default)
@@ -1733,7 +1733,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         // choruses instead of a pad: pop references carry an active aux line
         // there (1.9-6.7 notes/bar); EmotionalPad measured ~0.7
         {0xFF, AuxFunction::MelodicHook, AuxFunction::MotifCounter, AuxFunction::MelodicHook, 1.0f,
-         1.0f, -2},
+         -2},
         122,
         96,
         150,
@@ -1756,7 +1756,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         PercussionPolicy::Full,  // percussion_policy (high energy, rhythm-driven)
         false,                   // addictive_mode
         0,                       // mood_mask: all moods allowed
-        {127, 108, 9, false,     // max_velocity, max_pitch, max_leap, prefer_stepwise
+        {108, 9, false,          // max_pitch, max_leap, prefer_stepwise
          InstrumentSkillLevel::Advanced,  // bass_skill
          InstrumentSkillLevel::Advanced,  // keys_skill
          InstrumentModelMode::Full,       // instrument_mode
@@ -1766,8 +1766,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         // hold ONE aux pulse cell for most of the song (repeat_cell_consistency
         // 0.625-0.742), so the chorus keeps the same loop instead of switching
         // to a GrooveAccent cell. density 1.0: references show 2.9+ notes/bar.
-        {80, AuxFunction::PulseLoop, AuxFunction::PulseLoop, AuxFunction::PulseLoop, 0.8f, 1.25f,
-         -4},
+        {80, AuxFunction::PulseLoop, AuxFunction::PulseLoop, AuxFunction::PulseLoop, 1.25f, -4},
         168,
         160,
         175,
@@ -1792,15 +1791,15 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         PercussionPolicy::Minimal,            // percussion_policy (story focus, minimal percussion)
         false,                                // addictive_mode
         0,                                    // mood_mask: all moods allowed
-        {127, 108, 12, false,                 // max_velocity, max_pitch, max_leap, prefer_stepwise
+        {108, 12, false,                      // max_pitch, max_leap, prefer_stepwise
          InstrumentSkillLevel::Intermediate,  // bass_skill
          InstrumentSkillLevel::Intermediate,  // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
          true,                                  // guitar_below_vocal
          0.3f},                                 // ritardando_amount (StoryPop: narrative ending)
         // aux_profile: Mood default, PhraseTail for gap-filling, gentle EmotionalPad chorus
-        {0xFF, AuxFunction::MelodicHook, AuxFunction::PhraseTail, AuxFunction::EmotionalPad, 0.7f,
-         0.75f, -2},
+        {0xFF, AuxFunction::MelodicHook, AuxFunction::PhraseTail, AuxFunction::EmotionalPad, 0.75f,
+         -2},
         128,
         112,
         148,
@@ -1824,15 +1823,14 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         false,                   // addictive_mode
         // mood_mask: EmotionalPop(5), Sentimental(6), Chill(7), Ballad(8), Nostalgic(11)
         (1u << 5) | (1u << 6) | (1u << 7) | (1u << 8) | (1u << 11),
-        {100, 84, 9, true,  // max_vel=100, max_pitch=C6(84), prefer_stepwise for lyrical flow
-         InstrumentSkillLevel::Beginner,        // bass_skill
-         InstrumentSkillLevel::Beginner,        // keys_skill
+        {84, 9, true,                     // max_pitch=C6(84), prefer_stepwise for lyrical flow
+         InstrumentSkillLevel::Beginner,  // bass_skill
+         InstrumentSkillLevel::Beginner,  // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
          true,                                  // guitar_below_vocal
          0.4f},                                 // ritardando_amount (Ballad: dramatic slowdown)
         // aux_profile: Choir Aahs, SustainPad throughout, very quiet and sparse
-        {52, AuxFunction::SustainPad, AuxFunction::SustainPad, AuxFunction::SustainPad, 0.5f, 0.5f,
-         -7},
+        {52, AuxFunction::SustainPad, AuxFunction::SustainPad, AuxFunction::SustainPad, 0.5f, -7},
         82,
         68,
         98,
@@ -1857,7 +1855,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         PercussionPolicy::Standard,             // percussion_policy (classic idol)
         false,                                  // addictive_mode
         0,                                      // mood_mask: all moods allowed
-        {127, 108, 10, false,                   // max_leap=10 for memorable melodies
+        {108, 10, false,                        // max_leap=10 for memorable melodies
          InstrumentSkillLevel::Intermediate,    // bass_skill
          InstrumentSkillLevel::Intermediate,    // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
@@ -1866,8 +1864,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          10},  // motif_note_count: busy idol synth riff (refs 4.8-9 notes/bar)
         // aux_profile: Mood default, PhraseTail verse, Unison chorus for idol power
         // density 1.0: idol references show aux lines at 2.9-10.3 notes/bar
-        {0xFF, AuxFunction::MelodicHook, AuxFunction::PhraseTail, AuxFunction::Unison, 0.90f, 1.0f,
-         -2},
+        {0xFF, AuxFunction::MelodicHook, AuxFunction::PhraseTail, AuxFunction::Unison, 1.0f, -2},
         150,
         138,
         168,
@@ -1894,15 +1891,15 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         false,                   // addictive_mode
         // mood_mask: EnergeticDance(2), ElectroPop(13), IdolPop(14), FutureBass(18)
         (1u << 2) | (1u << 13) | (1u << 14) | (1u << 18),
-        {110, 96, 12, false,              // max_vel=110, max_pitch=C7(96), max_leap=12
+        {96, 12, false,                   // max_pitch=C7(96), max_leap=12
          InstrumentSkillLevel::Advanced,  // bass_skill
          InstrumentSkillLevel::Advanced,  // keys_skill
          InstrumentModelMode::Full,       // instrument_mode
          true,                            // guitar_below_vocal
          0.1f},                           // ritardando_amount (IdolHyper: minimal, high-energy)
         // aux_profile: Square Lead, PulseLoop/GrooveAccent, high energy punch
-        {80, AuxFunction::GrooveAccent, AuxFunction::PulseLoop, AuxFunction::GrooveAccent, 0.85f,
-         0.9f, -4},
+        {80, AuxFunction::GrooveAccent, AuxFunction::PulseLoop, AuxFunction::GrooveAccent, 0.9f,
+         -4},
         168,
         160,
         175,
@@ -1928,7 +1925,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         false,                      // addictive_mode
         // mood_mask: BrightUpbeat(1), IdolPop(14), AnimeHighEnergy(16)
         (1u << 1) | (1u << 14) | (1u << 16),
-        {80, 86, 7, true,  // max_vel=80, max_pitch=D6(86), max_leap=7, prefer_stepwise
+        {86, 7, true,                           // max_pitch=D6(86), max_leap=7, prefer_stepwise
          InstrumentSkillLevel::Beginner,        // bass_skill
          InstrumentSkillLevel::Beginner,        // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
@@ -1937,7 +1934,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          8},                                    // motif_note_count: bouncy but restrained
         // aux_profile: Music Box, MelodicHook throughout for cute sparkle, low density
         {10, AuxFunction::MelodicHook, AuxFunction::MelodicHook, AuxFunction::MelodicHook, 0.6f,
-         0.6f, -5},
+         -5},
         132,
         124,
         146,
@@ -1962,18 +1959,17 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         // euclidean_drums_percent: the euclidean kick path excludes four-on-floor,
         // so here this only reaches the euclidean snare and the ghost notes
         70,
-        PercussionPolicy::Full,           // percussion_policy (funky, full percussion)
-        false,                            // addictive_mode
-        0,                                // mood_mask: all moods allowed
-        {120, 108, 9, false,              // max_vel=120, max_leap=9 for controlled coolness
-         InstrumentSkillLevel::Advanced,  // bass_skill
-         InstrumentSkillLevel::Advanced,  // keys_skill
-         InstrumentModelMode::Full,       // instrument_mode
-         true,                            // guitar_below_vocal
+        PercussionPolicy::Full,                     // percussion_policy (funky, full percussion)
+        false,                                      // addictive_mode
+        0,                                          // mood_mask: all moods allowed
+        {108, 9, false,                             // max_leap=9 for controlled coolness
+         InstrumentSkillLevel::Advanced,            // bass_skill
+         InstrumentSkillLevel::Advanced,            // keys_skill
+         InstrumentModelMode::Full,                 // instrument_mode
+         true,                                      // guitar_below_vocal
          0.15f, 0, DRUM_STYLE_HINT_FOUR_ON_FLOOR},  // drum_style_hint: four-on-floor
         // aux_profile: Square Lead, PulseLoop/GrooveAccent, cool driving energy
-        {80, AuxFunction::PulseLoop, AuxFunction::PulseLoop, AuxFunction::GrooveAccent, 0.8f, 0.85f,
-         -4},
+        {80, AuxFunction::PulseLoop, AuxFunction::PulseLoop, AuxFunction::GrooveAccent, 0.85f, -4},
         170,
         160,
         178,
@@ -2000,7 +1996,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         false,                   // addictive_mode
         // mood_mask: EmotionalPop(5), Sentimental(6), Ballad(8)
         (1u << 5) | (1u << 6) | (1u << 8),
-        {127, 108, 12, false,                   // default (emotional dynamics need full range)
+        {108, 12, false,                        // default (emotional dynamics need full range)
          InstrumentSkillLevel::Intermediate,    // bass_skill
          InstrumentSkillLevel::Intermediate,    // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
@@ -2008,8 +2004,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          0.35f,                                 // ritardando_amount (IdolEmo: emotional slowdown)
          10},  // motif_note_count: busy riff for explosive chorus energy
         // aux_profile: Choir Aahs, SustainPad throughout, very quiet and sparse
-        {52, AuxFunction::SustainPad, AuxFunction::SustainPad, AuxFunction::SustainPad, 0.55f, 0.5f,
-         -7},
+        {52, AuxFunction::SustainPad, AuxFunction::SustainPad, AuxFunction::SustainPad, 0.5f, -7},
         96,
         82,
         116,
@@ -2039,15 +2034,14 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         PercussionPolicy::Standard,             // percussion_policy
         true,                                   // addictive_mode - enables Behavioral Loop
         0,                                      // mood_mask: all moods allowed
-        {127, 108, 12, false,                   // default constraints
+        {108, 12, false,                        // default constraints
          InstrumentSkillLevel::Intermediate,    // bass_skill
          InstrumentSkillLevel::Intermediate,    // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
          false,                                 // guitar_below_vocal
          0.3f},                                 // ritardando_amount (BehavioralLoop: default)
         // aux_profile: Mood default, PulseLoop for addictive loop feel
-        {0xFF, AuxFunction::MelodicHook, AuxFunction::PulseLoop, AuxFunction::PulseLoop, 0.9f, 0.9f,
-         -2},
+        {0xFF, AuxFunction::MelodicHook, AuxFunction::PulseLoop, AuxFunction::PulseLoop, 0.9f, -2},
         128,
         100,
         170,

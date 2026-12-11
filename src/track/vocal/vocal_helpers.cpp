@@ -16,7 +16,7 @@
 #include "core/note_timeline_utils.h"
 #include "core/pitch_utils.h"
 #include "core/timing_constants.h"
-#include "core/velocity_helper.h"
+#include "core/track_velocity.h"
 #include "track/melody/melody_utils.h"
 #include "track/vocal/phrase_cache.h"
 #include "track/vocal/vocal_post_process.h"
@@ -258,13 +258,6 @@ bool sectionHasVocals(SectionType type) {
   }
 }
 
-void applyVelocityBalance(std::vector<NoteEvent>& notes, float scale) {
-  for (auto& note : notes) {
-    int vel = static_cast<int>(note.velocity * scale);
-    note.velocity = vel::clamp(vel);
-  }
-}
-
 void applyHookIntensity(std::vector<NoteEvent>& notes, SectionType section_type,
                         HookIntensity intensity, Tick section_start, uint8_t section_bars) {
   if (intensity == HookIntensity::Off || notes.empty()) {
@@ -287,16 +280,13 @@ void applyHookIntensity(std::vector<NoteEvent>& notes, SectionType section_type,
 
   // Apply effects based on intensity
   float duration_mult = 1.0f;
-  float velocity_boost = 0.0f;
 
   switch (intensity) {
     case HookIntensity::Light:
-      duration_mult = 1.3f;   // 30% longer
-      velocity_boost = 5.0f;  // Slight velocity boost
+      duration_mult = 1.3f;  // 30% longer
       break;
     case HookIntensity::Normal:
       duration_mult = 1.5f;  // 50% longer
-      velocity_boost = 10.0f;
       break;
     case HookIntensity::Strong:
     case HookIntensity::Maximum:
@@ -306,7 +296,6 @@ void applyHookIntensity(std::vector<NoteEvent>& notes, SectionType section_type,
       // that falls through the switch leaves the emphasis at its default and
       // makes the whole call a no-op.
       duration_mult = 2.0f;  // Double duration
-      velocity_boost = 15.0f;
       break;
     case HookIntensity::Off:
       break;
@@ -323,7 +312,6 @@ void applyHookIntensity(std::vector<NoteEvent>& notes, SectionType section_type,
       if (applied >= max_notes) break;
       if (note.start_tick < point || note.start_tick >= point + kHookWindow) continue;
       note.duration = static_cast<Tick>(note.duration * duration_mult);
-      note.velocity = vel::withDelta(note.velocity, velocity_boost);
       ++applied;
     }
   }
@@ -542,7 +530,6 @@ int copyHeadBars(std::vector<NoteEvent>& notes, Tick section_start, Tick offset,
     NoteEvent returned = note;
     returned.note = match->note.note;
     returned.duration = match->note.duration;
-    returned.velocity = match->note.velocity;
     returned.is_syllabic_subdivision = match->note.is_syllabic_subdivision;
     returned.phrase_close = match->note.phrase_close;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
@@ -742,8 +729,7 @@ void addRefrainReturnPickup(std::vector<NoteEvent>& notes, Tick section_start,
   if (pickup_pitch < 0) return;
 
   for (Tick tick : {start, start + TICK_SIXTEENTH}) {
-    auto pickup = createNoteWithoutHarmony(tick, TICK_SIXTEENTH, pickup_pitch,
-                                           vel::scale(entry.velocity, 0.85f));
+    auto pickup = createNoteWithoutHarmony(tick, TICK_SIXTEENTH, pickup_pitch, kVocalVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     pickup.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
     pickup.prov_chord_degree = harmony.getChordDegreeAt(tick);
@@ -1531,8 +1517,6 @@ void mergeSamePitchNotes(std::vector<NoteEvent>& notes, Tick max_gap) {
         // Extend current note to include next note
         Tick next_end = next.start_tick + next.duration;
         current.duration = next_end - current.start_tick;
-        // Keep higher velocity (accent preservation)
-        current.velocity = std::max(current.velocity, next.velocity);
         if (next.phrase_close != PhraseClose::None) current.phrase_close = next.phrase_close;
         i++;
       } else {

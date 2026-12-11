@@ -7,8 +7,6 @@
 
 #include <algorithm>
 
-#include "core/velocity_helper.h"
-
 namespace midisketch {
 
 MidiTrack::MidiTrack() { notes_.reserve(kInitialNoteCapacity); }
@@ -34,20 +32,6 @@ void MidiTrack::transpose(int8_t semitones) {
       note.addTransformStep(TransformStepType::RangeClamp, old_pitch, note.note, 0, 0);
     }
 #endif
-  }
-}
-
-void MidiTrack::scaleVelocity(float factor) {
-  for (auto& note : notes_) {
-    int new_vel = static_cast<int>(note.velocity * factor);
-    note.velocity = vel::clamp(new_vel);
-  }
-}
-
-void MidiTrack::clampVelocity(uint8_t min_vel, uint8_t max_vel) {
-  for (auto& note : notes_) {
-    if (note.velocity < min_vel) note.velocity = min_vel;
-    if (note.velocity > max_vel) note.velocity = max_vel;
   }
 }
 
@@ -149,9 +133,9 @@ std::vector<SerializedNote> resolveSamePitchOverlaps(std::vector<SerializedNote>
                      return a.start < b.start;
                    });
 
+  // The first-written note's velocity stands.
   const auto collapseInto = [](SerializedNote& kept, const SerializedNote& dropped) {
     kept.end = std::max(kept.end, dropped.end);
-    kept.velocity = std::max(kept.velocity, dropped.velocity);
   };
 
   std::vector<SerializedNote> resolved;

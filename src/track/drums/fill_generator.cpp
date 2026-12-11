@@ -188,10 +188,9 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
 }
 
 bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint8_t beat,
-                  FillType fill_type, uint8_t velocity, bool allow_kick) {
+                  FillType fill_type, bool allow_kick) {
   bool wrote = false;
-  auto add = [&track, &grid, allow_kick, &wrote](Tick tick, Tick duration, uint8_t note,
-                                                 uint8_t vel) {
+  auto add = [&track, &grid, allow_kick, &wrote](Tick tick, Tick duration, uint8_t note) {
     // A section that silences the kick silences it here too; the rest of the
     // fill still speaks.
     if (note == BD && !allow_kick) {
@@ -205,16 +204,12 @@ bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint
       for (auto& existing : track.notes()) {
         if (existing.note == BD && existing.start_tick == at) {
           existing.duration = duration;
-          existing.velocity = vel;
           return;
         }
       }
     }
-    addDrumNote(track, at, duration, note, vel);
+    addDrumNote(track, at, duration, note);
   };
-
-  uint8_t fill_vel = static_cast<uint8_t>(velocity * 0.9f);
-  uint8_t accent_vel = static_cast<uint8_t>(velocity * 0.95f);
 
   // Subtle fills write only in the last two beats; the groove plays through the
   // earlier ones, so a fill window opened early by a high-energy section does
@@ -227,14 +222,14 @@ bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint
   }
 
   if (beat == 0) {
-    add(beat_tick, EIGHTH, BD, fill_vel);
-    add(beat_tick + EIGHTH, EIGHTH, SD, static_cast<uint8_t>(fill_vel - 5));
+    add(beat_tick, EIGHTH, BD);
+    add(beat_tick + EIGHTH, EIGHTH, SD);
     return true;
   }
 
   if (beat == 1) {
-    add(beat_tick, EIGHTH, SD, fill_vel);
-    add(beat_tick + EIGHTH, EIGHTH, TOM_H, static_cast<uint8_t>(fill_vel - 3));
+    add(beat_tick, EIGHTH, SD);
+    add(beat_tick + EIGHTH, EIGHTH, TOM_H);
     return true;
   }
 
@@ -242,155 +237,149 @@ bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint
     case FillType::SnareRoll:
       if (beat == 2) {
         for (int i = 0; i < 4; ++i) {
-          uint8_t vel = static_cast<uint8_t>(fill_vel * (0.6f + 0.1f * i));
-          add(beat_tick + i * SIXTEENTH, SIXTEENTH, SD, vel);
+          add(beat_tick + i * SIXTEENTH, SIXTEENTH, SD);
         }
       } else if (beat == 3) {
         for (int i = 0; i < 3; ++i) {
-          uint8_t vel = static_cast<uint8_t>(fill_vel * (0.7f + 0.1f * i));
-          add(beat_tick + i * SIXTEENTH, SIXTEENTH, SD, vel);
+          add(beat_tick + i * SIXTEENTH, SIXTEENTH, SD);
         }
-        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, SD, accent_vel);
+        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, SD);
       }
       break;
 
     case FillType::TomDescend:
       if (beat == 2) {
-        add(beat_tick, EIGHTH, SD, fill_vel);
-        add(beat_tick + EIGHTH, EIGHTH, TOM_H, static_cast<uint8_t>(fill_vel - 5));
+        add(beat_tick, EIGHTH, SD);
+        add(beat_tick + EIGHTH, EIGHTH, TOM_H);
       } else if (beat == 3) {
-        add(beat_tick, SIXTEENTH, TOM_H, fill_vel);
-        add(beat_tick + SIXTEENTH, SIXTEENTH, TOM_M, static_cast<uint8_t>(fill_vel - 3));
-        add(beat_tick + EIGHTH, SIXTEENTH, TOM_M, static_cast<uint8_t>(fill_vel - 5));
-        add(beat_tick + EIGHTH + SIXTEENTH, SIXTEENTH, TOM_L, accent_vel);
+        add(beat_tick, SIXTEENTH, TOM_H);
+        add(beat_tick + SIXTEENTH, SIXTEENTH, TOM_M);
+        add(beat_tick + EIGHTH, SIXTEENTH, TOM_M);
+        add(beat_tick + EIGHTH + SIXTEENTH, SIXTEENTH, TOM_L);
       }
       break;
 
     case FillType::TomAscend:
       if (beat == 2) {
-        add(beat_tick, EIGHTH, SD, fill_vel);
-        add(beat_tick + EIGHTH, EIGHTH, TOM_L, static_cast<uint8_t>(fill_vel - 5));
+        add(beat_tick, EIGHTH, SD);
+        add(beat_tick + EIGHTH, EIGHTH, TOM_L);
       } else if (beat == 3) {
-        add(beat_tick, SIXTEENTH, TOM_L, fill_vel);
-        add(beat_tick + SIXTEENTH, SIXTEENTH, TOM_M, static_cast<uint8_t>(fill_vel + 3));
-        add(beat_tick + EIGHTH, SIXTEENTH, TOM_M, static_cast<uint8_t>(fill_vel + 5));
-        add(beat_tick + EIGHTH + SIXTEENTH, SIXTEENTH, TOM_H, accent_vel);
+        add(beat_tick, SIXTEENTH, TOM_L);
+        add(beat_tick + SIXTEENTH, SIXTEENTH, TOM_M);
+        add(beat_tick + EIGHTH, SIXTEENTH, TOM_M);
+        add(beat_tick + EIGHTH + SIXTEENTH, SIXTEENTH, TOM_H);
       }
       break;
 
     case FillType::SnareTomCombo:
       if (beat == 2) {
-        add(beat_tick, EIGHTH, SD, fill_vel);
-        add(beat_tick + EIGHTH, SIXTEENTH, SD, static_cast<uint8_t>(fill_vel - 5));
-        add(beat_tick + EIGHTH + SIXTEENTH, SIXTEENTH, TOM_H, fill_vel);
+        add(beat_tick, EIGHTH, SD);
+        add(beat_tick + EIGHTH, SIXTEENTH, SD);
+        add(beat_tick + EIGHTH + SIXTEENTH, SIXTEENTH, TOM_H);
       } else if (beat == 3) {
-        add(beat_tick, SIXTEENTH, TOM_M, fill_vel);
-        add(beat_tick + SIXTEENTH, SIXTEENTH, SD, static_cast<uint8_t>(fill_vel - 3));
-        add(beat_tick + EIGHTH, SIXTEENTH, TOM_L, static_cast<uint8_t>(fill_vel + 2));
-        add(beat_tick + EIGHTH + SIXTEENTH, SIXTEENTH, BD, accent_vel);
+        add(beat_tick, SIXTEENTH, TOM_M);
+        add(beat_tick + SIXTEENTH, SIXTEENTH, SD);
+        add(beat_tick + EIGHTH, SIXTEENTH, TOM_L);
+        add(beat_tick + EIGHTH + SIXTEENTH, SIXTEENTH, BD);
       }
       break;
 
     case FillType::SimpleCrash:
       if (beat == 3) {
-        add(beat_tick + EIGHTH + SIXTEENTH, SIXTEENTH, BD, accent_vel);
-        add(beat_tick + EIGHTH + SIXTEENTH, EIGHTH, CRASH, accent_vel);
+        add(beat_tick + EIGHTH + SIXTEENTH, SIXTEENTH, BD);
+        add(beat_tick + EIGHTH + SIXTEENTH, EIGHTH, CRASH);
       }
       break;
 
     case FillType::LinearFill:
       if (beat == 2) {
-        add(beat_tick, SIXTEENTH, BD, fill_vel);
-        add(beat_tick + SIXTEENTH, SIXTEENTH, SD, fill_vel);
-        add(beat_tick + 2 * SIXTEENTH, SIXTEENTH, TOM_H, fill_vel);
-        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, TOM_M, fill_vel);
+        add(beat_tick, SIXTEENTH, BD);
+        add(beat_tick + SIXTEENTH, SIXTEENTH, SD);
+        add(beat_tick + 2 * SIXTEENTH, SIXTEENTH, TOM_H);
+        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, TOM_M);
       } else if (beat == 3) {
-        add(beat_tick, SIXTEENTH, TOM_L, static_cast<uint8_t>(fill_vel + 3));
-        add(beat_tick + SIXTEENTH, SIXTEENTH, SD, static_cast<uint8_t>(fill_vel + 5));
-        add(beat_tick + 2 * SIXTEENTH, SIXTEENTH, BD, static_cast<uint8_t>(fill_vel + 7));
-        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, SD, accent_vel);
+        add(beat_tick, SIXTEENTH, TOM_L);
+        add(beat_tick + SIXTEENTH, SIXTEENTH, SD);
+        add(beat_tick + 2 * SIXTEENTH, SIXTEENTH, BD);
+        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, SD);
       }
       break;
 
     case FillType::GhostToAccent:
       if (beat == 2) {
-        uint8_t ghost = static_cast<uint8_t>(fill_vel * 0.4f);
-        add(beat_tick, SIXTEENTH, SD, ghost);
-        add(beat_tick + SIXTEENTH, SIXTEENTH, SD, static_cast<uint8_t>(ghost + 10));
-        add(beat_tick + 2 * SIXTEENTH, SIXTEENTH, SD, static_cast<uint8_t>(ghost + 20));
-        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, SD, static_cast<uint8_t>(ghost + 30));
+        add(beat_tick, SIXTEENTH, SD);
+        add(beat_tick + SIXTEENTH, SIXTEENTH, SD);
+        add(beat_tick + 2 * SIXTEENTH, SIXTEENTH, SD);
+        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, SD);
       } else if (beat == 3) {
-        add(beat_tick, EIGHTH, SD, fill_vel);
-        add(beat_tick + EIGHTH, EIGHTH, SD, accent_vel);
+        add(beat_tick, EIGHTH, SD);
+        add(beat_tick + EIGHTH, EIGHTH, SD);
       }
       break;
 
     case FillType::BDSnareAlternate:
       if (beat == 2) {
-        add(beat_tick, SIXTEENTH, BD, fill_vel);
-        add(beat_tick + SIXTEENTH, SIXTEENTH, SD, fill_vel);
-        add(beat_tick + 2 * SIXTEENTH, SIXTEENTH, BD, static_cast<uint8_t>(fill_vel + 3));
-        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, SD, static_cast<uint8_t>(fill_vel + 3));
+        add(beat_tick, SIXTEENTH, BD);
+        add(beat_tick + SIXTEENTH, SIXTEENTH, SD);
+        add(beat_tick + 2 * SIXTEENTH, SIXTEENTH, BD);
+        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, SD);
       } else if (beat == 3) {
-        add(beat_tick, SIXTEENTH, BD, static_cast<uint8_t>(fill_vel + 5));
-        add(beat_tick + SIXTEENTH, SIXTEENTH, SD, static_cast<uint8_t>(fill_vel + 5));
-        add(beat_tick + 2 * SIXTEENTH, SIXTEENTH, BD, accent_vel);
-        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, SD, accent_vel);
+        add(beat_tick, SIXTEENTH, BD);
+        add(beat_tick + SIXTEENTH, SIXTEENTH, SD);
+        add(beat_tick + 2 * SIXTEENTH, SIXTEENTH, BD);
+        add(beat_tick + 3 * SIXTEENTH, SIXTEENTH, SD);
       }
       break;
 
     case FillType::HiHatChoke:
       if (beat == 2) {
-        add(beat_tick, EIGHTH, OHH, fill_vel);
-        add(beat_tick + EIGHTH, EIGHTH, OHH, static_cast<uint8_t>(fill_vel + 5));
+        add(beat_tick, EIGHTH, OHH);
+        add(beat_tick + EIGHTH, EIGHTH, OHH);
       } else if (beat == 3) {
-        add(beat_tick, SIXTEENTH, OHH, static_cast<uint8_t>(fill_vel + 8));
-        add(beat_tick + SIXTEENTH, SIXTEENTH, CHH, accent_vel);
-        add(beat_tick + EIGHTH, EIGHTH, SD, accent_vel);
+        add(beat_tick, SIXTEENTH, OHH);
+        add(beat_tick + SIXTEENTH, SIXTEENTH, CHH);
+        add(beat_tick + EIGHTH, EIGHTH, SD);
       }
       break;
 
     case FillType::TomShuffle:
       if (beat == 2) {
-        add(beat_tick, EIGHTH, TOM_H, fill_vel);
-        add(beat_tick + EIGHTH + SIXTEENTH / 2, SIXTEENTH, TOM_M,
-            static_cast<uint8_t>(fill_vel - 5));
+        add(beat_tick, EIGHTH, TOM_H);
+        add(beat_tick + EIGHTH + SIXTEENTH / 2, SIXTEENTH, TOM_M);
       } else if (beat == 3) {
-        add(beat_tick, EIGHTH, TOM_M, fill_vel);
-        add(beat_tick + EIGHTH + SIXTEENTH / 2, SIXTEENTH, TOM_L,
-            static_cast<uint8_t>(fill_vel + 5));
+        add(beat_tick, EIGHTH, TOM_M);
+        add(beat_tick + EIGHTH + SIXTEENTH / 2, SIXTEENTH, TOM_L);
       }
       break;
 
     case FillType::BreakdownFill:
       if (beat == 3) {
-        add(beat_tick + EIGHTH, SIXTEENTH, SD, accent_vel);
+        add(beat_tick + EIGHTH, SIXTEENTH, SD);
       }
       break;
 
     case FillType::FlamsAndDrags:
       if (beat == 2) {
-        add(beat_tick - SIXTEENTH / 4, SIXTEENTH / 4, SD, static_cast<uint8_t>(fill_vel * 0.5f));
-        add(beat_tick, EIGHTH, SD, fill_vel);
-        add(beat_tick + EIGHTH, SIXTEENTH / 2, SD, static_cast<uint8_t>(fill_vel * 0.6f));
-        add(beat_tick + EIGHTH + SIXTEENTH / 2, SIXTEENTH / 2, SD,
-            static_cast<uint8_t>(fill_vel * 0.6f));
-        add(beat_tick + EIGHTH + SIXTEENTH, EIGHTH, SD, fill_vel);
+        add(beat_tick - SIXTEENTH / 4, SIXTEENTH / 4, SD);
+        add(beat_tick, EIGHTH, SD);
+        add(beat_tick + EIGHTH, SIXTEENTH / 2, SD);
+        add(beat_tick + EIGHTH + SIXTEENTH / 2, SIXTEENTH / 2, SD);
+        add(beat_tick + EIGHTH + SIXTEENTH, EIGHTH, SD);
       } else if (beat == 3) {
-        add(beat_tick - SIXTEENTH / 4, SIXTEENTH / 4, SD, static_cast<uint8_t>(fill_vel * 0.5f));
-        add(beat_tick, TICKS_PER_BEAT, SD, accent_vel);
+        add(beat_tick - SIXTEENTH / 4, SIXTEENTH / 4, SD);
+        add(beat_tick, TICKS_PER_BEAT, SD);
       }
       break;
 
     case FillType::HalfTimeFill:
       if (beat == 2) {
-        add(beat_tick, TICKS_PER_BEAT, SD, accent_vel);
-        add(beat_tick, TICKS_PER_BEAT, BD, fill_vel);
+        add(beat_tick, TICKS_PER_BEAT, SD);
+        add(beat_tick, TICKS_PER_BEAT, BD);
       } else if (beat == 3) {
         // Half time answers the beat-3 hit with a delayed pickup instead of a
         // roll, so the last beat still hands an onset to the next section.
-        add(beat_tick, EIGHTH, BD, fill_vel);
-        add(beat_tick + EIGHTH, EIGHTH, SD, accent_vel);
+        add(beat_tick, EIGHTH, BD);
+        add(beat_tick + EIGHTH, EIGHTH, SD);
       }
       break;
   }

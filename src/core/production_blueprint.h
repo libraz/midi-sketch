@@ -59,7 +59,6 @@ enum class PercussionPolicy : uint8_t {
 /// @brief Blueprint-level constraints for generation.
 /// These override default limits for specific musical characteristics.
 struct BlueprintConstraints {
-  uint8_t max_velocity = 127;  ///< Maximum note velocity (0-127)
   /// Maximum vocal pitch (C8 by default): internal C-major pitch, enforced before the
   /// writers add the key, so sounding = max_pitch + key (+ modulation after the key change).
   uint8_t max_pitch = 108;
@@ -208,15 +207,14 @@ struct SectionSlot {
 /// @brief Blueprint-specific aux track behavior profile.
 ///
 /// Controls which AuxFunction is used for each section type, MIDI program
-/// override, velocity/density scaling, and vocal range ceiling offset.
+/// override, density scaling, and vocal range ceiling offset.
 struct AuxProfile {
   uint8_t program_override = 0xFF;  ///< MIDI program override (0xFF = use Mood default)
   AuxFunction intro_function = AuxFunction::MelodicHook;    ///< Function for Intro sections
   AuxFunction verse_function = AuxFunction::MotifCounter;   ///< Function for A/B/Bridge sections
   AuxFunction chorus_function = AuxFunction::EmotionalPad;  ///< Function for Chorus sections
-  float velocity_scale = 1.0f;  ///< Velocity multiplier (applied to section velocity)
-  float density_scale = 1.0f;   ///< Density multiplier (applied to section density)
-  int8_t range_ceiling = -2;    ///< Offset from vocal tessitura high (-2 = 2 semitones below)
+  float density_scale = 1.0f;  ///< Density multiplier (applied to section density)
+  int8_t range_ceiling = -2;   ///< Offset from vocal tessitura high (-2 = 2 semitones below)
 };
 
 /// @brief Production blueprint defining how a song is generated.
@@ -266,11 +264,11 @@ struct ProductionBlueprint {
   uint32_t mood_mask = 0;
 
   /// @brief Blueprint-level generation constraints.
-  /// Controls velocity ceiling, pitch range, and melodic leap limits.
+  /// Controls pitch range and melodic leap limits.
   BlueprintConstraints constraints;
 
   /// @brief Blueprint-specific aux track behavior profile.
-  /// Controls function selection, MIDI program, velocity/density, and range ceiling.
+  /// Controls function selection, MIDI program, density, and range ceiling.
   AuxProfile aux_profile;
 
   /// @brief Blueprint tempo identity used when BPM is not explicitly set.
@@ -320,10 +318,8 @@ enum class BlueprintFieldRole : uint8_t {
 /// @param visit Callable invoked as `visit(role, name, field_ref)`.
 template <typename Constraints, typename Visitor>
 void visitBlueprintConstraintFields(Constraints& constraints, Visitor&& visit) {
-  auto& [max_velocity, max_pitch, max_leap_semitones, prefer_stepwise, bass_skill, keys_skill,
-         instrument_mode, guitar_below_vocal, ritardando_amount, motif_note_count,
-         drum_style_hint] = constraints;
-  visit(BlueprintFieldRole::TrackGeneration, "constraints.max_velocity", max_velocity);
+  auto& [max_pitch, max_leap_semitones, prefer_stepwise, bass_skill, keys_skill, instrument_mode,
+         guitar_below_vocal, ritardando_amount, motif_note_count, drum_style_hint] = constraints;
   visit(BlueprintFieldRole::TrackGeneration, "constraints.max_pitch", max_pitch);
   visit(BlueprintFieldRole::TrackGeneration, "constraints.max_leap_semitones", max_leap_semitones);
   visit(BlueprintFieldRole::TrackGeneration, "constraints.prefer_stepwise", prefer_stepwise);
@@ -341,13 +337,12 @@ void visitBlueprintConstraintFields(Constraints& constraints, Visitor&& visit) {
 /// @param visit Callable invoked as `visit(role, name, field_ref)`.
 template <typename Profile, typename Visitor>
 void visitBlueprintAuxProfileFields(Profile& profile, Visitor&& visit) {
-  auto& [program_override, intro_function, verse_function, chorus_function, velocity_scale,
-         density_scale, range_ceiling] = profile;
+  auto& [program_override, intro_function, verse_function, chorus_function, density_scale,
+         range_ceiling] = profile;
   visit(BlueprintFieldRole::SongAssembly, "aux_profile.program_override", program_override);
   visit(BlueprintFieldRole::UnprovenLiveness, "aux_profile.intro_function", intro_function);
   visit(BlueprintFieldRole::UnprovenLiveness, "aux_profile.verse_function", verse_function);
   visit(BlueprintFieldRole::UnprovenLiveness, "aux_profile.chorus_function", chorus_function);
-  visit(BlueprintFieldRole::UnprovenLiveness, "aux_profile.velocity_scale", velocity_scale);
   visit(BlueprintFieldRole::UnprovenLiveness, "aux_profile.density_scale", density_scale);
   visit(BlueprintFieldRole::UnprovenLiveness, "aux_profile.range_ceiling", range_ceiling);
 }

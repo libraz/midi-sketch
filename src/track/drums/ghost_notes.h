@@ -56,16 +56,6 @@ GhostDensityLevel adjustGhostDensityForBPM(GhostDensityLevel level, uint16_t bpm
 /// @return Ghost note probability (0.0 - 0.45)
 float getGhostDensity(Mood mood, SectionType section, BackingDensity backing_density, uint16_t bpm);
 
-/// @brief Get ghost note velocity multiplier based on section and position.
-///
-/// The multiplier scales the beat's section velocity, so the sounding ghost
-/// follows the section's dynamics and always sits below the backbeat.
-/// @param section Current section type
-/// @param beat_position Position within beat (0-3 for 16th notes)
-/// @param is_after_snare true if this follows a snare hit
-/// @return Velocity multiplier (0.25 - 0.65)
-float getGhostVelocity(SectionType section, int beat_position, bool is_after_snare);
-
 /// @brief Get ghost note probability for a specific 16th position.
 /// @param beat Beat number (0-3)
 /// @param sixteenth_in_beat Sixteenth position within beat (0-3)

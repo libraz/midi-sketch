@@ -9,6 +9,7 @@
 
 #include "core/pitch_utils.h"
 #include "core/rng_util.h"
+#include "core/track_velocity.h"
 #include "track/vocal/phrase_cache.h"
 
 namespace midisketch {
@@ -37,7 +38,7 @@ PhraseVariation selectPhraseVariation(int reuse_index, int exact_run, bool opens
       PhraseVariation::LastNoteShift,     // Subtle ending variation
       PhraseVariation::LastNoteLong,      // Dramatic ending extension
       PhraseVariation::BreathRestInsert,  // Natural breathing room
-      PhraseVariation::DynamicAccent,     // Velocity emphasis on ending
+      PhraseVariation::DynamicAccent,     // Keeps the pick unchanged; alters no note
       PhraseVariation::LateOnset,         // Anticipation rest at start
       PhraseVariation::EchoRepeat         // Echo effect at ending
   };
@@ -126,13 +127,9 @@ void applyPhraseVariation(std::vector<NoteEvent>& notes, PhraseVariation variati
       break;
     }
 
-    case PhraseVariation::DynamicAccent: {
-      // Boost last note velocity by +20 (cap at 127)
-      auto& last = notes.back();
-      int new_vel = static_cast<int>(last.velocity) + 20;
-      last.velocity = static_cast<uint8_t>(std::min(new_vel, 127));
+    case PhraseVariation::DynamicAccent:
+      // Stays in the variation pick so the pick is unchanged; it alters no note.
       break;
-    }
 
     case PhraseVariation::LateOnset: {
       // Insert 16th note rest at phrase start by shifting first note later.
@@ -150,7 +147,7 @@ void applyPhraseVariation(std::vector<NoteEvent>& notes, PhraseVariation variati
     }
 
     case PhraseVariation::EchoRepeat: {
-      // Echo the last note at half duration and -20 velocity, inside the phrase
+      // Echo the last note at half duration, inside the phrase
       // and in front of its breath
       if (!notes.empty()) {
         const auto& last = notes.back();
@@ -161,12 +158,10 @@ void applyPhraseVariation(std::vector<NoteEvent>& notes, PhraseVariation variati
                                   TICK_32ND)) {
           break;
         }
-        int echo_vel = static_cast<int>(last.velocity) - 20;
-        if (echo_vel < 30) echo_vel = 30;
 
-        // Create echo note using NoteEventBuilder (same pitch, reduced intensity)
-        NoteEvent echo = NoteEventBuilder::create(echo_start, echo_duration, last.note,
-                                                  static_cast<uint8_t>(echo_vel));
+        // Create echo note using NoteEventBuilder (same pitch)
+        NoteEvent echo =
+            NoteEventBuilder::create(echo_start, echo_duration, last.note, kVocalVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
         echo.prov_source = last.prov_source;
         echo.prov_chord_degree = last.prov_chord_degree;

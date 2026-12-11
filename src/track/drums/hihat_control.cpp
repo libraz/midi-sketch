@@ -153,26 +153,7 @@ HiHatLevel getHiHatLevel(SectionType section, DrumStyle style, BackingDensity ba
   return base_level;
 }
 
-float getHiHatVelocityMultiplier(int sixteenth, std::mt19937& rng) {
-  float base = 0.0f;
-  switch (sixteenth) {
-    case 0:
-      base = 0.95f;
-      break;
-    case 2:
-      base = 0.75f;
-      break;
-    case 1:
-      base = 0.55f;
-      break;
-    case 3:
-    default:
-      base = 0.50f;
-      break;
-  }
-
-  return base * rng_util::rollFloat(rng, 0.95f, 1.05f);
-}
+void drawHiHatVelocityJitter(std::mt19937& rng) { (void)rng_util::rollFloat(rng, 0.95f, 1.05f); }
 
 int getOpenHiHatBarInterval(SectionType section, DrumStyle style) {
   if (style == DrumStyle::Sparse) {
@@ -231,36 +212,6 @@ bool shouldUseFootHiHat(SectionType section, DrumRole drum_role) {
   }
 }
 
-HiHatType getSectionHiHatType(SectionType section, DrumRole drum_role) {
-  if (drum_role == DrumRole::Ambient) {
-    return HiHatType::Ride;
-  }
-  if (drum_role == DrumRole::Minimal) {
-    return HiHatType::Pedal;
-  }
-
-  switch (section) {
-    case SectionType::Intro:
-    case SectionType::A:
-      return HiHatType::Pedal;
-    case SectionType::B:
-      return HiHatType::Closed;
-    case SectionType::Chorus:
-    case SectionType::Drop:
-    case SectionType::MixBreak:
-      return HiHatType::Open;
-    case SectionType::Bridge:
-    case SectionType::Interlude:
-      return HiHatType::Ride;
-    case SectionType::Outro:
-      return HiHatType::HalfOpen;
-    case SectionType::Chant:
-      return HiHatType::Pedal;
-    default:
-      return HiHatType::Closed;
-  }
-}
-
 uint8_t getHiHatNote(HiHatType type) {
   switch (type) {
     case HiHatType::Pedal:
@@ -274,22 +225,6 @@ uint8_t getHiHatNote(HiHatType type) {
     case HiHatType::Closed:
     default:
       return CHH;
-  }
-}
-
-float getHiHatVelocityMultiplierForType(HiHatType type) {
-  switch (type) {
-    case HiHatType::HalfOpen:
-      return 0.75f;
-    case HiHatType::Pedal:
-      return 0.65f;
-    case HiHatType::Open:
-      return 1.0f;
-    case HiHatType::Ride:
-      return 0.90f;
-    case HiHatType::Closed:
-    default:
-      return 0.85f;
   }
 }
 
@@ -315,8 +250,8 @@ bool shouldAddOpenHHAccent(SectionType section, int beat, int bar, std::mt19937&
   return false;
 }
 
-uint8_t getFootHiHatVelocity(std::mt19937& rng) {
-  return static_cast<uint8_t>(rng_util::rollRange(rng, FHH_VEL_MIN, FHH_VEL_MAX));
+void drawFootHiHatVelocity(std::mt19937& rng) {
+  (void)rng_util::rollRange(rng, FHH_VEL_MIN, FHH_VEL_MAX);
 }
 
 bool hasCrashAtTick(const MidiTrack& track, Tick tick) {

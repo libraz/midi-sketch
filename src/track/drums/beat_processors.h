@@ -39,14 +39,13 @@ Tick quantizeDrumSwing(Tick tick, DrumGrooveFeel groove, float swing_amount);
 
 /// @brief Common per-beat context shared across all beat processors.
 ///
-/// Contains the beat position, velocity, section metadata, beat grid and RNG
+/// Contains the beat position, section metadata, beat grid and RNG
 /// reference that every beat processor needs. Constructed once per beat in the
 /// main drum generation loop. The grid is the only source of timing offsets;
 /// a processor that needs a tick asks the grid for it.
 struct BeatContext {
   Tick beat_tick;            ///< Nominal tick position of the beat
   uint8_t beat;              ///< Beat number within bar (0-3)
-  uint8_t velocity;          ///< Base velocity for this beat
   SectionType section_type;  ///< Current section type
   Mood mood;                 ///< Current mood
   uint16_t bpm;              ///< Tempo in BPM
@@ -85,7 +84,6 @@ struct GhostBeatParams {
 /// @brief Hi-hat-specific beat parameters.
 struct HiHatBeatParams {
   DrumRole role;         ///< Drum role
-  float density_mult;    ///< Density multiplier
   bool bar_has_open_hh;  ///< Whether this bar has open hi-hat accent
   uint8_t open_hh_beat;  ///< Beat for open hi-hat (if applicable)
   bool peak_open_hh_24;  ///< Whether peak level forces open HH on 2/4

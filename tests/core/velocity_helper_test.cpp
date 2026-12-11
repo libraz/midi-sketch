@@ -1,9 +1,7 @@
 /**
  * @file velocity_helper_test.cpp
- * @brief Tests for velocity helper utilities and rng_util wrappers.
+ * @brief Tests for rng_util wrappers.
  */
-
-#include "core/velocity_helper.h"
 
 #include <gtest/gtest.h>
 
@@ -13,96 +11,6 @@
 #include "core/rng_util.h"
 
 using namespace midisketch;
-
-// ============================================================================
-// vel::clamp(int) Tests
-// ============================================================================
-
-TEST(VelocityHelperTest, ClampInt_WithinRange) {
-  EXPECT_EQ(vel::clamp(64), 64);
-  EXPECT_EQ(vel::clamp(1), 1);
-  EXPECT_EQ(vel::clamp(127), 127);
-}
-
-TEST(VelocityHelperTest, ClampInt_BelowMin) {
-  EXPECT_EQ(vel::clamp(0), 1);
-  EXPECT_EQ(vel::clamp(-50), 1);
-}
-
-TEST(VelocityHelperTest, ClampInt_AboveMax) {
-  EXPECT_EQ(vel::clamp(128), 127);
-  EXPECT_EQ(vel::clamp(255), 127);
-}
-
-// ============================================================================
-// vel::clamp(float) Tests
-// ============================================================================
-
-TEST(VelocityHelperTest, ClampFloat_WithinRange) {
-  EXPECT_EQ(vel::clamp(64.5f), 64);
-  EXPECT_EQ(vel::clamp(100.9f), 100);
-}
-
-TEST(VelocityHelperTest, ClampFloat_BelowMin) {
-  EXPECT_EQ(vel::clamp(0.5f), 1);
-  EXPECT_EQ(vel::clamp(-10.0f), 1);
-}
-
-TEST(VelocityHelperTest, ClampFloat_AboveMax) { EXPECT_EQ(vel::clamp(200.0f), 127); }
-
-// ============================================================================
-// vel::clamp(int, min, max) Tests
-// ============================================================================
-
-TEST(VelocityHelperTest, ClampIntRange_Custom) {
-  EXPECT_EQ(vel::clamp(50, 40, 100), 50);
-  EXPECT_EQ(vel::clamp(30, 40, 100), 40);
-  EXPECT_EQ(vel::clamp(110, 40, 100), 100);
-}
-
-// ============================================================================
-// vel::clamp(float, min, max) Tests
-// ============================================================================
-
-TEST(VelocityHelperTest, ClampFloatRange_Custom) {
-  EXPECT_EQ(vel::clamp(50.0f, 40.0f, 100.0f), 50);
-  EXPECT_EQ(vel::clamp(30.0f, 40.0f, 100.0f), 40);
-  EXPECT_EQ(vel::clamp(110.0f, 40.0f, 100.0f), 100);
-}
-
-// ============================================================================
-// vel::scale() Tests
-// ============================================================================
-
-TEST(VelocityHelperTest, Scale_Normal) {
-  EXPECT_EQ(vel::scale(100, 0.8f), 80);
-  EXPECT_EQ(vel::scale(100, 1.0f), 100);
-  EXPECT_EQ(vel::scale(100, 0.5f), 50);
-}
-
-TEST(VelocityHelperTest, Scale_ClampsToMin) {
-  EXPECT_EQ(vel::scale(10, 0.05f), 1);  // 10 * 0.05 = 0.5 -> clamped to 1
-}
-
-TEST(VelocityHelperTest, Scale_ClampsToMax) {
-  EXPECT_EQ(vel::scale(127, 1.5f), 127);  // 127 * 1.5 = 190 -> clamped to 127
-}
-
-// ============================================================================
-// vel::withDelta() Tests
-// ============================================================================
-
-TEST(VelocityHelperTest, WithDelta_Positive) { EXPECT_EQ(vel::withDelta(80, 10), 90); }
-
-TEST(VelocityHelperTest, WithDelta_Negative) { EXPECT_EQ(vel::withDelta(80, -10), 70); }
-
-TEST(VelocityHelperTest, WithDelta_ClampsToMin) {
-  EXPECT_EQ(vel::withDelta(5, -10), 1);  // 5 - 10 = -5, clamped to 1
-}
-
-TEST(VelocityHelperTest, WithDelta_ClampsToMax) {
-  EXPECT_EQ(vel::withDelta(120, 20), 127);  // 120 + 20 = 140, clamped to 127
-}
 
 // ============================================================================
 // rng_util::rollProbability() Tests

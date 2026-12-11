@@ -326,7 +326,7 @@ void applyDefaultLayerSchedule(std::vector<Section>& sections);
 /**
  * @brief Finish a freshly planned structure the way every generation entry point does.
  *
- * RhythmSync raises section density and velocity with each repeat of a section
+ * RhythmSync raises section density with each repeat of a section
  * type; every paradigm then gets the default layer schedule.
  *
  * @param sections Sections to modify (in-place)

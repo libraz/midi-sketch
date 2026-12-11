@@ -1,6 +1,6 @@
 /**
  * @file bass_articulation.cpp
- * @brief Implementation of bass gate and velocity shaping.
+ * @brief Implementation of bass gate shaping.
  */
 
 #include "track/bass/bass_articulation.h"
@@ -14,7 +14,6 @@
 #include "core/midi_track.h"
 #include "core/note_timeline_utils.h"
 #include "core/timing_constants.h"
-#include "core/velocity_helper.h"
 
 namespace midisketch {
 
@@ -141,14 +140,6 @@ void applyBassArticulationResolved(MidiTrack& track, PatternResolver resolve_pat
                             static_cast<int8_t>(art), static_cast<int8_t>(gate_mult * 100));
     }
 #endif
-
-    // Apply velocity modification
-    // Minimum velocity of 40 ensures muted notes stay above ghost note range (25-35)
-    // after humanization is applied (±12 ticks). This prevents false positives
-    // in ghost note detection while maintaining the softer character of muted notes.
-    int vel_delta = getArticulationVelocityDelta(art);
-    int new_vel = static_cast<int>(note.velocity) + vel_delta;
-    note.velocity = vel::clamp(new_vel, 40, 127);
 
     prev_pitch = note.note;
   }

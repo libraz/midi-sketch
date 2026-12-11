@@ -20,7 +20,6 @@ class Song;
 struct VocalRangeResult {
   uint8_t effective_low;   ///< Effective lower bound of vocal range
   uint8_t effective_high;  ///< Effective upper bound of vocal range
-  float velocity_scale;    ///< Velocity scaling factor for composition style
 };
 
 /// @brief Calculate effective vocal range considering constraints.

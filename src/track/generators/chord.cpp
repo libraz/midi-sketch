@@ -31,7 +31,6 @@
 #include "core/section_properties.h"
 #include "core/timing_constants.h"
 #include "core/track_layer.h"
-#include "core/velocity.h"
 #include "instrument/keyboard/keyboard_note_factory.h"
 #include "instrument/keyboard/piano_model.h"
 #include "track/bass/bass_bar_writer.h"
@@ -524,8 +523,6 @@ void addRegisterDoubling(ChordBarContext& ctx, const VoicedChord& voicing) {
   if (distinct_tones < 3) return;
 
   const Tick duration = ctx.entry_end - ctx.entry_start;
-  const uint8_t vel = calculateVelocity(ctx.section->type, 0, ctx.params.mood);
-  const uint8_t octave_vel = static_cast<uint8_t>(vel * 0.8f);
   for (size_t idx = 0; idx < voicing.count; ++idx) {
     const int upper_pitch = static_cast<int>(voicing.pitches[idx]) + 12;
     if (upper_pitch < CHORD_LOW || upper_pitch > CHORD_HIGH) continue;
@@ -535,7 +532,7 @@ void addRegisterDoubling(ChordBarContext& ctx, const VoicedChord& voicing) {
       continue;
     }
     addSafeChordNote(ctx.track, ctx.harmony, ctx.entry_start, duration,
-                     static_cast<uint8_t>(upper_pitch), octave_vel, ctx.bar_vocal_high);
+                     static_cast<uint8_t>(upper_pitch), ctx.bar_vocal_high);
   }
 }
 
@@ -566,8 +563,8 @@ void renderChordEntry(ChordBarContext& ctx) {
   }
 
   generateChordSegment(ctx.track, ctx.bar_start, ctx.entry_start, ctx.entry_end - ctx.entry_start,
-                       playable, ctx.rhythm, ctx.section->type, ctx.params.mood, ctx.harmony,
-                       ctx.root, ctx.bar_vocal_high, pulse_shape);
+                       playable, ctx.rhythm, ctx.harmony, ctx.root, ctx.bar_vocal_high,
+                       pulse_shape);
 
   // Voice leading is a statement about what the listener hears move, so the
   // next entry is led from the voices that sounded rather than the ones the
@@ -644,8 +641,6 @@ void applyBarOrnaments(ChordBarContext& ctx, const VoicedChord& primary_voicing,
   // root (+4/bar) so the chord track still tracks the RhythmSync pulse.
   if (ctx.params.paradigm == GenerationParadigm::RhythmSync &&
       ctx.rhythm != chord_voicing::ChordRhythm::Eighth) {
-    uint8_t vel = calculateVelocity(ctx.section->type, 0, ctx.params.mood);
-    uint8_t bed_vel = static_cast<uint8_t>(std::clamp(static_cast<int>(vel * 0.55f), 30, 127));
     int root_low = static_cast<int>(primary_root) - 12;
     while (root_low < CHORD_LOW) {
       root_low += 12;
@@ -656,7 +651,7 @@ void applyBarOrnaments(ChordBarContext& ctx, const VoicedChord& primary_voicing,
       if (tick >= ctx.bar_start + primary_duration) break;
       if (root_low >= CHORD_LOW && root_low <= getEffectiveChordHigh(ctx.bar_vocal_high)) {
         addSafeChordNote(ctx.track, ctx.harmony, tick, TICK_EIGHTH, static_cast<uint8_t>(root_low),
-                         bed_vel, ctx.bar_vocal_high);
+                         ctx.bar_vocal_high);
       }
     }
   }
@@ -664,9 +659,6 @@ void applyBarOrnaments(ChordBarContext& ctx, const VoicedChord& primary_voicing,
   // === Diff #10: PeakLevel::Max safety ===
   if (voicing_is_a_chord && ctx.section->peak_level == PeakLevel::Max &&
       primary_voicing.count >= 1) {
-    uint8_t vel = calculateVelocity(ctx.section->type, 0, ctx.params.mood);
-    uint8_t doubling_vel = static_cast<uint8_t>(vel * 0.75f);
-
     uint8_t lowest_voice = primary_voicing.pitches[0];
     for (size_t idx = 1; idx < primary_voicing.count; ++idx) {
       lowest_voice = std::min(lowest_voice, primary_voicing.pitches[idx]);
@@ -676,13 +668,13 @@ void applyBarOrnaments(ChordBarContext& ctx, const VoicedChord& primary_voicing,
       if (ctx.is_basic) {
         // Basic: implicit (always add)
         addSafeChordNote(ctx.track, ctx.harmony, ctx.bar_start, primary_duration,
-                         static_cast<uint8_t>(low_root), doubling_vel, ctx.bar_vocal_high);
+                         static_cast<uint8_t>(low_root), ctx.bar_vocal_high);
       } else {
         // WithContext: explicit safety check
         if (ctx.harmony.isConsonantWithOtherTracks(static_cast<uint8_t>(low_root), ctx.bar_start,
                                                    primary_duration, TrackRole::Chord)) {
           addSafeChordNote(ctx.track, ctx.harmony, ctx.bar_start, primary_duration,
-                           static_cast<uint8_t>(low_root), doubling_vel, ctx.bar_vocal_high);
+                           static_cast<uint8_t>(low_root), ctx.bar_vocal_high);
         }
       }
     }
@@ -849,20 +841,17 @@ void tryAnticipation(ChordBarContext& ctx) {
     ant_voicing.pitches[ant_voicing.count++] = static_cast<uint8_t>(pitch);
   }
 
-  uint8_t vel = calculateVelocity(ctx.section->type, 0, ctx.params.mood);
-  uint8_t ant_vel = static_cast<uint8_t>(vel * 0.85f);
-
   if (ctx.is_basic) {
     for (size_t idx = 0; idx < ant_voicing.count; ++idx) {
       addSafeChordNote(ctx.track, ctx.harmony, ant_tick, TICK_EIGHTH, ant_voicing.pitches[idx],
-                       ant_vel, ctx.bar_vocal_high);
+                       ctx.bar_vocal_high);
     }
   } else {
     ChordVoicingState state;
     state.reset(ant_tick);
     for (size_t idx = 0; idx < ant_voicing.count; ++idx) {
       addChordNoteWithState(ctx.track, ctx.harmony, ant_tick, TICK_EIGHTH, ant_voicing.pitches[idx],
-                            ant_vel, state, ctx.bar_vocal_high);
+                            state, ctx.bar_vocal_high);
     }
     // The anticipation is a chord entry -- it registered the change on the shared
     // timeline, so every other track voices the incoming chord from this eighth
@@ -875,8 +864,8 @@ void tryAnticipation(ChordBarContext& ctx) {
     for (size_t idx = 1; idx < ant_voicing.count; ++idx) {
       ant_low = std::min(ant_low, ant_voicing.pitches[idx]);
     }
-    ensureMinVoicesAtTick(ctx.track, ctx.harmony, ant_tick, TICK_EIGHTH, ant_vel, state,
-                          ctx.bar_vocal_high, ant_low);
+    ensureMinVoicesAtTick(ctx.track, ctx.harmony, ant_tick, TICK_EIGHTH, state, ctx.bar_vocal_high,
+                          ant_low);
   }
 }
 

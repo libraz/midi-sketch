@@ -1,6 +1,6 @@
 /**
  * @file post_processor.h
- * @brief Track post-processing for humanization and dynamics.
+ * @brief Track post-processing for micro-timing and section transitions.
  */
 
 #ifndef MIDISKETCH_CORE_POST_PROCESSOR_H
@@ -34,20 +34,9 @@ enum class PhrasePosition {
 };
 
 // Applies post-processing effects to generated tracks.
-// Handles humanization (timing/velocity variation) and transition dynamics.
+// Handles micro-timing and section transition edits.
 class PostProcessor {
  public:
-  // Applies section-aware velocity humanization to all tracks.
-  // Chorus sections get tighter variation (±6%) for consistent energy,
-  // while Verse/Bridge sections get looser variation (±12%) for relaxed feel.
-  // humanize_velocity caps the configured section variation (0.0-1.0).
-  // @param tracks Vector of track pointers to process
-  // @param sections Song sections for section-type lookup
-  // @param rng Random number generator
-  static void applySectionAwareVelocityHumanization(std::vector<MidiTrack*>& tracks,
-                                                    const std::vector<Section>& sections,
-                                                    float humanize_velocity, std::mt19937& rng);
-
   // Applies per-instrument micro-timing offsets for groove feel.
   // Offsets are added to start ticks: positive is later, negative is earlier.
   // HH is pushed slightly ahead (-8 ticks), Snare slightly behind (+8 ticks),
@@ -82,12 +71,12 @@ class PostProcessor {
 
   // Applies exit patterns to tracks for all sections.
   // Processes each section's exit_pattern setting and applies
-  // appropriate modifications (velocity, duration, truncation).
+  // appropriate modifications (duration, truncation).
   // @param tracks Vector of track pointers to process
   // @param roles TrackRole for each track (parallel to tracks vector)
   // @param sections Arrangement sections with exit_pattern settings
   // @param vocal_supplied The vocal was handed in by the caller (Song::vocalSupplied());
-  //        its durations are then left alone and only its level is shaped
+  //        its durations are then left alone
   // @param harmony Harmony context for inter-track collision checking during sustain
   static void applyAllExitPatterns(std::vector<MidiTrack*>& tracks,
                                    const std::vector<Section>& sections,
@@ -126,17 +115,6 @@ class PostProcessor {
   static void applyChorusDrop(std::vector<MidiTrack*>& tracks, const std::vector<Section>& sections,
                               MidiTrack* drum_track,
                               ChorusDropStyle default_style = ChorusDropStyle::Subtle);
-
-  /// @brief Apply velocity decrescendo to outro section.
-  ///
-  /// For the last 4 bars of Outro:
-  /// - Applies velocity decrescendo (1.0 → 0.75, minimum 30)
-  /// - Tempo-based ritardando is handled separately via MIDI Set Tempo events
-  ///
-  /// @param tracks Vector of track pointers to process
-  /// @param sections Song sections for Outro detection
-  static void applyRitDecrescendo(std::vector<MidiTrack*>& tracks,
-                                  const std::vector<Section>& sections);
 
   /// @brief Enhanced FinalHit for stronger ending impact.
   ///
@@ -286,15 +264,7 @@ class PostProcessor {
   static void smoothLargeLeaps(MidiTrack& track, int max_semitones = 12);
 
  private:
-  // Returns true if the tick position is on a strong beat (beats 1 or 3 in 4/4).
-  static bool isStrongBeat(Tick tick);
-
-  // Returns the section type for a given tick position.
-  static SectionType getSectionTypeAtTick(Tick tick, const std::vector<Section>& sections);
-
   // Exit pattern helper functions
-  static void applyExitFadeout(std::vector<NoteEvent>& notes, Tick section_end,
-                               uint8_t section_bars);
   static void applyExitCutOff(std::vector<NoteEvent>& notes, Tick section_start, Tick section_end);
   static void applyExitSustain(std::vector<NoteEvent>& notes, Tick section_start, Tick section_end,
                                const IChordLookup* chord_lookup = nullptr,

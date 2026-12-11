@@ -20,8 +20,8 @@
 #include "core/pitch_utils.h"
 #include "core/rng_util.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 #include "core/velocity.h"
-#include "core/velocity_helper.h"
 #include "core/vocal_style_profile.h"
 #include "track/melody/constraint_pipeline.h"
 #include "track/melody/contour_direction.h"
@@ -67,9 +67,6 @@ using melody::selectPitchForLockedRhythmEnhanced;
 using melody::shouldLeap;
 
 namespace {
-
-// Default velocity for melody notes
-constexpr uint8_t DEFAULT_VELOCITY = 100;
 
 // Local wrapper - uses submodule function
 int getEffectiveMaxInterval(SectionType section_type, uint8_t ctx_max_leap) {
@@ -217,10 +214,8 @@ std::vector<NoteEvent> subdivideSyllabic(const std::vector<NoteEvent>& notes, fl
         sub_note.duration = split_dur;
         sub_note.phrase_close = PhraseClose::None;  // The last piece closes the phrase
       }
-      // Velocity micro-variation
-      int vel_delta = rng_util::rollRange(rng, -4, 4);
-      sub_note.velocity =
-          static_cast<uint8_t>(std::clamp(static_cast<int>(note.velocity) + vel_delta, 1, 127));
+      // Draw kept so the random stream is unchanged; a later step removes it.
+      (void)rng_util::rollRange(rng, -4, 4);
       sub_note.is_syllabic_subdivision = true;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       sub_note.prov_source = static_cast<uint8_t>(NoteSource::SyllabicSub);
@@ -766,7 +761,6 @@ std::vector<NoteEvent> MelodyDesigner::generateSectionWithEvaluation(
         const NoteEvent& note = candidate.notes[note_idx];
         hook_cache_.sabi_pitches[note_idx] = note.note;
         hook_cache_.sabi_durations[note_idx] = note.duration;
-        hook_cache_.sabi_velocities[note_idx] = note.velocity;
         hook_cache_.sabi_tick_advances[note_idx] =
             (note_idx + 1 < 8) ? candidate.notes[note_idx + 1].start_tick - note.start_tick
                                : note.duration;
@@ -1325,22 +1319,6 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
       }
     }
 
-    // Calculate velocity
-    uint8_t velocity = DEFAULT_VELOCITY;
-    if (rn.strong) {
-      velocity = std::min(127, velocity + 10);
-    }
-    if (is_phrase_end) {
-      velocity = static_cast<uint8_t>(velocity * 0.85f);
-    }
-
-    // Apply phrase-internal velocity curve for natural crescendo/decrescendo
-    // This creates expression within the phrase beyond bar-level dynamics
-    ContourType contour_for_curve = ctx.forced_contour.value_or(ContourType::Plateau);
-    float phrase_curve = getPhraseNoteVelocityCurve(
-        static_cast<int>(i), static_cast<int>(rhythm.size()), contour_for_curve);
-    velocity = vel::clamp(static_cast<int>(velocity * phrase_curve));
-
     // Final clamp to ensure pitch is within vocal range
     // ABSOLUTE CONSTRAINT: Ensure pitch is on scale (prevents chromatic notes)
     new_pitch = snapToNearestScaleTone(new_pitch, ctx.key_offset);
@@ -1401,7 +1379,7 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
 
     // Add note (registration handled by VocalGenerator)
     NoteEvent note = createNoteWithoutHarmony(note_start, note_duration,
-                                              static_cast<uint8_t>(new_pitch), velocity);
+                                              static_cast<uint8_t>(new_pitch), kVocalVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     note.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
     note.prov_chord_degree = note_chord_degree;

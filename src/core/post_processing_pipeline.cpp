@@ -1,6 +1,6 @@
 /**
  * @file post_processing_pipeline.cpp
- * @brief Implementation of post-processing pipeline for velocity/dynamics/expression.
+ * @brief Implementation of the post-processing pipeline for section transitions and expression.
  *
  * Extracted from generator.cpp. All methods operate on the Context struct
  * which provides access to Song, GeneratorParams, HarmonyCoordinator, etc.
@@ -9,7 +9,6 @@
 #include "core/post_processing_pipeline.h"
 
 #include <algorithm>
-#include <cmath>
 #include <random>
 
 #include "core/midi_track.h"
@@ -21,8 +20,6 @@
 #include "core/rng_util.h"
 #include "core/timing_constants.h"
 #include "core/velocity.h"
-#include "core/velocity_constants.h"
-#include "core/velocity_helper.h"
 #include "track/drums/groove_grid.h"
 
 namespace midisketch {
@@ -52,13 +49,8 @@ void PostProcessingPipeline::run(const Context& ctx) {
   // Apply post-processing pipeline to melodic tracks
   applyPostProcessingPipeline(ctx);
 
-  // Random velocity variation is humanization and stays behind that switch.
-  if (ctx.params.humanize) {
-    applyVelocityHumanization(ctx);
-  }
-
-  // Micro-timing is not: it is the pocket the drum style and drive_feel
-  // describe, and drive is a control of its own. Gating it on humanize made
+  // Micro-timing is not gated on humanize: it is the pocket the drum style and
+  // drive_feel describe, and drive is a control of its own. Gating it on humanize made
   // --drive silently do nothing to the kit unless --humanize came with it.
   // The amount is whatever the caller actually asked for, and asking for
   // neither leaves every note on the grid, so a song that sets no timing
@@ -78,7 +70,8 @@ void PostProcessingPipeline::run(const Context& ctx) {
 
 void PostProcessingPipeline::applyPostProcessingPipeline(const Context& ctx) {
   // Build track lists (not SE or Drums)
-  // Exclude motif track when velocity_fixed=true to maintain consistent velocity
+  // The motif joins only when velocity_fixed is false; a fixed motif keeps clear of the
+  // exit patterns.
   std::vector<MidiTrack*> tracks = {&ctx.song.vocal(),    &ctx.song.chord(), &ctx.song.bass(),
                                     &ctx.song.arpeggio(), &ctx.song.aux(),   &ctx.song.guitar()};
   std::vector<TrackRole> track_roles = {TrackRole::Vocal,    TrackRole::Chord, TrackRole::Bass,
@@ -88,8 +81,13 @@ void PostProcessingPipeline::applyPostProcessingPipeline(const Context& ctx) {
     track_roles.push_back(TrackRole::Motif);
   }
 
-  // Velocity shaping.
-  applyVelocityShaping(ctx, tracks);
+  // Phrase-end stretch for the vocal track to create natural exhale at phrase boundaries
+  // drive_feel affects duration stretch: laid-back = longer endings, aggressive = shorter
+  // A supplied vocal keeps its durations.
+  if (!ctx.song.vocalSupplied()) {
+    midisketch::applyPhraseEndStretch(ctx.song.vocal(), ctx.song.arrangement().sections(),
+                                      ctx.params.drive_feel);
+  }
 
   // Transition effects.
   applyTransitionEffects(ctx, tracks, track_roles);
@@ -98,86 +96,10 @@ void PostProcessingPipeline::applyPostProcessingPipeline(const Context& ctx) {
   applyFinalAdjustments(ctx);
 }
 
-void PostProcessingPipeline::applyVelocityShaping(const Context& ctx,
-                                                  std::vector<MidiTrack*>& tracks) {
-  const auto& sections = ctx.song.arrangement().sections();
-
-  // Most tracks carry their own section-aware velocity shape. The chord, bass,
-  // arpeggio and guitar writers use the shared section multiplier, which is
-  // replaced by explicit SectionEnergy here. Group them separately so tracks
-  // such as vocal, motif and aux keep the section shape their writers created.
-  std::vector<MidiTrack*> section_multiplier_tracks;
-  std::vector<MidiTrack*> independent_velocity_tracks;
-  for (MidiTrack* track : tracks) {
-    if (track == &ctx.song.chord() || track == &ctx.song.bass() || track == &ctx.song.arpeggio() ||
-        track == &ctx.song.guitar()) {
-      section_multiplier_tracks.push_back(track);
-    } else {
-      independent_velocity_tracks.push_back(track);
-    }
-  }
-  midisketch::applySectionDynamics(section_multiplier_tracks, sections,
-                                   midisketch::getVelocityFloor(TrackRole::Chord), true);
-  midisketch::applySectionDynamics(independent_velocity_tracks, sections,
-                                   midisketch::getVelocityFloor(TrackRole::Chord));
-
-  // The drum writer uses the same shared section multiplier. SE uses authored
-  // call-pattern levels, so it keeps those levels while receiving the explicit
-  // section controls.
-  std::vector<MidiTrack*> kit_tracks = {&ctx.song.drums()};
-  midisketch::applySectionDynamics(kit_tracks, sections,
-                                   midisketch::getVelocityFloor(TrackRole::Drums), true);
-  std::vector<MidiTrack*> se_tracks = {&ctx.song.se()};
-  midisketch::applySectionDynamics(se_tracks, sections, midisketch::getVelocityFloor(TrackRole::SE),
-                                   false);
-
-  // Apply melody contour-following velocity to vocal track
-  midisketch::applyMelodyContourVelocity(ctx.song.vocal(), sections);
-
-  // Apply musical accent patterns (phrase-head, contour, agogic) to melodic tracks
-  for (MidiTrack* track : tracks) {
-    midisketch::applyAccentPatterns(*track, sections);
-  }
-
-  // Apply bar-level velocity curves (4-bar phrase dynamics)
-  midisketch::applyAllBarVelocityCurves(tracks, sections);
-
-  // Apply micro-dynamics for natural breathing
-  // Beat-level subtle velocity curves for all melodic tracks
-  // Note: Drums excluded - Beat 4 reduction (0.92x) would damage groove feel
-  for (MidiTrack* track : tracks) {
-    if (track != &ctx.song.drums()) {
-      midisketch::applyBeatMicroDynamics(*track);
-    }
-  }
-
-  // Phrase-end decay for vocal track to create natural exhale at phrase boundaries
-  // drive_feel affects duration stretch: laid-back = longer endings, aggressive = shorter
-  // A supplied vocal keeps its durations; only the decay reaches it.
-  midisketch::applyPhraseEndDecay(ctx.song.vocal(), sections, ctx.params.drive_feel,
-                                  !ctx.song.vocalSupplied());
-}
-
 void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
                                                     std::vector<MidiTrack*>& tracks,
                                                     const std::vector<TrackRole>& track_roles) {
   const auto& sections = ctx.song.arrangement().sections();
-
-  // Apply transition dynamics (section endings)
-  midisketch::applyAllTransitionDynamics(tracks, sections);
-
-  // Apply entry pattern dynamics (section beginnings) to backing tracks only.
-  // Lead vocal dynamics are shaped by melody/phrase processors; fading the
-  // vocal entry to 60% makes GradualBuild sections sound unintentionally buried.
-  std::vector<MidiTrack*> entry_tracks;
-  entry_tracks.reserve(tracks.size());
-  for (size_t idx = 0; idx < tracks.size(); ++idx) {
-    bool is_vocal = idx < track_roles.size() && track_roles[idx] == TrackRole::Vocal;
-    if (!is_vocal && tracks[idx] != &ctx.song.vocal()) {
-      entry_tracks.push_back(tracks[idx]);
-    }
-  }
-  midisketch::applyAllEntryPatternDynamics(entry_tracks, sections);
 
   // Apply exit patterns for musical section endings (boundary-aware sustain)
   PostProcessor::applyAllExitPatterns(tracks, track_roles, sections, ctx.song.vocalSupplied(),
@@ -193,9 +115,6 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
   }
   MidiTrack* drum_track = ctx.params.drums_enabled ? &ctx.song.drums() : nullptr;
   PostProcessor::applyChorusDrop(backing_tracks, sections, drum_track);
-
-  // Apply velocity decrescendo to outro sections
-  PostProcessor::applyRitDecrescendo(tracks, sections);
 
   // Fix motif-vocal clashes for RhythmSync mode.
   // When motif is generated as "coordinate axis" before vocal,
@@ -216,33 +135,8 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
     }
   }
 
-  // Apply EmotionCurve-based velocity adjustments for section transitions
-  if (ctx.emotion_curve.isPlanned()) {
-    applyEmotionBasedDynamics(ctx, tracks, sections);
-  }
-
-  // Apply blueprint constraints (e.g., IdolKawaii max_velocity=80, max_pitch=86)
+  // Apply blueprint constraints (e.g., IdolKawaii max_pitch=86)
   if (ctx.blueprint != nullptr) {
-    std::vector<MidiTrack*> all_tracks = {&ctx.song.vocal(),    &ctx.song.chord(), &ctx.song.bass(),
-                                          &ctx.song.arpeggio(), &ctx.song.motif(), &ctx.song.aux(),
-                                          &ctx.song.guitar()};
-
-    // Bring every sounding track under the declared ceiling. A declared maximum
-    // describes how hard the production hits, so the kit is bound by it too --
-    // it was the loudest thing in the mix while being the only track exempt.
-    // The percussion goes through its own entry point because a drum velocity
-    // selects the sound rather than only its level: see
-    // applyPercussionVelocityCeiling().
-    if (ctx.blueprint->constraints.max_velocity < 127) {
-      for (MidiTrack* track : all_tracks) {
-        midisketch::clampTrackVelocity(*track, ctx.blueprint->constraints.max_velocity);
-      }
-      midisketch::applyPercussionVelocityCeiling(ctx.song.drums(),
-                                                 ctx.blueprint->constraints.max_velocity);
-      midisketch::applyPercussionVelocityCeiling(ctx.song.se(),
-                                                 ctx.blueprint->constraints.max_velocity);
-    }
-
     // Clamp vocal pitch (other tracks have different range requirements). Both sides
     // are internal C-major pitches; the writers add the key afterwards.
     // A supplied vocal's pitches are the caller's, ceiling included.
@@ -257,20 +151,6 @@ void PostProcessingPipeline::applyTransitionEffects(const Context& ctx,
                                           motifKeepsUnderVocal(ctx.params.paradigm));
     }
   }
-
-  // Close the velocity pipeline by restoring the entry protection that the
-  // passes above can undo. It runs last, and under the declared ceiling, so no
-  // later pass can turn a chorus entry back into a dip. The vocal is neither
-  // measured nor scaled: its level belongs to its own writer, and counting it
-  // would let a loud sung entry stop the backing short of its tail.
-  const uint8_t velocity_ceiling =
-      (ctx.blueprint != nullptr) ? ctx.blueprint->constraints.max_velocity : 127;
-  std::vector<MidiTrack*> lift_tracks;
-  lift_tracks.reserve(tracks.size());
-  for (MidiTrack* track : tracks) {
-    if (track != &ctx.song.vocal()) lift_tracks.push_back(track);
-  }
-  midisketch::enforceSectionEntryLift(lift_tracks, sections, velocity_ceiling);
 }
 
 void PostProcessingPipeline::applyFinalAdjustments(const Context& ctx) {
@@ -308,135 +188,8 @@ void PostProcessingPipeline::applyFinalAdjustments(const Context& ctx) {
 }
 
 // ============================================================================
-// Emotion-Based Dynamics
+// Groove Timing
 // ============================================================================
-
-size_t PostProcessingPipeline::findSectionIndex(const std::vector<Section>& sections,
-                                                Tick tick) const {
-  for (size_t i = 0; i < sections.size(); ++i) {
-    Tick section_start = sections[i].start_tick;
-    Tick section_end = section_start + sections[i].bars * TICKS_PER_BAR;
-    if (tick >= section_start && tick < section_end) {
-      return i;
-    }
-  }
-  return sections.size();  // Not found
-}
-
-uint8_t PostProcessingPipeline::applyEmotionToVelocity(const Context& ctx, uint8_t base_velocity,
-                                                       const SectionEmotion& emotion, int floor) {
-  (void)ctx;  // Context not currently needed but kept for API consistency
-
-  // 1. The section's declared energy already sets the broad level, so
-  //    EmotionCurve contributes only a small swell.
-  const float energy_factor =
-      velocity::kEmotionEnergyVelocityBase + emotion.energy * velocity::kEmotionEnergyVelocityRange;
-
-  // 2. Ceiling: how loud a section is allowed to get. The curve's tension is
-  //    harmonic unrest, and a pop chorus resolves it while being the loudest
-  //    thing in the song -- reading the resolved chorus as a quiet passage
-  //    capped the section the arrangement made the peak below the verse it is
-  //    meant to rise above, and flattened its loudest tenth onto one value.
-  //    Energy is the field that says how loud the section is, so it is the one
-  //    the ceiling asks; a genuinely quiet section is still capped by it.
-  uint8_t ceiling = calculateVelocityCeiling(127, emotion.energy);
-
-  // 3. Apply the section's energy factor, then bound the result: a boost is folded into
-  //    the remaining headroom, the ceiling and the floor fold rather than clip.
-  int adjusted =
-      foldBoostIntoHeadroom(base_velocity, static_cast<int>(base_velocity * energy_factor));
-  adjusted = foldVelocityIntoCeiling(adjusted, ceiling);
-  // The floor limits how far this pass lowers a note; a note authored under it
-  // (a ghost, a soft grace) keeps its own level.
-  if (adjusted < base_velocity) {
-    adjusted = std::min<int>(base_velocity, foldVelocityIntoFloor(adjusted, floor));
-  }
-
-  return vel::clamp(adjusted, 1, 127);
-}
-
-void PostProcessingPipeline::applyEmotionBasedDynamics(const Context& ctx,
-                                                       std::vector<MidiTrack*>& tracks,
-                                                       const std::vector<Section>& sections) {
-  // Each track is bounded below by the floor of its own role.
-  auto floorFor = [&ctx](const MidiTrack* track) {
-    for (size_t role = 0; role < kTrackCount; ++role) {
-      if (&ctx.song.track(static_cast<TrackRole>(role)) == track) {
-        return getVelocityFloor(static_cast<TrackRole>(role));
-      }
-    }
-    return getVelocityFloor(TrackRole::Chord);
-  };
-
-  // Section-wide velocity adjustment based on emotion.
-  for (auto* track : tracks) {
-    const int floor = floorFor(track);
-    for (auto& note : track->notes()) {
-      // 1. Find which section this note belongs to
-      size_t section_idx = findSectionIndex(sections, note.start_tick);
-      if (section_idx >= sections.size()) continue;
-
-      // 2. Get the emotion for this section
-      const auto& emotion = ctx.emotion_curve.getEmotion(section_idx);
-
-      // 3. Apply energy/tension-based velocity adjustment
-      note.velocity = applyEmotionToVelocity(ctx, note.velocity, emotion, floor);
-    }
-  }
-
-  // Transition velocity ramp.
-  for (size_t i = 0; i + 1 < sections.size(); ++i) {
-    const auto& current_section = sections[i];
-    auto hint = ctx.emotion_curve.getTransitionHint(i);
-
-    // Skip if no significant velocity change
-    if (std::abs(hint.velocity_ramp - 1.0f) < kMinTransitionRampDeparture) {
-      continue;
-    }
-
-    // Calculate the transition zone (last 2 beats of current section)
-    Tick section_end = current_section.endTick();
-    Tick transition_start = section_end - TICKS_PER_BEAT * 2;
-
-    // Apply velocity ramp to notes in the transition zone
-    for (auto* track : tracks) {
-      const int floor = floorFor(track);
-      for (auto& note : track->notes()) {
-        if (note.start_tick >= transition_start && note.start_tick < section_end) {
-          // Calculate position within transition zone (0.0 to 1.0)
-          float progress = static_cast<float>(note.start_tick - transition_start) /
-                           static_cast<float>(section_end - transition_start);
-
-          // Apply velocity ramp progressively. A ramp down stops at the floor
-          // (or where the note already was, if that is quieter); a ramp up folds
-          // into the headroom.
-          float velocity_factor = 1.0f + (hint.velocity_ramp - 1.0f) * progress;
-          int new_velocity = static_cast<int>(note.velocity * velocity_factor);
-          if (new_velocity > note.velocity) {
-            new_velocity = foldBoostIntoHeadroom(note.velocity, new_velocity);
-          }
-          note.velocity = vel::clamp(new_velocity, std::min<int>(floor, note.velocity), 127);
-        }
-      }
-    }
-  }
-}
-
-// ============================================================================
-// Humanization
-// ============================================================================
-
-void PostProcessingPipeline::applyVelocityHumanization(const Context& ctx) {
-  std::vector<MidiTrack*> tracks = {&ctx.song.vocal(), &ctx.song.chord(),    &ctx.song.bass(),
-                                    &ctx.song.motif(), &ctx.song.arpeggio(), &ctx.song.aux(),
-                                    &ctx.song.guitar()};
-
-  // Apply exactly one section-aware velocity humanization pass.
-  const auto& sections = ctx.song.arrangement().sections();
-  std::mt19937 rng(rng_util::saltedSeed(ctx.params.seed, rng_util::stream_salt::kVelocityHumanize));
-  PostProcessor::applySectionAwareVelocityHumanization(tracks, sections,
-                                                       ctx.params.humanize_velocity, rng);
-}
 
 void PostProcessingPipeline::applyGrooveTiming(const Context& ctx, float timing_amount) {
   // Apply per-instrument micro-timing offsets for groove pocket
@@ -502,25 +255,6 @@ void PostProcessingPipeline::applyStaggeredEntry(const Context& ctx, const Secti
                                           note.start_tick < section_end;
                                  }),
                   notes.end());
-
-      // Apply fade-in if configured
-      // A fixed-velocity motif is a metronomic pulse.  It may enter late, but
-      // its attack velocity must not be faded with the other backing layers.
-      const bool preserve_fixed_motif_velocity =
-          role == TrackRole::Motif && ctx.params.motif.velocity_fixed;
-      if (entry.fade_in_bars == 0 || preserve_fixed_motif_velocity) continue;
-
-      Tick fade_end = entry_tick + entry.fade_in_bars * TICKS_PER_BAR;
-      Tick fade_duration = fade_end - entry_tick;
-
-      for (auto& note : notes) {
-        if (note.start_tick >= entry_tick && note.start_tick < fade_end &&
-            note.start_tick < section_end) {
-          float progress =
-              static_cast<float>(note.start_tick - entry_tick) / static_cast<float>(fade_duration);
-          note.velocity = midisketch::getEntryFadeVelocity(note.velocity, progress);
-        }
-      }
     }
   }
 }

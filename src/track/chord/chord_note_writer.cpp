@@ -16,7 +16,6 @@
 #include "core/note_creator.h"
 #include "core/pitch_utils.h"
 #include "core/timing_constants.h"
-#include "core/velocity.h"
 #include "track/accompaniment_ceiling.h"
 #include "track/chord/chord_voicing_choice.h"
 
@@ -70,20 +69,18 @@ uint8_t clearOfVocal(const IHarmonyContext& harmony, uint8_t pitch, Tick start, 
 /// @param start Start tick
 /// @param duration Duration in ticks
 /// @param pitch Desired MIDI pitch
-/// @param velocity MIDI velocity
 /// @param vocal_ceiling Per-bar vocal ceiling (0 = no restriction)
 /// @param state Voices already placed at this tick, or nullptr when none are tracked
 /// @return Created note event, or nullopt if skipped/duplicate
 std::optional<NoteEvent> addSafeChordNoteAndReturn(MidiTrack& track, IHarmonyContext& harmony,
                                                    Tick start, Tick duration, uint8_t pitch,
-                                                   uint8_t velocity, uint8_t vocal_ceiling = 0,
+                                                   uint8_t vocal_ceiling = 0,
                                                    const ChordVoicingState* state = nullptr) {
   uint8_t effective_high = getEffectiveChordHigh(vocal_ceiling);
   NoteOptions opts;
   opts.start = start;
   opts.duration = duration;
   opts.desired_pitch = clearOfVocal(harmony, pitch, start, duration, effective_high);
-  opts.velocity = velocity;
   opts.role = TrackRole::Chord;
   opts.preference = PitchPreference::PreferChordTones;
   opts.range_low = CHORD_LOW;
@@ -164,8 +161,8 @@ std::optional<NoteEvent> addCheckedChordNote(MidiTrack& track, IHarmonyContext& 
 
 /// @brief Add a chord note (discards return value).
 void addSafeChordNote(MidiTrack& track, IHarmonyContext& harmony, Tick start, Tick duration,
-                      uint8_t pitch, uint8_t velocity, uint8_t vocal_ceiling) {
-  addSafeChordNoteAndReturn(track, harmony, start, duration, pitch, velocity, vocal_ceiling);
+                      uint8_t pitch, uint8_t vocal_ceiling) {
+  addSafeChordNoteAndReturn(track, harmony, start, duration, pitch, vocal_ceiling);
 }
 
 /// @brief Add a chord note with state tracking for minimum note guarantee.
@@ -181,12 +178,10 @@ void addSafeChordNote(MidiTrack& track, IHarmonyContext& harmony, Tick start, Ti
 /// @param start Start tick
 /// @param duration Duration in ticks
 /// @param pitch Desired MIDI pitch
-/// @param velocity MIDI velocity
 /// @param state Voicing state to track note count per tick
 /// @param vocal_ceiling Per-bar vocal ceiling (0 = no restriction)
 void addChordNoteWithState(MidiTrack& track, IHarmonyContext& harmony, Tick start, Tick duration,
-                           uint8_t pitch, uint8_t velocity, ChordVoicingState& state,
-                           uint8_t vocal_ceiling) {
+                           uint8_t pitch, ChordVoicingState& state, uint8_t vocal_ceiling) {
   uint8_t effective_high = getEffectiveChordHigh(vocal_ceiling);
   pitch = clearOfVocal(harmony, pitch, start, duration, effective_high);
 
@@ -211,8 +206,8 @@ void addChordNoteWithState(MidiTrack& track, IHarmonyContext& harmony, Tick star
   if (pitch <= effective_high &&
       harmony.isConsonantWithOtherTracks(pitch, start, duration, TrackRole::Chord) &&
       !vocalSoundsPitch(harmony, pitch, start, start + duration)) {
-    auto result = addSafeChordNoteAndReturn(track, harmony, start, duration, pitch, velocity,
-                                            vocal_ceiling, &state);
+    auto result =
+        addSafeChordNoteAndReturn(track, harmony, start, duration, pitch, vocal_ceiling, &state);
     if (result && !state.hasPitch(result->note)) {
       state.added(result->note);
     }
@@ -253,7 +248,6 @@ void addChordNoteWithState(MidiTrack& track, IHarmonyContext& harmony, Tick star
     opts.start = start;
     opts.duration = duration;
     opts.desired_pitch = sounding;
-    opts.velocity = velocity;
     opts.role = TrackRole::Chord;
     opts.preference = PitchPreference::NoCollisionCheck;  // Already verified safe above
     opts.range_low = CHORD_LOW;
@@ -271,8 +265,8 @@ void addChordNoteWithState(MidiTrack& track, IHarmonyContext& harmony, Tick star
   if (state.needsMore()) {
     // Minimum not met: first try addSafeChordNote which uses createNoteAndAdd with
     // PreferChordTones.
-    auto result = addSafeChordNoteAndReturn(track, harmony, start, duration, pitch, velocity,
-                                            vocal_ceiling, &state);
+    auto result =
+        addSafeChordNoteAndReturn(track, harmony, start, duration, pitch, vocal_ceiling, &state);
     if (result && !state.hasPitch(result->note)) {
       state.added(result->note);
       return;
@@ -294,7 +288,6 @@ void addChordNoteWithState(MidiTrack& track, IHarmonyContext& harmony, Tick star
         opts.start = start;
         opts.duration = safe_dur;
         opts.desired_pitch = pitch;
-        opts.velocity = velocity;
         opts.role = TrackRole::Chord;
         opts.preference = PitchPreference::NoCollisionCheck;  // Already verified safe
         opts.range_low = CHORD_LOW;
@@ -318,8 +311,7 @@ void addChordNoteWithState(MidiTrack& track, IHarmonyContext& harmony, Tick star
 /// After trying all voicing pitches, if still < kMinRequired, adds chord tones
 /// in the register @p voicing_low sits in.
 void ensureMinVoicesAtTick(MidiTrack& track, IHarmonyContext& harmony, Tick tick, Tick duration,
-                           uint8_t velocity, ChordVoicingState& state, uint8_t vocal_ceiling,
-                           uint8_t voicing_low) {
+                           ChordVoicingState& state, uint8_t vocal_ceiling, uint8_t voicing_low) {
   if (!state.needsMore()) return;
 
   uint8_t effective_high = getEffectiveChordHigh(vocal_ceiling);
@@ -364,7 +356,6 @@ void ensureMinVoicesAtTick(MidiTrack& track, IHarmonyContext& harmony, Tick tick
         opts.start = tick;
         opts.duration = duration;
         opts.desired_pitch = static_cast<uint8_t>(pitch);
-        opts.velocity = velocity;
         opts.role = TrackRole::Chord;
         opts.preference = PitchPreference::PreferChordTones;
         opts.range_low = CHORD_LOW;
@@ -391,7 +382,6 @@ void ensureMinVoicesAtTick(MidiTrack& track, IHarmonyContext& harmony, Tick tick
             short_opts.start = tick;
             short_opts.duration = safe_dur;
             short_opts.desired_pitch = static_cast<uint8_t>(pitch);
-            short_opts.velocity = velocity;
             short_opts.role = TrackRole::Chord;
             short_opts.preference = PitchPreference::NoCollisionCheck;  // Already verified safe
             short_opts.range_low = CHORD_LOW;
@@ -434,7 +424,6 @@ void ensureMinVoicesAtTick(MidiTrack& track, IHarmonyContext& harmony, Tick tick
         opts.start = tick;
         opts.duration = duration;
         opts.desired_pitch = static_cast<uint8_t>(pitch);
-        opts.velocity = velocity;
         opts.role = TrackRole::Chord;
         opts.preference = PitchPreference::PreferChordTones;
         opts.range_low = CHORD_LOW;
@@ -498,13 +487,10 @@ size_t brokenFigureVoice(size_t step, size_t voices) {
 /// every harmonic subdivision to one half note.
 void generateChordSegment(MidiTrack& track, Tick bar_start, Tick segment_start,
                           Tick segment_duration, const VoicedChord& voicing, ChordRhythm rhythm,
-                          SectionType section, Mood mood, IHarmonyContext& harmony,
-                          uint8_t root_pitch_class, uint8_t vocal_ceiling,
+                          IHarmonyContext& harmony, uint8_t root_pitch_class, uint8_t vocal_ceiling,
                           EighthPulseShape pulse_shape) {
   const Tick segment_end = segment_start + segment_duration;
   const Tick rhythm_duration = durationForChordRhythm(rhythm);
-  const uint8_t vel = calculateVelocity(section, 0, mood);
-  const uint8_t vel_weak = static_cast<uint8_t>(vel * 0.8f);
   ChordVoicingState state;
 
   // The register the voicing sits in, which is what the stub pulse sounds and
@@ -524,22 +510,7 @@ void generateChordSegment(MidiTrack& track, Tick bar_start, Tick segment_start,
 
   for (Tick tick = segment_start; tick < segment_end;) {
     const Tick duration = std::min(rhythm_duration, segment_end - tick);
-    const int quarter_index = static_cast<int>((tick - bar_start) / TICK_QUARTER);
     const int eighth_index = static_cast<int>((tick - bar_start) / TICK_EIGHTH);
-    uint8_t note_velocity = vel;
-    if (rhythm == ChordRhythm::Quarter) {
-      note_velocity = (quarter_index == 0 || quarter_index == 2) ? vel : vel_weak;
-    } else if (rhythm == ChordRhythm::Eighth) {
-      if (eighth_index == 0 || eighth_index == 4) {
-        note_velocity = vel;
-      } else if (eighth_index == 3 || eighth_index == 7) {
-        note_velocity = static_cast<uint8_t>(vel * 0.7f);
-      } else {
-        note_velocity = static_cast<uint8_t>(vel * 0.6f);
-      }
-    } else if (tick != bar_start) {
-      note_velocity = vel_weak;
-    }
 
     const uint8_t note_ceiling =
         getVocalCeilingForRange(harmony, tick, tick + duration, vocal_ceiling);
@@ -570,10 +541,8 @@ void generateChordSegment(MidiTrack& track, Tick bar_start, Tick segment_start,
         while (brokenFigureVoice(next, ladder.size()) != pos) ++next;
         const Tick ring =
             std::min(segment_end, segment_start + static_cast<Tick>(next) * TICK_EIGHTH) - tick;
-        const uint8_t velocity =
-            (step == 0) ? vel : static_cast<uint8_t>(vel * (eighth_index % 2 == 0 ? 0.8f : 0.7f));
         const size_t placed = track.notes().size();
-        addChordNoteWithState(track, harmony, tick, ring, ladder[pos], velocity, state,
+        addChordNoteWithState(track, harmony, tick, ring, ladder[pos], state,
                               getVocalCeilingForRange(harmony, tick, tick + ring, vocal_ceiling));
         if (track.notes().size() > placed)
           ringing.emplace_back(track.notes().back().note, tick + ring);
@@ -585,8 +554,7 @@ void generateChordSegment(MidiTrack& track, Tick bar_start, Tick segment_start,
     const bool thinned = tick != segment_start && pulse_shape != EighthPulseShape::Full &&
                          rhythm == ChordRhythm::Eighth && eighth_index != 0 && eighth_index != 4;
     if (thinned && pulse_shape == EighthPulseShape::Stub) {
-      addChordNoteWithState(track, harmony, tick, duration, voicing_low, note_velocity, state,
-                            note_ceiling);
+      addChordNoteWithState(track, harmony, tick, duration, voicing_low, state, note_ceiling);
       tick += duration;
       continue;
     }
@@ -608,19 +576,18 @@ void generateChordSegment(MidiTrack& track, Tick bar_start, Tick segment_start,
       constexpr uint8_t kShellVoices = 2;
       for (uint8_t idx : emission_order) {
         if (state.distinctPitchClassCount() >= kShellVoices) break;
-        addChordNoteWithState(track, harmony, tick, duration, voicing.pitches[idx], note_velocity,
-                              state, note_ceiling);
+        addChordNoteWithState(track, harmony, tick, duration, voicing.pitches[idx], state,
+                              note_ceiling);
       }
       tick += duration;
       continue;
     }
 
     for (uint8_t idx : emission_order) {
-      addChordNoteWithState(track, harmony, tick, duration, voicing.pitches[idx], note_velocity,
-                            state, note_ceiling);
+      addChordNoteWithState(track, harmony, tick, duration, voicing.pitches[idx], state,
+                            note_ceiling);
     }
-    ensureMinVoicesAtTick(track, harmony, tick, duration, note_velocity, state, note_ceiling,
-                          voicing_low);
+    ensureMinVoicesAtTick(track, harmony, tick, duration, state, note_ceiling, voicing_low);
     tick += duration;
   }
 }

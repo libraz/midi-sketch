@@ -13,6 +13,7 @@
 #include "core/pitch_utils.h"
 #include "core/preset_data.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 #include "test_helpers/note_event_test_helper.h"
 
 namespace midisketch {
@@ -1239,7 +1240,7 @@ TEST(CustomVocalTest, SetVocalNotesCreatesVocalTrack) {
     EXPECT_EQ(vocal_notes[i].start_tick, custom_notes[i].start_tick);
     EXPECT_EQ(vocal_notes[i].duration, custom_notes[i].duration);
     EXPECT_EQ(vocal_notes[i].note, custom_notes[i].note);
-    EXPECT_EQ(vocal_notes[i].velocity, custom_notes[i].velocity);
+    EXPECT_EQ(vocal_notes[i].velocity, kVocalVelocity);
   }
 }
 

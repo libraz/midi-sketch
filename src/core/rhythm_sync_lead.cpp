@@ -13,7 +13,6 @@
 #include "core/pitch_utils.h"
 #include "core/rewrite_pitch_guard.h"
 #include "core/section_utils.h"
-#include "core/velocity_helper.h"
 #include "track/vocal/phrase_cache.h"
 #include "track/vocal/phrase_landing.h"
 #include "track/vocal/vocal_helpers.h"
@@ -145,7 +144,7 @@ int scaleStepsIntoWindow(int phrase_low, int phrase_high, int low, int high) {
 /// window rises by @p start_lift to @p end_lift across the section.
 void shapeSectionRegister(std::vector<NoteEvent*>& notes, int low, int high, uint8_t absolute_low,
                           uint8_t absolute_high, int start_lift, int end_lift,
-                          uint8_t velocity_boost, const IHarmonyContext* harmony = nullptr,
+                          const IHarmonyContext* harmony = nullptr,
                           TrackRole role = TrackRole::Vocal) {
   if (notes.empty()) {
     return;
@@ -207,8 +206,6 @@ void shapeSectionRegister(std::vector<NoteEvent*>& notes, int low, int high, uin
 #endif
         note.note = shaped;
       }
-      // Section energy differentiation: boost velocity for shaped notes.
-      note.velocity = vel::withDelta(note.velocity, static_cast<int>(velocity_boost));
     }
     begin = end;
   }
@@ -228,8 +225,7 @@ void shapeSectionRegister(std::vector<NoteEvent*>& notes, int low, int high, uin
 /// final restoreMotifRiffFromReference pass.
 void shiftMotifRegisterBarUniform(std::vector<NoteEvent*>& notes, const Section& section, int low,
                                   int high, uint8_t absolute_low, uint8_t absolute_high,
-                                  int start_lift, int end_lift, uint8_t velocity_boost,
-                                  const IHarmonyContext& harmony) {
+                                  int start_lift, int end_lift, const IHarmonyContext& harmony) {
   if (notes.empty()) {
     return;
   }
@@ -277,7 +273,6 @@ void shiftMotifRegisterBarUniform(std::vector<NoteEvent*>& notes, const Section&
 #endif
       note.note = it->second;
     }
-    note.velocity = vel::withDelta(note.velocity, static_cast<int>(velocity_boost));
   }
 }
 
@@ -296,8 +291,7 @@ int figureBase(int wanted, const std::vector<int>& degrees, uint8_t low, uint8_t
 /// Write @p degrees, scale steps above the figure's base, onto @p notes in order.
 void applyDnaPattern(std::vector<NoteEvent*>& notes, int base_pitch,
                      const std::vector<int>& degrees, uint8_t low, uint8_t high,
-                     uint8_t velocity_boost, const IHarmonyContext* harmony = nullptr,
-                     TrackRole role = TrackRole::Vocal) {
+                     const IHarmonyContext* harmony = nullptr, TrackRole role = TrackRole::Vocal) {
   if (notes.empty() || degrees.empty()) {
     return;
   }
@@ -314,7 +308,6 @@ void applyDnaPattern(std::vector<NoteEvent*>& notes, int base_pitch,
     if (note.is_syllabic_subdivision) {
       previous_degree = degree;
       previous_pitch = note.note;
-      note.velocity = vel::withDelta(note.velocity, static_cast<int>(velocity_boost));
       continue;
     }
     const int pitch = movedByScaleSteps(base, degree);
@@ -338,8 +331,6 @@ void applyDnaPattern(std::vector<NoteEvent*>& notes, int base_pitch,
     }
     previous_degree = degree;
     previous_pitch = note.note;
-    // Section energy differentiation: boost velocity for DNA-rewritten notes.
-    note.velocity = vel::withDelta(note.velocity, static_cast<int>(velocity_boost));
   }
 }
 
@@ -376,7 +367,6 @@ void stampRhythmSyncLeadVocal(MidiTrack& vocal, const std::vector<Section>& sect
     const Section& section = sections[section_idx];
     const bool vocal_escalates = sectionEscalates(sections, section_idx, TrackMask::Vocal);
     int vocal_shift = -4;
-    uint8_t vocal_boost = 4;
     const std::vector<int>* vocal_pattern = &kDefaultVocal;
 
     switch (section.type) {
@@ -386,16 +376,13 @@ void stampRhythmSyncLeadVocal(MidiTrack& vocal, const std::vector<Section>& sect
         break;
       case SectionType::B:
         vocal_shift = -1;
-        vocal_boost = 7;
         vocal_pattern = &kPrechorusVocal;
         break;
       case SectionType::Chorus:
         vocal_shift = 3;
-        vocal_boost = 10;
         vocal_pattern = &kChorusVocal;
         if (vocal_escalates) {
           vocal_shift += 2;
-          vocal_boost = 12;
           vocal_pattern = &kFinalChorusVocal;
         }
         break;
@@ -411,16 +398,15 @@ void stampRhythmSyncLeadVocal(MidiTrack& vocal, const std::vector<Section>& sect
     switch (section.type) {
       case SectionType::A:
         shapeSectionRegister(all_vocal_notes, vocal_center - 9, vocal_center + 2, params.vocal_low,
-                             vocal_top, 0, 0, 1, &harmony);
+                             vocal_top, 0, 0, &harmony);
         break;
       case SectionType::B:
         shapeSectionRegister(all_vocal_notes, vocal_center - 4, vocal_center + 7, params.vocal_low,
-                             vocal_top, 0, 3, 2, &harmony);
+                             vocal_top, 0, 3, &harmony);
         break;
       case SectionType::Chorus:
         shapeSectionRegister(all_vocal_notes, vocal_center, vocal_center + 10, params.vocal_low,
-                             vocal_top, vocal_escalates ? 1 : 0, vocal_escalates ? 3 : 1, 3,
-                             &harmony);
+                             vocal_top, vocal_escalates ? 1 : 0, vocal_escalates ? 3 : 1, &harmony);
         break;
       default:
         break;
@@ -428,7 +414,7 @@ void stampRhythmSyncLeadVocal(MidiTrack& vocal, const std::vector<Section>& sect
 
     auto vocal_notes = collectSectionNotes(vocal, section, 12);
     applyDnaPattern(vocal_notes, vocal_center + vocal_shift, *vocal_pattern, params.vocal_low,
-                    vocal_top, vocal_boost, &harmony);
+                    vocal_top, &harmony);
     // A chorus states its hook again at the midpoint (restateChorusHead), so
     // the DNA stamped on the head is stamped there too; stamping only the head
     // turned the second statement into a different line.
@@ -438,7 +424,7 @@ void stampRhythmSyncLeadVocal(MidiTrack& vocal, const std::vector<Section>& sect
       answer.bars = static_cast<uint8_t>(section.bars - section.bars / 2);
       auto answer_notes = collectSectionNotes(vocal, answer, vocal_notes.size());
       applyDnaPattern(answer_notes, vocal_center + vocal_shift, *vocal_pattern, params.vocal_low,
-                      vocal_top, vocal_boost, &harmony);
+                      vocal_top, &harmony);
     }
   };
   // A hook's peak is what the stamp makes it, so hooks are stamped first and
@@ -479,12 +465,12 @@ void shapeRhythmSyncLeadMotif(MidiTrack& motif, const MidiTrack& vocal,
         // In BGM-only RhythmLock there is no lead-driven duck, so a one-note
         // wider verse register keeps the unaccompanied chorus lift moderate.
         const int verse_high = vocal.empty() ? 60 : 59;
-        shiftMotifRegisterBarUniform(all_motif_notes, section, 55, verse_high, 55, 88, 0, 0, 1,
+        shiftMotifRegisterBarUniform(all_motif_notes, section, 55, verse_high, 55, 88, 0, 0,
                                      harmony);
         break;
       }
       case SectionType::B:
-        shiftMotifRegisterBarUniform(all_motif_notes, section, 62, 76, 55, 88, 0, 3, 2, harmony);
+        shiftMotifRegisterBarUniform(all_motif_notes, section, 62, 76, 55, 88, 0, 3, harmony);
         break;
       case SectionType::Chorus:
         // Chorus register sits an octave-plus above the verse so the section
@@ -492,7 +478,7 @@ void shapeRhythmSyncLeadMotif(MidiTrack& motif, const MidiTrack& vocal,
         // the chorus vocal forces a whole-bar octave drop, the riff still
         // lands above the verse register.
         shiftMotifRegisterBarUniform(all_motif_notes, section, 70, 84, 55, 88,
-                                     motif_escalates ? 1 : 0, motif_escalates ? 3 : 1, 3, harmony);
+                                     motif_escalates ? 1 : 0, motif_escalates ? 3 : 1, harmony);
         break;
       default:
         break;

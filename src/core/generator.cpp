@@ -51,7 +51,7 @@
 #include "core/track_pitch_editor.h"
 #include "core/track_registration_guard.h"
 #include "core/track_separation.h"
-#include "core/velocity_helper.h"
+#include "core/track_velocity.h"
 #include "track/bass/bass_articulation.h"
 #include "track/drums/groove_grid.h"
 #include "track/generators/aux.h"
@@ -684,10 +684,9 @@ void Generator::applyPostProcessingEffects() {
                                        {&song_.motif(), TrackRole::Motif},
                                        {&song_.arpeggio(), TrackRole::Arpeggio}});
 
-  // Run the post-processing pipeline (staggered entry, velocity shaping,
-  // transitions, final adjustments, humanization)
-  PostProcessingPipeline::Context pp_ctx{song_, params_, *harmony_context_, blueprint_,
-                                         emotion_curve_};
+  // Run the post-processing pipeline (staggered entry, phrase-end stretch,
+  // transitions, final adjustments, groove timing)
+  PostProcessingPipeline::Context pp_ctx{song_, params_, *harmony_context_, blueprint_};
   post_pipeline_.run(pp_ctx);
 
   if (isRhythmSyncLeadSetting(params_, resolved_blueprint_id_)) {
@@ -1518,7 +1517,8 @@ bool Generator::setMelody(const MelodyData& melody) {
   song_.clearTrack(TrackRole::Vocal);
   song_.clearTrack(TrackRole::Aux);
   invalidateVocalAnalysisCache();
-  for (const auto& note : internal) {
+  for (auto note : internal) {
+    note.velocity = kVocalVelocity;
     song_.vocal().addNote(note);
   }
   song_.markVocalSupplied();
@@ -1566,8 +1566,9 @@ bool Generator::setVocalNotes(const GeneratorParams& params, const std::vector<N
     generateMotif(params_.seed);
   }
 
-  // Set custom vocal notes
-  for (const auto& note : internal) {
+  // Set custom vocal notes; each carries the vocal's velocity
+  for (auto note : internal) {
+    note.velocity = kVocalVelocity;
     song_.vocal().addNote(note);
   }
   song_.markVocalSupplied();
@@ -1747,7 +1748,7 @@ void Generator::rebuildMotifFromPattern() {
           }
         }
         auto motif_note =
-            createNoteWithoutHarmony(absolute_tick, note.duration, safe_pitch, note.velocity);
+            createNoteWithoutHarmony(absolute_tick, note.duration, safe_pitch, kMotifVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
         motif_note.prov_source = static_cast<uint8_t>(NoteSource::Motif);
         motif_note.prov_chord_degree = harmony_context_->getChordDegreeAt(absolute_tick);
@@ -1765,9 +1766,8 @@ void Generator::rebuildMotifFromPattern() {
           if (octave_pitch <= 108 &&
               harmony_context_->isConsonantWithOtherTracks(octave_pitch, absolute_tick,
                                                            note.duration, TrackRole::Motif)) {
-            uint8_t octave_vel = static_cast<uint8_t>(note.velocity * 0.85);
-            auto octave_note =
-                createNoteWithoutHarmony(absolute_tick, note.duration, octave_pitch, octave_vel);
+            auto octave_note = createNoteWithoutHarmony(absolute_tick, note.duration, octave_pitch,
+                                                        kMotifVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
             octave_note.prov_source = static_cast<uint8_t>(NoteSource::Motif);
             octave_note.prov_chord_degree = harmony_context_->getChordDegreeAt(absolute_tick);

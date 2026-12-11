@@ -2874,7 +2874,7 @@ TEST_F(ChordTrackTest, TheMinimumVoiceFillDoesNotDoubleTheVocal) {
   MidiTrack track;
   ChordVoicingState state;
   state.reset(0);
-  ensureMinVoicesAtTick(track, harmony, 0, TICKS_PER_BAR, 80, state, 0, kVocalPitch);
+  ensureMinVoicesAtTick(track, harmony, 0, TICKS_PER_BAR, state, 0, kVocalPitch);
 
   ASSERT_FALSE(track.empty()) << "the fill has to place something for the check to mean anything";
   for (const auto& note : track.notes()) {
@@ -2973,7 +2973,7 @@ TEST(ChordBrokenFigureTest, StrikesOneVoicePerEighthAndLetsItRing) {
   voicing.count = 3;
   MidiTrack track;
   generateChordSegment(track, 0, 0, TICKS_PER_BAR, voicing, chord_voicing::ChordRhythm::Eighth,
-                       SectionType::A, Mood::StraightPop, harmony, 0, 0, EighthPulseShape::Broken);
+                       harmony, 0, 0, EighthPulseShape::Broken);
 
   std::map<Tick, std::vector<uint8_t>> by_onset;
   for (const auto& note : track.notes()) {
@@ -3006,7 +3006,7 @@ TEST(ChordBrokenFigureTest, NeverStrikesAVoiceAStepFromOneStillRinging) {
   voicing.count = 4;
   MidiTrack track;
   generateChordSegment(track, 0, 0, TICKS_PER_BAR, voicing, chord_voicing::ChordRhythm::Eighth,
-                       SectionType::A, Mood::StraightPop, harmony, 0, 0, EighthPulseShape::Broken);
+                       harmony, 0, 0, EighthPulseShape::Broken);
 
   ASSERT_FALSE(track.notes().empty());
   for (const auto& low : track.notes()) {

@@ -55,11 +55,11 @@ inline bool isAuxiliaryPercussion(uint8_t note) {
   return note == TAMBOURINE || note == SHAKER || note == HANDCLAP;
 }
 
-void addCrashIfAbsent(MidiTrack& track, Tick start, Tick duration, uint8_t velocity) {
+void addCrashIfAbsent(MidiTrack& track, Tick start, Tick duration) {
   if (hasCrashAtTick(track, start)) {
     return;
   }
-  addDrumNote(track, start, duration, CRASH, velocity);
+  addDrumNote(track, start, duration, CRASH);
 }
 
 bool hasKickNearTick(const MidiTrack& track, Tick target) {
@@ -106,11 +106,11 @@ void deduplicateKicksAtSameTick(MidiTrack& track) {
   track.notes() = std::move(deduplicated);
 }
 
-void addKickAnchorIfAbsent(MidiTrack& track, Tick start, Tick duration, uint8_t velocity) {
+void addKickAnchorIfAbsent(MidiTrack& track, Tick start, Tick duration) {
   if (hasKickNearTick(track, start)) {
     return;
   }
-  addDrumNote(track, start, duration, BD, velocity);
+  addDrumNote(track, start, duration, BD);
 }
 
 bool shouldThinRhythmSyncTexture(const NoteEvent& note) {
@@ -267,52 +267,17 @@ DrumSectionContext computeSectionContext(const Section& section, const DrumGener
     ctx.style = DrumStyle::Standard;
   }
 
-  // Section-specific density
-  ctx.density_mult = 1.0f;
+  // Sections that open with a crash
   ctx.add_crash_accent = false;
   switch (section.type) {
-    case SectionType::Intro:
-    case SectionType::Interlude:
-      ctx.density_mult = 0.5f;
-      break;
-    case SectionType::Outro:
-      ctx.density_mult = 0.6f;
-      break;
-    case SectionType::A:
-      ctx.density_mult = 0.7f;
-      break;
-    case SectionType::B:
-      ctx.density_mult = 0.85f;
-      break;
     case SectionType::Chorus:
-      ctx.density_mult = 1.00f;
       ctx.add_crash_accent = !isOchisabiSection(section);
       break;
-    case SectionType::Bridge:
-      ctx.density_mult = 0.6f;
-      break;
-    case SectionType::Chant:
-      ctx.density_mult = 0.4f;
-      break;
     case SectionType::MixBreak:
-      ctx.density_mult = 1.2f;
-      ctx.add_crash_accent = true;
-      break;
     case SectionType::Drop:
-      ctx.density_mult = 1.1f;
       ctx.add_crash_accent = true;
       break;
-  }
-
-  // Adjust for backing density
-  switch (section.getEffectiveBackingDensity()) {
-    case BackingDensity::Thin:
-      ctx.density_mult *= 0.75f;
-      break;
-    case BackingDensity::Normal:
-      break;
-    case BackingDensity::Thick:
-      ctx.density_mult *= 1.15f;
+    default:
       break;
   }
 
@@ -508,9 +473,6 @@ std::vector<DrumSectionContext> resolveSectionContexts(const std::vector<Section
     // rather than aiming exactly at the chorus and letting the roll decide.
     const float chorus_events =
         estimateEventsPerBar(contexts[chorus_index], sections, chorus_index, params) - kArcMargin;
-    // Keep B clearly subordinate in weight as well as in count.
-    contexts[i].density_mult =
-        std::min(contexts[i].density_mult, contexts[chorus_index].density_mult * 0.9f);
     while (estimateEventsPerBar(contexts[i], sections, i, params) > chorus_events &&
            thinSectionOneStep(contexts[i])) {
     }
@@ -561,7 +523,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
   // lets that stroke yield after it exists. A hold resolving into the entry is
   // one of these too, and it also has to be replayed after the windows are
   // cleared so a pushed grid cannot put its crash inside the silence.
-  std::vector<std::pair<Tick, uint8_t>> entry_accents;
+  std::vector<Tick> entry_accents;
 
   for (size_t sec_idx = 0; sec_idx < all_sections.size(); ++sec_idx) {
     const auto& section = all_sections[sec_idx];
@@ -584,13 +546,11 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
     // Add crash cymbal accent at start of Chorus
     const bool answers_break = (sec_idx > 0) && (sec_idx - 1 == break_section_index);
     if ((ctx.add_crash_accent || answers_break) && sec_idx > 0) {
-      uint8_t crash_vel =
-          static_cast<uint8_t>(std::min(127, static_cast<int>(105 * ctx.density_mult)));
       const GrooveGrid entry_grid =
           makeGrooveGrid(section, 0, ctx.groove, ctx.time_feel, params.bpm);
       const Tick entry_tick = entry_grid.resolve(section.start_tick);
-      addCrashIfAbsent(track, entry_tick, TICKS_PER_BEAT / 2, crash_vel);
-      entry_accents.emplace_back(entry_tick, crash_vel);
+      addCrashIfAbsent(track, entry_tick, TICKS_PER_BEAT / 2);
+      entry_accents.push_back(entry_tick);
     }
 
     bool reuse_section_kick = shouldReuseSectionKickPattern(section.type, ctx.style);
@@ -611,9 +571,8 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
       if (isEndingBar(section, bar)) {
         // The kit ends the song on one kick and crash and plays nothing after.
         const Tick strike = grid.resolve(bar_start);
-        const uint8_t strike_vel = calculateVelocity(section.type, 0, params.mood);
-        addDrumNote(track, strike, EIGHTH, BD, strike_vel);
-        addCrashIfAbsent(track, strike, TICKS_PER_BEAT, strike_vel);
+        addDrumNote(track, strike, EIGHTH, BD);
+        addCrashIfAbsent(track, strike, TICKS_PER_BEAT);
         continue;
       }
 
@@ -635,16 +594,13 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
         }
         if (isOchisabiSection(section)) add_crash = false;
         if (add_crash) {
-          uint8_t crash_vel = calculateVelocity(section.type, 0, params.mood);
-          addCrashIfAbsent(track, grid.resolve(bar_start), EIGHTH, crash_vel);
+          addCrashIfAbsent(track, grid.resolve(bar_start), EIGHTH);
         }
       }
 
       // PeakLevel::Max enhancements
       if (section.peak_level == PeakLevel::Max && bar > 0 && bar % 4 == 0) {
-        uint8_t crash_vel =
-            static_cast<uint8_t>(calculateVelocity(section.type, 0, params.mood) * 0.9f);
-        addCrashIfAbsent(track, grid.resolve(bar_start), EIGHTH, crash_vel);
+        addCrashIfAbsent(track, grid.resolve(bar_start), EIGHTH);
       }
 
       if (section.peak_level == PeakLevel::Max &&
@@ -655,8 +611,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
         for (uint8_t beat = 0; beat < 4; ++beat) {
           if (minimal_tambourine && beat % 2 == 0) continue;  // skip beats 1 & 3
           Tick offbeat_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT + EIGHTH);
-          uint8_t tam_vel = static_cast<uint8_t>(std::min(90.0f, 65.0f * ctx.density_mult));
-          addDrumNote(track, offbeat_tick, EIGHTH, TAMBOURINE, tam_vel);
+          addDrumNote(track, offbeat_tick, EIGHTH, TAMBOURINE);
         }
       }
 
@@ -703,9 +658,8 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
           (ctx.style == DrumStyle::FourOnFloor || ctx.style == DrumStyle::Sparse);
 
       if (vocal_sync_callback && !intro_kick_disabled && !style_owns_kick_grid) {
-        uint8_t kick_velocity = calculateVelocity(section.type, 0, params.mood);
         const size_t first_callback_note = track.notes().size();
-        vocal_sync_callback(track, bar_start, bar_end, section, kick_velocity, rng);
+        vocal_sync_callback(track, bar_start, bar_end, section, rng);
         for (size_t note_idx = first_callback_note; note_idx < track.notes().size(); ++note_idx) {
           NoteEvent& note = track.notes()[note_idx];
           if (note.note == BD) {
@@ -718,22 +672,20 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
       const float kick_probability = getDrumRoleKickProbability(drum_role);
       if (params.paradigm == GenerationParadigm::RhythmSync && !intro_kick_disabled &&
           kick_probability > 0.0f) {
-        uint8_t anchor_velocity = calculateVelocity(section.type, 0, params.mood);
         // Full drums own both grid anchors. Ambient sections use the same
         // probability as ordinary kicks and retain only the downbeat, so an
         // outro or MixBreak cannot regain a full kick pattern through sync.
         const bool play_downbeat_anchor =
             drum_role == DrumRole::Full || rng_util::rollProbability(rng, kick_probability);
         if (play_downbeat_anchor) {
-          addKickAnchorIfAbsent(track, grid.resolve(bar_start), EIGHTH, anchor_velocity);
+          addKickAnchorIfAbsent(track, grid.resolve(bar_start), EIGHTH);
         }
         // Ambient must make exactly one downbeat decision per bar; otherwise
         // the regular pattern can reintroduce a beat-3 kick after the anchor
         // path intentionally omitted it.
         kick.beat1 = false;
         if (drum_role == DrumRole::Full) {
-          addKickAnchorIfAbsent(track, grid.resolve(bar_start + TICKS_PER_BEAT * 2), EIGHTH,
-                                anchor_velocity);
+          addKickAnchorIfAbsent(track, grid.resolve(bar_start + TICKS_PER_BEAT * 2), EIGHTH);
         }
         kick.beat3 = false;
       }
@@ -743,7 +695,6 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
 
       for (uint8_t beat = 0; beat < 4; ++beat) {
         Tick beat_tick = bar_start + beat * TICKS_PER_BEAT;
-        uint8_t velocity = calculateVelocity(section.type, beat, params.mood);
 
         // Check for fills
         bool next_wants_fill = false;
@@ -766,15 +717,14 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
                            (next_wants_fill || next_is_full_chorus) && !is_break_bar;
 
         // Common beat context (shared across all beat processors)
-        BeatContext beat_ctx{beat_tick,  beat, velocity,     section.type, params.mood,
-                             params.bpm, bar,  section.bars, grid,         rng};
+        BeatContext beat_ctx{beat_tick, beat,         section.type, params.mood, params.bpm,
+                             bar,       section.bars, grid,         rng};
 
         if (should_fill) {
           if (beat == fill_start_beat) {
             current_fill = selectFillType(section.type, next_section, ctx.style, next_energy, rng);
           }
-          if (generateFill(track, grid, beat_tick, beat, current_fill, velocity,
-                           !intro_kick_disabled)) {
+          if (generateFill(track, grid, beat_tick, beat, current_fill, !intro_kick_disabled)) {
             continue;
           }
           // The chosen fill has no material on this beat. Fall through to the
@@ -815,12 +765,8 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
         }
 
         // Hi-hat
-        HiHatBeatParams hh_params{section.getEffectiveDrumRole(),
-                                  ctx.density_mult,
-                                  bar_has_open_hh,
-                                  open_hh_beat,
-                                  peak_open_hh_24,
-                                  bridge_crossstick_timekeeping};
+        HiHatBeatParams hh_params{section.getEffectiveDrumRole(), bar_has_open_hh, open_hh_beat,
+                                  peak_open_hh_24, bridge_crossstick_timekeeping};
         generateHiHatForBeat(track, beat_ctx, bar_context, hh_params);
       }
 
@@ -831,13 +777,14 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
           if (hasDrumAtTick(track, fhh_tick, FHH)) {
             continue;
           }
-          addDrumNote(track, fhh_tick, EIGHTH, FHH, getFootHiHatVelocity(rng));
+          drawFootHiHatVelocity(rng);
+          addDrumNote(track, fhh_tick, EIGHTH, FHH);
         }
       }
 
       // Auxiliary percussion
       generateAuxPercussionForBar(track, bar_start, ctx.percussion, section.getEffectiveDrumRole(),
-                                  ctx.density_mult, rng, params.bpm, grid);
+                                  rng, params.bpm, grid);
     }
   }
 
@@ -868,15 +815,15 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
   // here keeps the playability pass from dropping the crash -- it is the accent
   // that tells the listener the chorus has arrived, and a ride stroke standing
   // in for it leaves a fill building toward nothing.
-  for (const auto& [accent_tick, accent_vel] : entry_accents) {
+  for (const Tick accent_tick : entry_accents) {
     auto& notes = track.notes();
     notes.erase(std::remove_if(notes.begin(), notes.end(),
-                               [accent_tick = accent_tick](const NoteEvent& note) {
+                               [accent_tick](const NoteEvent& note) {
                                  return note.start_tick == accent_tick &&
                                         (note.note == RIDE || note.note == CHH || note.note == OHH);
                                }),
                 notes.end());
-    addCrashIfAbsent(track, accent_tick, TICKS_PER_BEAT / 2, accent_vel);
+    addCrashIfAbsent(track, accent_tick, TICKS_PER_BEAT / 2);
   }
 
   // Fill, anchor, and vocal-aware paths are intentionally composed
@@ -902,89 +849,79 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
 }
 
 VocalSyncCallback createVocalSyncCallback(const VocalAnalysis& vocal_analysis, uint16_t bpm) {
-  return
-      [&vocal_analysis, bpm](MidiTrack& track, Tick bar_start, Tick bar_end, const Section& section,
-                             uint8_t velocity, std::mt19937& rng) -> bool {
-        // Get DrumRole-based kick probability
-        float kick_prob = getDrumRoleKickProbability(section.getEffectiveDrumRole());
-        if (kick_prob <= 0.0f) return false;
+  return [&vocal_analysis, bpm](MidiTrack& track, Tick bar_start, Tick bar_end,
+                                const Section& section, std::mt19937& rng) -> bool {
+    // Get DrumRole-based kick probability
+    float kick_prob = getDrumRoleKickProbability(section.getEffectiveDrumRole());
+    if (kick_prob <= 0.0f) return false;
 
-        // Get vocal onsets in this bar
-        std::vector<Tick> onsets;
-        auto it = vocal_analysis.pitch_at_tick.lower_bound(bar_start);
-        while (it != vocal_analysis.pitch_at_tick.end() && it->first < bar_end) {
-          onsets.push_back(it->first);
-          ++it;
+    // Get vocal onsets in this bar
+    std::vector<Tick> onsets;
+    auto it = vocal_analysis.pitch_at_tick.lower_bound(bar_start);
+    while (it != vocal_analysis.pitch_at_tick.end() && it->first < bar_end) {
+      onsets.push_back(it->first);
+      ++it;
+    }
+
+    if (onsets.empty()) {
+      return false;  // No vocal in this bar, use normal pattern
+    }
+
+    // RhythmSync-style vocal following can otherwise put a kick under nearly
+    // every 16th vocal onset. Keep the pulse closer to a real pop/rock kit:
+    // downbeat, beat 3, and one supporting beat.
+    constexpr size_t kMaxVocalSyncKicks = 3;
+    if ((bpm == 0 || bpm >= 120) && onsets.size() > kMaxVocalSyncKicks) {
+      // Score each onset by distance to strong beats (beat 0, 2, 1 priority)
+      auto beatDistance = [bar_start](Tick onset) -> Tick {
+        Tick relative = onset - bar_start;
+        // Distance to nearest of beats 0, 2, 1 (in priority order)
+        Tick beat_positions[] = {0, TICKS_PER_BEAT * 2, TICKS_PER_BEAT};
+        Tick min_dist = TICKS_PER_BAR;
+        for (Tick bp : beat_positions) {
+          Tick dist = (relative >= bp) ? (relative - bp) : (bp - relative);
+          if (dist < min_dist) min_dist = dist;
         }
-
-        if (onsets.empty()) {
-          return false;  // No vocal in this bar, use normal pattern
-        }
-
-        // RhythmSync-style vocal following can otherwise put a kick under nearly
-        // every 16th vocal onset. Keep the pulse closer to a real pop/rock kit:
-        // downbeat, beat 3, and one supporting beat.
-        constexpr size_t kMaxVocalSyncKicks = 3;
-        if ((bpm == 0 || bpm >= 120) && onsets.size() > kMaxVocalSyncKicks) {
-          // Score each onset by distance to strong beats (beat 0, 2, 1 priority)
-          auto beatDistance = [bar_start](Tick onset) -> Tick {
-            Tick relative = onset - bar_start;
-            // Distance to nearest of beats 0, 2, 1 (in priority order)
-            Tick beat_positions[] = {0, TICKS_PER_BEAT * 2, TICKS_PER_BEAT};
-            Tick min_dist = TICKS_PER_BAR;
-            for (Tick bp : beat_positions) {
-              Tick dist = (relative >= bp) ? (relative - bp) : (bp - relative);
-              if (dist < min_dist) min_dist = dist;
-            }
-            return min_dist;
-          };
-
-          // Sort by distance to strong beats (closest first). stable_sort keeps
-          // chronological order for equidistant onsets so the truncation below
-          // is deterministic across platforms.
-          std::stable_sort(onsets.begin(), onsets.end(), [&beatDistance](Tick a, Tick b) {
-            return beatDistance(a) < beatDistance(b);
-          });
-          onsets.resize(kMaxVocalSyncKicks);
-          // Re-sort chronologically for playback order
-          std::sort(onsets.begin(), onsets.end());
-        }
-
-        // Add kicks at vocal onset positions. Strong beats are owned by the base
-        // pattern so vocal sync remains a supporting syncopation layer.
-        for (Tick onset : onsets) {
-          // Quantize to 16th note grid
-          Tick relative = onset - bar_start;
-          Tick quantized = (relative / SIXTEENTH) * SIXTEENTH;
-          Tick kick_tick = bar_start + quantized;
-          if (quantized == 0 || quantized == TICKS_PER_BEAT * 2) {
-            continue;
-          }
-
-          // Apply DrumRole probability
-          if (kick_prob < 1.0f && !rng_util::rollProbability(rng, kick_prob)) {
-            continue;
-          }
-
-          // Calculate velocity based on position in bar
-          int beat_in_bar = relative / TICKS_PER_BEAT;
-          uint8_t kick_vel = (beat_in_bar == 0 || beat_in_bar == 2)
-                                 ? velocity
-                                 : static_cast<uint8_t>(velocity * 0.85f);
-
-          // kick_prob has already decided whether this kick exists. Applying
-          // it again to velocity turns valid Ambient kicks into near-silent
-          // ghost notes.
-          addDrumNote(track, kick_tick, EIGHTH, BD, kick_vel);
-        }
-
-        return true;
+        return min_dist;
       };
+
+      // Sort by distance to strong beats (closest first). stable_sort keeps
+      // chronological order for equidistant onsets so the truncation below
+      // is deterministic across platforms.
+      std::stable_sort(onsets.begin(), onsets.end(), [&beatDistance](Tick a, Tick b) {
+        return beatDistance(a) < beatDistance(b);
+      });
+      onsets.resize(kMaxVocalSyncKicks);
+      // Re-sort chronologically for playback order
+      std::sort(onsets.begin(), onsets.end());
+    }
+
+    // Add kicks at vocal onset positions. Strong beats are owned by the base
+    // pattern so vocal sync remains a supporting syncopation layer.
+    for (Tick onset : onsets) {
+      // Quantize to 16th note grid
+      Tick relative = onset - bar_start;
+      Tick quantized = (relative / SIXTEENTH) * SIXTEENTH;
+      Tick kick_tick = bar_start + quantized;
+      if (quantized == 0 || quantized == TICKS_PER_BEAT * 2) {
+        continue;
+      }
+
+      // Apply DrumRole probability
+      if (kick_prob < 1.0f && !rng_util::rollProbability(rng, kick_prob)) {
+        continue;
+      }
+
+      addDrumNote(track, kick_tick, EIGHTH, BD);
+    }
+
+    return true;
+  };
 }
 
 VocalSyncCallback createMelodyDrivenCallback(const VocalAnalysis& vocal_analysis) {
   return [&vocal_analysis](MidiTrack& track, Tick bar_start, Tick bar_end, const Section& section,
-                           uint8_t velocity, std::mt19937& rng) -> bool {
+                           std::mt19937& rng) -> bool {
     // MelodyDriven: drums adapt to vocal phrase density and boundaries
     // Unlike RhythmSync which locks kicks to onsets, MelodyDriven adjusts
     // kick density and timing based on vocal phrase characteristics
@@ -1016,7 +953,7 @@ VocalSyncCallback createMelodyDrivenCallback(const VocalAnalysis& vocal_analysis
       Tick kick_tick = bar_start + position;
       if (kick_tick >= bar_end) continue;
       if (rng_util::rollProbability(rng, kick_prob * density_factor * 0.4f)) {
-        addDrumNote(track, kick_tick, EIGHTH, BD, static_cast<uint8_t>(velocity * 0.85f));
+        addDrumNote(track, kick_tick, EIGHTH, BD);
       }
     }
 

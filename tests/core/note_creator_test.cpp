@@ -104,7 +104,6 @@ TEST_F(NoteCreatorTest, PreferChordTonesNeverReturnsANonChordTone) {
   opts.start = 0;
   opts.duration = TICK_WHOLE;
   opts.desired_pitch = 62;
-  opts.velocity = 100;
   opts.role = TrackRole::Chord;
   opts.preference = PitchPreference::PreferChordTones;
   opts.range_low = 48;
@@ -126,7 +125,6 @@ TEST_F(NoteCreatorTest, CreateNoteNoCollision) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 60;  // C4 - chord tone for I
-  opts.velocity = 100;
   opts.role = TrackRole::Bass;
   opts.source = NoteSource::BassPattern;
 
@@ -182,7 +180,6 @@ TEST_F(NoteCreatorTest, CreateNoteAndAddWorksCorrectly) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 60;
-  opts.velocity = 100;
   opts.role = TrackRole::Bass;
   opts.source = NoteSource::BassPattern;
 
@@ -201,7 +198,6 @@ TEST_F(NoteCreatorTest, CreateNoteWithCollisionResolution) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 61;  // C#4 - minor 2nd clash with C4
-  opts.velocity = 100;
   opts.role = TrackRole::Bass;
   opts.preference = PitchPreference::Default;
   opts.range_low = 36;
@@ -226,7 +222,6 @@ TEST_F(NoteCreatorTest, SkipIfUnsafe) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 61;  // C#4 - minor 2nd clash
-  opts.velocity = 100;
   opts.role = TrackRole::Bass;
   opts.preference = PitchPreference::SkipIfUnsafe;
   opts.source = NoteSource::BassPattern;
@@ -244,8 +239,7 @@ TEST_F(NoteCreatorTest, NoCollisionCheck) {
   NoteOptions opts;
   opts.start = 0;
   opts.duration = 480;
-  opts.desired_pitch = 61;  // C#4 - would clash, but check is skipped
-  opts.velocity = 100;
+  opts.desired_pitch = 61;       // C#4 - would clash, but check is skipped
   opts.role = TrackRole::Vocal;  // Coordinate axis
   opts.preference = PitchPreference::NoCollisionCheck;
   opts.source = NoteSource::MelodyPhrase;
@@ -264,7 +258,6 @@ TEST_F(NoteCreatorTest, NoCollisionCheckClampsToRange) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 90;  // Well above range_high
-  opts.velocity = 100;
   opts.role = TrackRole::Vocal;
   opts.preference = PitchPreference::NoCollisionCheck;
   opts.range_low = 60;
@@ -283,7 +276,6 @@ TEST_F(NoteCreatorTest, NoCollisionCheckClampsToRangeLow) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 50;  // Below range_low
-  opts.velocity = 100;
   opts.role = TrackRole::Vocal;
   opts.preference = PitchPreference::NoCollisionCheck;
   opts.range_low = 60;
@@ -303,7 +295,6 @@ TEST_F(NoteCreatorTest, NoCollisionCheckRefusesPitchWithNoOctaveInRange) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 60;
-  opts.velocity = 100;
   opts.role = TrackRole::Guitar;
   opts.preference = PitchPreference::NoCollisionCheck;
   opts.range_low = 40;
@@ -324,7 +315,6 @@ TEST_F(NoteCreatorTest, NoCollisionCheckNoClampWhenInRange) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 72;  // Within range
-  opts.velocity = 100;
   opts.role = TrackRole::Vocal;
   opts.preference = PitchPreference::NoCollisionCheck;
   opts.range_low = 60;
@@ -343,7 +333,6 @@ TEST_F(NoteCreatorTest, NoCollisionCheckNoClampWhenRangeUnset) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 90;
-  opts.velocity = 100;
   opts.role = TrackRole::Vocal;
   opts.preference = PitchPreference::NoCollisionCheck;
   // range_low=0, range_high=0 (defaults)
@@ -382,7 +371,6 @@ TEST(NoteCreatorRankingTest, PrefersAScaleToneOverACloserChromaticOne) {
   opts.start = 0;
   opts.duration = TICKS_PER_BEAT;
   opts.desired_pitch = 62;
-  opts.velocity = 100;
   opts.role = TrackRole::Motif;
   opts.preference = PitchPreference::Default;
   opts.source = NoteSource::Motif;
@@ -405,7 +393,6 @@ TEST(NoteCreatorRankingTest, KeepsAChromaticChordToneAheadOfADistantScaleTone) {
   opts.start = 0;
   opts.duration = TICKS_PER_BEAT;
   opts.desired_pitch = 69;
-  opts.velocity = 100;
   opts.role = TrackRole::Motif;
   opts.preference = PitchPreference::Default;
   opts.source = NoteSource::Motif;
@@ -426,7 +413,6 @@ TEST(NoteCreatorFallbackTest, FoldsBelowRangeUpwardWhenCandidateSearchHasNoMatch
   opts.start = 0;
   opts.duration = TICKS_PER_BEAT;
   opts.desired_pitch = 0;
-  opts.velocity = 100;
   opts.role = TrackRole::Motif;
   opts.range_low = 60;
   opts.range_high = 70;
@@ -443,7 +429,6 @@ TEST_F(NoteCreatorTest, RegisterToHarmony) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 60;
-  opts.velocity = 100;
   opts.role = TrackRole::Bass;
   opts.register_to_harmony = true;
   opts.source = NoteSource::BassPattern;
@@ -546,7 +531,6 @@ TEST(NoteCreatorCandidateTest, APitchOutsideKeyAndChordIsNoCandidateEvenAsTheOnl
   opts.start = 0;
   opts.duration = TICKS_PER_BAR;
   opts.desired_pitch = 64;
-  opts.velocity = 100;
   opts.role = TrackRole::Motif;
   opts.preference = PitchPreference::PreserveContour;
   opts.range_low = 60;
@@ -595,7 +579,6 @@ TEST_F(NoteCreatorTest, ProvenanceRecording) {
   opts.start = 1920;  // Bar 1
   opts.duration = 480;
   opts.desired_pitch = 60;
-  opts.velocity = 100;
   opts.role = TrackRole::Bass;
   opts.record_provenance = true;
   opts.source = NoteSource::BassPattern;
@@ -617,7 +600,6 @@ TEST_F(NoteCreatorTest, ProvenanceOnCollisionResolve) {
   opts.start = 0;
   opts.duration = 480;
   opts.desired_pitch = 61;  // Will be adjusted
-  opts.velocity = 100;
   opts.role = TrackRole::Bass;
   opts.record_provenance = true;
   opts.source = NoteSource::BassPattern;

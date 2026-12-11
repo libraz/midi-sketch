@@ -310,7 +310,7 @@ TEST_F(BassDiatonicTest, ViiChordUsesDiminishedFifth) {
 
     MidiTrack track;
     generateBassBar(track, 0, vii_root, vii_root, vii_root, kViiDegree, pattern,
-                    SectionType::Chorus, Mood::StraightPop, false, harmony);
+                    SectionType::Chorus, false, harmony);
 
     ASSERT_FALSE(track.notes().empty())
         << "No bass over the vii chord for pattern " << static_cast<int>(pattern);
@@ -343,8 +343,8 @@ TEST_F(BassDiatonicTest, BorrowedChordsTakeTheirOwnFifthAndThird) {
     const uint8_t root = getBassRoot(c.degree);
 
     MidiTrack track;
-    generateBassBar(track, 0, root, root, root, c.degree, c.pattern, SectionType::Chorus,
-                    Mood::StraightPop, false, harmony);
+    generateBassBar(track, 0, root, root, root, c.degree, c.pattern, SectionType::Chorus, false,
+                    harmony);
 
     ASSERT_FALSE(track.notes().empty()) << "Pattern " << static_cast<int>(c.pattern);
     for (const auto& note : track.notes()) {
@@ -370,7 +370,7 @@ TEST_F(BassDiatonicTest, HeldChordIsNotApproachedFromAnotherOctave) {
       harmony.setAllPitchesSafe(true);
       MidiTrack track;
       generateBassBar(track, 0, moved_root, moved_root, following_root, kTonic, pattern,
-                      SectionType::A, Mood::Ballad, false, harmony);
+                      SectionType::A, false, harmony);
       std::vector<std::pair<Tick, uint8_t>> notes;
       for (const auto& note : track.notes()) notes.emplace_back(note.start_tick, note.note);
       return notes;

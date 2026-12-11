@@ -225,7 +225,7 @@ TEST_F(Midi2WriterTest, ContainerMergesOverlappingSamePitchNotes) {
   writer_.buildContainer(song, Key::C, "");
   const auto data = writer_.toBytes();
 
-  const uint32_t expected_note_on = ump::makeNoteOn(0, VOCAL_CH, 60, 110);
+  const uint32_t expected_note_on = ump::makeNoteOn(0, VOCAL_CH, 60, 90);
   size_t note_on_count = 0;
   for (size_t i = 0; i + 3 < data.size(); ++i) {
     const uint32_t word = (static_cast<uint32_t>(data[i]) << 24) |

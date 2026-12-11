@@ -43,22 +43,19 @@ uint8_t getBassRoot(int8_t degree, Key key = Key::C);
 /// @param track Bass track
 /// @param bar_start Downbeat of the ending bar
 /// @param root The chord's root in the bass register
-/// @param section Section type, for the strike's velocity
-/// @param mood Mood, for the strike's velocity
 /// @param harmony Harmony context the note is created against
-void writeBassEndingBar(MidiTrack& track, Tick bar_start, uint8_t root, SectionType section,
-                        Mood mood, IHarmonyContext& harmony);
+void writeBassEndingBar(MidiTrack& track, Tick bar_start, uint8_t root, IHarmonyContext& harmony);
 
 /// @brief Write one bar of the given figure.
 ///
 /// @param root The bar's bass note: the chord root, or a slash bass
 /// @param chord_root Root of the chord the bar sounds over; the figure's fifth
 ///        and third are the chord's, whichever note the bass stands on
-/// @param rng Optional random generator for ghost note velocity in Aggressive pattern
+/// @param rng Optional random generator, drawn from in the Aggressive pattern
 /// @param steady_cell Suppress the per-bar cell variation, for a locked riff
 void generateBassBar(MidiTrack& track, Tick bar_start, uint8_t root, uint8_t chord_root,
                      uint8_t next_root, int8_t next_degree, BassPattern pattern,
-                     SectionType section, Mood mood, bool is_last_bar, IHarmonyContext& harmony,
+                     SectionType section, bool is_last_bar, IHarmonyContext& harmony,
                      std::mt19937* rng = nullptr, bool steady_cell = false);
 
 /// @brief Write half a bar, for bars split by a chord change inside them.
@@ -71,9 +68,8 @@ void generateBassBar(MidiTrack& track, Tick bar_start, uint8_t root, uint8_t cho
 /// @param root The half bar's bass note: the chord root, or a slash bass
 /// @param chord_root Root of the chord the half bar sounds over
 void generateBassHalfBar(MidiTrack& track, Tick half_start, uint8_t root, uint8_t chord_root,
-                         SectionType section, Mood mood, bool is_first_half,
-                         IHarmonyContext& harmony, BassPattern pattern = BassPattern::RootFifth,
-                         bool steady_cell = false);
+                         SectionType section, bool is_first_half, IHarmonyContext& harmony,
+                         BassPattern pattern = BassPattern::RootFifth, bool steady_cell = false);
 
 /// @brief Add ghost notes on weak 16th subdivisions for rhythmic texture.
 ///
@@ -102,8 +98,7 @@ void applyBassMicrovariation(MidiTrack& track, Tick bar_start, IHarmonyContext& 
 ///
 /// The theoretical fallback is needed because Bass is generated before Chord.
 void addBassApproachNoteWithTritoneGuard(MidiTrack& track, IHarmonyContext& harmony, Tick start,
-                                         Tick duration, uint8_t pitch, uint8_t root,
-                                         uint8_t velocity);
+                                         Tick duration, uint8_t pitch, uint8_t root);
 
 /// @brief Select a diatonic approach note into the next bar's root.
 uint8_t selectBassApproachNote(uint8_t current_root, uint8_t next_root, int8_t target_degree);

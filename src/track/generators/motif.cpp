@@ -29,6 +29,7 @@
 #include "core/song.h"
 #include "core/sustain_trimmer.h"
 #include "core/timing_constants.h"
+#include "core/track_velocity.h"
 #include "track/motif/motif_rhythm.h"
 #include "track/motif/motif_vocal_coordination.h"
 
@@ -401,8 +402,6 @@ std::vector<NoteEvent> generateMotifPattern(const GeneratorParams& params, std::
   std::vector<int> degrees = motif_detail::generatePitchSequence(
       clamped_note_count, motif_params.motion, rng, max_leap_degrees, prefer_stepwise);
 
-  uint8_t base_velocity = motif_params.velocity_fixed ? 80 : 75;
-
   size_t pitch_idx = 0;
   for (size_t i = 0; i < positions.size(); ++i) {
     Tick pos = positions[i];
@@ -439,15 +438,8 @@ std::vector<NoteEvent> generateMotifPattern(const GeneratorParams& params, std::
       }
     }
 
-    // Calculate velocity from template accent weights
-    uint8_t velocity = base_velocity;
-    if (use_template && tmpl_config != nullptr && i < 16 && tmpl_config->accent_weights[i] >= 0) {
-      // accent=1.0 → base_vel, accent=0.5 → base_vel * 0.775
-      float accent = tmpl_config->accent_weights[i];
-      velocity = static_cast<uint8_t>(base_velocity * (0.55f + accent * 0.45f));
-    }
-
-    auto note = createNoteWithoutHarmony(pos, note_duration, static_cast<uint8_t>(pitch), velocity);
+    auto note =
+        createNoteWithoutHarmony(pos, note_duration, static_cast<uint8_t>(pitch), kMotifVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     note.prov_source = static_cast<uint8_t>(NoteSource::Motif);
     note.prov_lookup_tick = pos;
@@ -474,7 +466,6 @@ struct MotifNoteContext {
   bool is_rhythm_lock_global;   ///< Whether in RhythmSync coordinate axis mode
   bool sequence_bridge_answer;  ///< Whether this onset starts the bridge's sequenced answer
   bool add_octave;              ///< Whether to add octave doubling
-  uint8_t base_velocity;        ///< Base velocity from role meta
   MotifRole role;               ///< Motif role (Hook or Texture)
   SectionType section_type;     ///< Current section type for register variation
   uint8_t motif_range_high;     ///< Effective upper range limit (vocal-aware)
@@ -707,51 +698,6 @@ MotifPitchResult calculateMotifPitch(const NoteEvent& note, const MotifNoteConte
   return result;
 }
 
-/// @brief Calculate velocity for a motif note.
-/// @param base_vel Base velocity from role meta
-/// @param is_chorus Whether in chorus section
-/// @param section_type Current section type
-/// @param velocity_fixed Whether velocity is fixed
-/// @param is_phrase_start Whether this is the first note in a phrase cycle
-/// @param is_phrase_end Whether this is the last note in a phrase cycle
-/// @return Adjusted velocity
-uint8_t calculateMotifVelocity(uint8_t base_vel, bool is_chorus, SectionType section_type,
-                               bool velocity_fixed, bool is_phrase_start = false,
-                               bool is_phrase_end = false) {
-  int vel = static_cast<int>(base_vel);
-
-  // Fixed velocity means the motif supplies a stable pulse while the drums
-  // carry the groove. Do not reintroduce phrase or section dynamics here;
-  // the post-processing pipeline intentionally excludes this track as well.
-  if (velocity_fixed) {
-    return static_cast<uint8_t>(std::clamp(vel, 30, 127));
-  }
-
-  if (!velocity_fixed) {
-    if (is_chorus) {
-      vel += 10;
-    } else if (isBookendSection(section_type)) {
-      vel = static_cast<int>(base_vel * 0.85f);
-    }
-  }
-
-  // Phrase-shaped micro-variation for expressive motifs.
-  if (is_phrase_start) {
-    vel += 3;  // Attack feel at phrase head
-  } else if (is_phrase_end) {
-    vel -= 2;  // Tail fade at phrase end
-  }
-
-  // Section type adjustment for expressiveness
-  if (section_type == SectionType::Chorus) {
-    vel += 5;
-  } else if (section_type == SectionType::Bridge) {
-    vel -= 3;
-  }
-
-  return static_cast<uint8_t>(std::clamp(vel, 30, 127));
-}
-
 /// @brief Select best alternative pitch when consecutive same pitch threshold exceeded.
 /// Prefers nearby chord tones with different pitch class from current pitch.
 /// @param current_pitch The repeated pitch to escape from
@@ -787,13 +733,6 @@ uint8_t selectBestAlternative(uint8_t current_pitch, IHarmonyCoordinator* harmon
   return best;
 }
 
-/// @brief Deterministic hash for variation without RNG consumption.
-/// Combines seed, section, cycle, and note indices into a pseudo-random value.
-uint32_t motifVariationHash(uint32_t seed, size_t section_idx, size_t cycle_idx, size_t onset_idx) {
-  return seed ^ (static_cast<uint32_t>(section_idx) * 2654435761u) ^
-         (static_cast<uint32_t>(cycle_idx) * 40499u) ^ static_cast<uint32_t>(onset_idx);
-}
-
 // =============================================================================
 // Cycle-level rhythm variation (riff naturalization)
 // =============================================================================
@@ -814,7 +753,6 @@ bool subdivideOnset(std::vector<NoteEvent>& pattern, size_t idx) {
   NoteEvent second = note;
   second.start_tick = note.start_tick + half;
   second.duration = note.duration - half;
-  second.velocity = static_cast<uint8_t>(second.velocity * 0.85f);
   note.duration = half;
   pattern.insert(pattern.begin() + static_cast<std::ptrdiff_t>(idx) + 1, second);
   return true;
@@ -867,7 +805,6 @@ bool addPickupBefore(std::vector<NoteEvent>& pattern, size_t idx) {
   NoteEvent pickup = cur;
   pickup.start_tick = pickup_start;
   pickup.duration = TICK_SIXTEENTH;
-  pickup.velocity = static_cast<uint8_t>(pickup.velocity * 0.8f);
   if (prev.start_tick + prev.duration > pickup_start) {
     prev.duration = pickup_start - prev.start_tick;
   }
@@ -938,7 +875,6 @@ struct LockedNoteEntry {
   Tick relative_tick;  // Offset from section start
   Tick duration;
   uint8_t pitch;
-  uint8_t velocity;
 };
 
 struct LockedNoteCache {
@@ -1136,8 +1072,7 @@ LockedNoteCache recordSectionNotes(const MidiTrack& track, const Section& sectio
   cache.source_length = section.endTick() - section.start_tick;
   for (const auto& evt : track.notes()) {
     if (evt.start_tick >= section.start_tick && evt.start_tick < section.endTick()) {
-      cache.entries.push_back(
-          {evt.start_tick - section.start_tick, evt.duration, evt.note, evt.velocity});
+      cache.entries.push_back({evt.start_tick - section.start_tick, evt.duration, evt.note});
     }
   }
   return cache;
@@ -1203,7 +1138,6 @@ void replayCachedNotesLocked(MidiTrack& track, const Section& section, const Loc
       opts.duration = duration;
       opts.desired_pitch = desired;
       opts.original_pitch = entry.pitch;  // A replay move is a move off the cached pitch
-      opts.velocity = entry.velocity;
       opts.role = TrackRole::Motif;
       if (cached_pitch_safe && is_chord_tone_at_replay) {
         opts.preference = PitchPreference::NoCollisionCheck;
@@ -1268,7 +1202,6 @@ bool replayCachedNotesCoordinateAxis(MidiTrack& track, const Section& section,
       opts.duration = entry.duration;
       opts.desired_pitch = static_cast<uint8_t>(replay_pitch);
       opts.original_pitch = entry.pitch;
-      opts.velocity = entry.velocity;
       opts.role = TrackRole::Motif;
       opts.preference = PitchPreference::NoCollisionCheck;
       opts.range_low = motif_range_low;
@@ -1401,40 +1334,6 @@ int applyPostCeilingAvoidNote(int adjusted_pitch, Tick absolute_tick, IHarmonyCo
   return adjusted_pitch;
 }
 
-/// @brief Calculate velocity for a motif note including template mode and micro-variation.
-/// @return Final velocity value
-uint8_t calculateMotifNoteVelocity(const NoteEvent& note, bool is_chorus,
-                                   bool is_rhythm_lock_global, const MotifParams& motif_params,
-                                   const MotifRoleMeta& role_meta, SectionType section_type,
-                                   size_t cycle_idx, size_t onset_idx, Tick absolute_tick,
-                                   uint32_t seed, size_t sec_idx, size_t pattern_size) {
-  uint8_t vel;
-  if (is_rhythm_lock_global && motif_params.rhythm_template != MotifRhythmTemplate::None) {
-    // Template mode: use pattern velocity (already has accent weighting)
-    vel = note.velocity;
-    if (is_chorus) {
-      vel = std::min(static_cast<uint8_t>(127), static_cast<uint8_t>(vel + 10));
-    }
-  } else {
-    bool phrase_start = (onset_idx == 0);
-    bool phrase_end = (onset_idx + 1 == pattern_size);
-    vel = calculateMotifVelocity(role_meta.velocity_base, is_chorus, section_type,
-                                 motif_params.velocity_fixed, phrase_start, phrase_end);
-  }
-
-  // Hash-based velocity micro-variation for repeated cycles (non-beat-1 notes)
-  if (cycle_idx > 0) {
-    Tick pos_in_bar = absolute_tick % TICKS_PER_BAR;
-    if (pos_in_bar > 0) {
-      uint32_t var_hash = motifVariationHash(seed, sec_idx, cycle_idx, onset_idx);
-      int vel_offset = static_cast<int>(var_hash % 11) - 5;  // -5 to +5
-      vel = static_cast<uint8_t>(std::clamp(static_cast<int>(vel) + vel_offset, 30, 127));
-    }
-  }
-
-  return vel;
-}
-
 /// @brief Resolve final pitch applying monotony tracking or coordinate axis safety valve.
 /// @return Final pitch value
 uint8_t resolveMotifFinalPitch(int adjusted_pitch, bool is_rhythm_lock_global,
@@ -1474,7 +1373,7 @@ uint8_t resolveMotifFinalPitch(int adjusted_pitch, bool is_rhythm_lock_global,
 /// @brief Emit a motif note in coordinate axis mode (no collision avoidance).
 /// Records provenance transforms and handles octave doubling.
 void emitMotifNoteCoordAxis(MidiTrack& track, IHarmonyCoordinator& harmony, const NoteEvent& note,
-                            Tick absolute_tick, uint8_t final_pitch, uint8_t vel,
+                            Tick absolute_tick, uint8_t final_pitch,
                             const MotifPitchResult& pitch_result, bool add_octave,
                             bool add_stab_voice, uint8_t motif_range_low,
                             uint8_t motif_range_high) {
@@ -1482,7 +1381,6 @@ void emitMotifNoteCoordAxis(MidiTrack& track, IHarmonyCoordinator& harmony, cons
   opts.start = absolute_tick;
   opts.duration = note.duration;
   opts.desired_pitch = final_pitch;
-  opts.velocity = vel;
   opts.role = TrackRole::Motif;
   opts.preference = PitchPreference::NoCollisionCheck;  // Coordinate axis
   opts.range_low = motif_range_low;
@@ -1538,10 +1436,8 @@ void emitMotifNoteCoordAxis(MidiTrack& track, IHarmonyCoordinator& harmony, cons
   if (add_octave) {
     int octave_pitch = final_pitch + 12;
     if (octave_pitch <= 108 && octave_pitch <= static_cast<int>(motif_range_high)) {
-      uint8_t octave_vel = static_cast<uint8_t>(vel * 0.85f);
       NoteOptions octave_opts = opts;
       octave_opts.desired_pitch = static_cast<uint8_t>(octave_pitch);
-      octave_opts.velocity = octave_vel;
       createNoteAndAdd(track, harmony, octave_opts);
     }
   }
@@ -1557,7 +1453,6 @@ void emitMotifNoteCoordAxis(MidiTrack& track, IHarmonyCoordinator& harmony, cons
     if (!candidates.empty()) {
       NoteOptions stab_opts = opts;
       stab_opts.desired_pitch = candidates.back();
-      stab_opts.velocity = static_cast<uint8_t>(vel * 0.8f);
       createNoteAndAdd(track, harmony, stab_opts);
     }
   }
@@ -1567,7 +1462,7 @@ void emitMotifNoteCoordAxis(MidiTrack& track, IHarmonyCoordinator& harmony, cons
 /// Updates monotony state and handles octave doubling.
 /// @return true if note was emitted, false if skipped
 bool emitMotifNoteStandard(MidiTrack& track, IHarmonyCoordinator& harmony, const NoteEvent& note,
-                           Tick absolute_tick, uint8_t final_pitch, uint8_t vel, bool add_octave,
+                           Tick absolute_tick, uint8_t final_pitch, bool add_octave,
                            uint8_t motif_range_low, uint8_t motif_range_high,
                            MotifGenerationState& state) {
   constexpr Tick kSwingMargin = 120;
@@ -1577,7 +1472,6 @@ bool emitMotifNoteStandard(MidiTrack& track, IHarmonyCoordinator& harmony, const
   opts.start = absolute_tick;
   opts.duration = check_duration;  // Include swing margin for collision check
   opts.desired_pitch = final_pitch;
-  opts.velocity = vel;
   opts.role = TrackRole::Motif;
   opts.preference = PitchPreference::PreserveContour;  // Prefers octave shifts
   opts.range_low = motif_range_low;
@@ -1628,12 +1522,10 @@ bool emitMotifNoteStandard(MidiTrack& track, IHarmonyCoordinator& harmony, const
   if (add_octave) {
     int octave_pitch = motif_note->note + 12;
     if (octave_pitch <= std::min<int>(108, motif_range_high)) {
-      uint8_t octave_vel = static_cast<uint8_t>(vel * 0.85f);
       NoteOptions octave_opts;
       octave_opts.start = absolute_tick;
       octave_opts.duration = note.duration;
       octave_opts.desired_pitch = static_cast<uint8_t>(octave_pitch);
-      octave_opts.velocity = octave_vel;
       octave_opts.role = TrackRole::Motif;
       octave_opts.preference = PitchPreference::SkipIfUnsafe;  // Optional layer
       octave_opts.range_low = motif_range_low;
@@ -1722,13 +1614,10 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
   Tick motif_length = motif_detail::motifCycleLengthOf(*current_pattern, motif_params.length);
 
   // Repeat motif across the section
-  size_t cycle_idx = 0;
-  for (Tick pos = section.start_tick; pos < section_end; pos += motif_length, ++cycle_idx) {
-    size_t onset_idx = 0;
+  for (Tick pos = section.start_tick; pos < section_end; pos += motif_length) {
     for (const auto& note : *current_pattern) {
       Tick absolute_tick = pos + note.start_tick;
       if (absolute_tick >= section_end) {
-        ++onset_idx;
         continue;
       }
 
@@ -1738,14 +1627,12 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
       NoteEvent section_note = note;
       section_note.duration = std::min(note.duration, section_end - absolute_tick);
       if (section_note.duration == 0) {
-        ++onset_idx;
         continue;
       }
 
       uint8_t current_bar = static_cast<uint8_t>(tickToBar(absolute_tick - pos));
 
       if (inPhraseTailRest(section, absolute_tick)) {
-        ++onset_idx;
         continue;
       }
 
@@ -1766,7 +1653,6 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
                                         isBridgeAnswerOnset(section, absolute_tick) &&
                                         isDiatonic(note.note);
       note_ctx.add_octave = add_octave;
-      note_ctx.base_velocity = role_meta.velocity_base;
       note_ctx.role = role;
       note_ctx.section_type = section.type;
       note_ctx.motif_range_high = eff_range_high;
@@ -1786,11 +1672,6 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
                                                    motif_range_low, eff_range_high);
       }
 
-      // Calculate velocity
-      uint8_t vel = calculateMotifNoteVelocity(
-          note, is_chorus, is_rhythm_lock_global, motif_params, role_meta, section.type, cycle_idx,
-          onset_idx, absolute_tick, params.seed, state.sec_idx, current_pattern->size());
-
       // Resolve final pitch with monotony handling
       uint8_t final_pitch =
           resolveMotifFinalPitch(adjusted_pitch, is_rhythm_lock_global, harmony, absolute_tick,
@@ -1801,17 +1682,15 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
       if (is_rhythm_lock_global) {
         bool add_stab_voice =
             (motif_params.rhythm_template == MotifRhythmTemplate::ChordPulseStabs);
-        emitMotifNoteCoordAxis(track, *harmony, section_note, absolute_tick, final_pitch, vel,
+        emitMotifNoteCoordAxis(track, *harmony, section_note, absolute_tick, final_pitch,
                                pitch_result, add_octave, add_stab_voice, motif_range_low,
                                eff_range_high);
       } else {
-        if (!emitMotifNoteStandard(track, *harmony, section_note, absolute_tick, final_pitch, vel,
+        if (!emitMotifNoteStandard(track, *harmony, section_note, absolute_tick, final_pitch,
                                    add_octave, motif_range_low, eff_range_high, state)) {
-          ++onset_idx;
           continue;
         }
       }
-      ++onset_idx;
     }
   }
 

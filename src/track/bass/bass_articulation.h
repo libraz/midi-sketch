@@ -28,12 +28,12 @@ namespace midisketch {
 class MidiTrack;
 class IHarmonyContext;
 
-/// @brief Bass articulation style affecting gate length and velocity.
+/// @brief Bass articulation style affecting gate length.
 enum class BassArticulation : uint8_t {
   Normal,  ///< written length less the release (default sustain)
   Legato,  ///< the full written length, no release
-  Mute,    ///< gate 25%, velocity -30%, funk ghost notes
-  Accent   ///< Normal's length, velocity +15%, beat head emphasis
+  Mute,    ///< gate 25%, funk ghost notes
+  Accent   ///< Normal's length, beat head emphasis
 };
 
 /// Silence a held note leaves before the next onset. Ten reference basses keep
@@ -64,23 +64,6 @@ inline Tick getArticulationRelease(BassArticulation art) {
     case BassArticulation::Accent:
     case BassArticulation::Normal:
       return kBassRelease;
-    default:
-      return 0;
-  }
-}
-
-/// @brief Get velocity adjustment for articulation type.
-/// @param art Articulation type
-/// @return Velocity delta (-30 to +15)
-inline int getArticulationVelocityDelta(BassArticulation art) {
-  switch (art) {
-    case BassArticulation::Mute:
-      return -30;  // Much softer for ghost notes
-    case BassArticulation::Accent:
-      return +15;  // Emphasized
-    case BassArticulation::Legato:
-      return -3;  // Slightly softer for smoothness
-    case BassArticulation::Normal:
     default:
       return 0;
   }

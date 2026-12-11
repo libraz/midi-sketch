@@ -47,93 +47,56 @@ TEST(SectionModifierTest, ModifierPropertiesTransitional) {
 }
 
 // ============================================================================
-// Section::getModifiedVelocity Tests
+// Section::getModifierVelocityMultiplier Tests
 // ============================================================================
 
-TEST(SectionModifierTest, GetModifiedVelocityNoModifier) {
+TEST(SectionModifierTest, ModifierMultiplierNoModifier) {
   Section section(SectionType::A);
   section.modifier = SectionModifier::None;
   section.modifier_intensity = 100;
 
-  // No modification expected
-  EXPECT_EQ(section.getModifiedVelocity(80), 80);
-  EXPECT_EQ(section.getModifiedVelocity(100), 100);
-  EXPECT_EQ(section.getModifiedVelocity(60), 60);
+  EXPECT_FLOAT_EQ(section.getModifierVelocityMultiplier(), 1.0f);
 }
 
-TEST(SectionModifierTest, GetModifiedVelocityOchisabi) {
+TEST(SectionModifierTest, ModifierMultiplierOchisabi) {
   Section section(SectionType::A);
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 100;
 
-  // Ochisabi: -30% velocity
-  // 80 * (1.0 - 0.30) = 80 * 0.70 = 56
-  EXPECT_EQ(section.getModifiedVelocity(80), 56);
-
-  // 100 * 0.70 = 70
-  EXPECT_EQ(section.getModifiedVelocity(100), 70);
+  EXPECT_FLOAT_EQ(section.getModifierVelocityMultiplier(), 0.70f);
 }
 
-TEST(SectionModifierTest, GetModifiedVelocityClimactic) {
+TEST(SectionModifierTest, ModifierMultiplierClimactic) {
   Section section(SectionType::A);
   section.modifier = SectionModifier::Climactic;
   section.modifier_intensity = 100;
 
-  // Climactic: +15% velocity
-  // 80 * (1.0 + 0.15) = 80 * 1.15 = 92
-  EXPECT_EQ(section.getModifiedVelocity(80), 92);
-
-  // 100 * 1.15 = 115
-  EXPECT_EQ(section.getModifiedVelocity(100), 115);
+  EXPECT_FLOAT_EQ(section.getModifierVelocityMultiplier(), 1.15f);
 }
 
-TEST(SectionModifierTest, GetModifiedVelocityTransitional) {
+TEST(SectionModifierTest, ModifierMultiplierTransitional) {
   Section section(SectionType::A);
   section.modifier = SectionModifier::Transitional;
   section.modifier_intensity = 100;
 
-  // Transitional: -10% velocity
-  // 80 * (1.0 - 0.10) = 80 * 0.90 = 72
-  EXPECT_EQ(section.getModifiedVelocity(80), 72);
+  EXPECT_FLOAT_EQ(section.getModifierVelocityMultiplier(), 0.90f);
 }
 
-TEST(SectionModifierTest, GetModifiedVelocityWithHalfIntensity) {
+TEST(SectionModifierTest, ModifierMultiplierWithHalfIntensity) {
   Section section(SectionType::A);
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 50;  // 50% intensity
 
   // Ochisabi at 50% intensity: -30% * 0.5 = -15%
-  // 80 * (1.0 - 0.15) = 80 * 0.85 = 68
-  EXPECT_EQ(section.getModifiedVelocity(80), 68);
+  EXPECT_FLOAT_EQ(section.getModifierVelocityMultiplier(), 0.85f);
 }
 
-TEST(SectionModifierTest, GetModifiedVelocityWithZeroIntensity) {
+TEST(SectionModifierTest, ModifierMultiplierWithZeroIntensity) {
   Section section(SectionType::A);
   section.modifier = SectionModifier::Ochisabi;
   section.modifier_intensity = 0;  // 0% intensity = no effect
 
-  // No effect expected
-  EXPECT_EQ(section.getModifiedVelocity(80), 80);
-}
-
-TEST(SectionModifierTest, GetModifiedVelocityClampedToMinimum) {
-  Section section(SectionType::A);
-  section.modifier = SectionModifier::Ochisabi;
-  section.modifier_intensity = 100;
-
-  // Very low input should clamp to minimum (40)
-  // 40 * 0.70 = 28, but clamped to 40
-  EXPECT_GE(section.getModifiedVelocity(40), 40);
-}
-
-TEST(SectionModifierTest, GetModifiedVelocityClampedToMaximum) {
-  Section section(SectionType::A);
-  section.modifier = SectionModifier::Climactic;
-  section.modifier_intensity = 100;
-
-  // High input should clamp to maximum (127)
-  // 120 * 1.15 = 138, but clamped to 127
-  EXPECT_LE(section.getModifiedVelocity(120), 127);
+  EXPECT_FLOAT_EQ(section.getModifierVelocityMultiplier(), 1.0f);
 }
 
 // ============================================================================
@@ -285,7 +248,6 @@ TEST(SectionModifierTest, GetEffectiveBackingDensityLowIntensity) {
 TEST(SectionModifierTest, OchisabiFullEffect) {
   Section section(SectionType::Chorus);
   section.bars = 8;
-  section.base_velocity = 80;
   section.density_percent = 100;
   section.drum_role = DrumRole::Full;
   section.backing_density = BackingDensity::Normal;
@@ -293,7 +255,6 @@ TEST(SectionModifierTest, OchisabiFullEffect) {
   section.modifier_intensity = 100;
 
   // All aspects should reflect Ochisabi
-  EXPECT_EQ(section.getModifiedVelocity(80), 56);  // -30%
   EXPECT_EQ(section.getModifiedDensity(100), 60);  // -40%
   EXPECT_EQ(section.getEffectiveDrumRole(), DrumRole::FXOnly);
   EXPECT_EQ(section.getEffectiveBackingDensity(), BackingDensity::Thin);
@@ -302,7 +263,6 @@ TEST(SectionModifierTest, OchisabiFullEffect) {
 TEST(SectionModifierTest, ClimacticFullEffect) {
   Section section(SectionType::Chorus);
   section.bars = 16;
-  section.base_velocity = 90;
   section.density_percent = 100;
   section.drum_role = DrumRole::Full;
   section.backing_density = BackingDensity::Normal;
@@ -310,7 +270,6 @@ TEST(SectionModifierTest, ClimacticFullEffect) {
   section.modifier_intensity = 100;
 
   // All aspects should reflect Climactic
-  EXPECT_EQ(section.getModifiedVelocity(90), 103);  // +15% (90 * 1.15)
   EXPECT_EQ(section.getModifiedDensity(100), 100);  // +25% clamped to 100
   EXPECT_EQ(section.getEffectiveDrumRole(), DrumRole::Full);
   EXPECT_EQ(section.getEffectiveBackingDensity(), BackingDensity::Thick);

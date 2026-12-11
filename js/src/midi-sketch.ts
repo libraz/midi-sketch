@@ -280,7 +280,8 @@ export class MidiSketch {
    * Restore a vocal melody previously returned by getMelody().
    *
    * Pitches are sounding pitches (see NoteInput.pitch). Accompaniment generated
-   * afterwards keeps each note's pitch, onset and length; only velocity is shaped.
+   * afterwards keeps each note's pitch, onset and length; every note carries the
+   * vocal's fixed velocity.
    *
    * @throws {MidiSketchGenerationError} If nothing has been generated yet or a pitch
    *   sounds below the key and the modulation at its onset; the song is then unchanged
@@ -311,7 +312,7 @@ export class MidiSketch {
    * out unchanged (see NoteInput.pitch).
    *
    * The accompaniment keeps each supplied note's pitch, onset and length and is
-   * voiced against them; only velocity is shaped.
+   * voiced against them; every supplied note carries the vocal's fixed velocity.
    *
    * @param config Song configuration (for structure/chord setup)
    * @param notes Array of note inputs representing the custom vocal

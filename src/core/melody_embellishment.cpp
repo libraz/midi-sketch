@@ -18,6 +18,7 @@
 #include "core/note_source.h"
 #include "core/pitch_utils.h"
 #include "core/rng_util.h"
+#include "core/track_velocity.h"
 
 namespace midisketch {
 
@@ -612,7 +613,7 @@ std::optional<NoteEvent> MelodicEmbellisher::tryInsertPassingTone(const NoteEven
   pt.start_tick = pt_start;
   pt.duration = pt_duration;
   pt.note = static_cast<uint8_t>(pt_pitch);
-  pt.velocity = static_cast<uint8_t>(from.velocity * 0.85f);  // Slightly softer
+  pt.velocity = kVocalVelocity;
 
   return pt;
 }
@@ -639,14 +640,14 @@ std::optional<std::pair<NoteEvent, NoteEvent>> MelodicEmbellisher::tryAddNeighbo
   nt.start_tick = chord_tone.start_tick;
   nt.duration = nt_duration;
   nt.note = static_cast<uint8_t>(nt_pitch);
-  nt.velocity = chord_tone.velocity;
+  nt.velocity = kVocalVelocity;
 
   // Return note (same as original)
   NoteEvent ret;
   ret.start_tick = chord_tone.start_tick + nt_duration;
   ret.duration = return_duration;
   ret.note = chord_tone.note;
-  ret.velocity = chord_tone.velocity;
+  ret.velocity = kVocalVelocity;
   ret.phrase_close = chord_tone.phrase_close;
 
   return std::make_pair(nt, ret);
@@ -702,14 +703,14 @@ std::optional<std::pair<NoteEvent, NoteEvent>> MelodicEmbellisher::tryConvertToA
   app.start_tick = chord_tone.start_tick;
   app.duration = app_duration;
   app.note = static_cast<uint8_t>(app_pitch);
-  app.velocity = static_cast<uint8_t>(std::min(127, chord_tone.velocity + 10));  // Accent
+  app.velocity = kVocalVelocity;
 
   // Resolution
   NoteEvent res;
   res.start_tick = chord_tone.start_tick + app_duration;
   res.duration = res_duration;
   res.note = chord_tone.note;
-  res.velocity = static_cast<uint8_t>(chord_tone.velocity * 0.9f);  // Softer
+  res.velocity = kVocalVelocity;
   res.phrase_close = chord_tone.phrase_close;
 
   return std::make_pair(app, res);
@@ -758,12 +759,10 @@ std::optional<std::pair<NoteEvent, NoteEvent>> MelodicEmbellisher::tryAddSuspens
   sus.phrase_close = PhraseClose::None;  // The resolution closes the phrase
   sus.duration = sus_duration;
   sus.note = static_cast<uint8_t>(sus_pitch);
-  sus.velocity = static_cast<uint8_t>(std::min(127, resolution.velocity + 6));
 
   NoteEvent res = resolution;
   res.start_tick = resolution.start_tick + sus_duration;
   res.duration = res_duration;
-  res.velocity = static_cast<uint8_t>(resolution.velocity * 0.92f);
 
   return std::make_pair(sus, res);
 }
@@ -809,7 +808,7 @@ std::optional<NoteEvent> MelodicEmbellisher::tryAddAnticipation(const NoteEvent&
   ant.start_tick = ant_start;
   ant.duration = grid;  // Match grid quantization
   ant.note = static_cast<uint8_t>(ant_pitch);
-  ant.velocity = current.velocity;
+  ant.velocity = kVocalVelocity;
 
   return ant;
 }

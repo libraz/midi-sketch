@@ -19,7 +19,6 @@ VocalRangeResult calculateEffectiveVocalRange(const GeneratorParams& params, con
   VocalRangeResult result;
   result.effective_low = params.vocal_low;
   result.effective_high = params.vocal_high;
-  result.velocity_scale = 1.0f;
 
   // Apply blueprint max_pitch constraint (e.g., IdolKawaii limits to G5=79)
   if (params.blueprint_ref != nullptr) {
@@ -35,14 +34,6 @@ VocalRangeResult calculateEffectiveVocalRange(const GeneratorParams& params, con
     int adjusted_high = static_cast<int>(result.effective_high) - mod_amount;
     int min_high = static_cast<int>(result.effective_low) + 12;  // At least 1 octave
     result.effective_high = static_cast<uint8_t>(std::max(min_high, adjusted_high));
-  }
-
-  // Calculate velocity scale for composition style
-  if (params.composition_style == CompositionStyle::BackgroundMotif) {
-    result.velocity_scale =
-        (params.motif_vocal.prominence == VocalProminence::Foreground) ? 0.85f : 0.65f;
-  } else if (params.composition_style == CompositionStyle::SynthDriven) {
-    result.velocity_scale = 0.75f;
   }
 
   return result;

@@ -24,6 +24,7 @@
 #include "core/structure.h"
 #include "core/timing_constants.h"
 #include "core/timing_offset_calculator.h"
+#include "core/track_velocity.h"
 #include "core/types.h"
 #include "test_helpers/note_event_test_helper.h"
 #include "test_support/generator_test_fixture.h"
@@ -234,24 +235,14 @@ TEST_F(DrumsTest, SnareOnBackbeats) {
   EXPECT_GT(snares_on_backbeat, 0) << "No snares on backbeats";
 }
 
-TEST_F(DrumsTest, GhostNotesHaveLowerVelocity) {
+TEST_F(DrumsTest, EveryDrumNoteCarriesItsPieceVelocity) {
   Generator gen;
   gen.generate(params_);
 
   const auto& track = gen.getSong().drums();
-
-  std::vector<uint8_t> snare_velocities;
+  ASSERT_FALSE(track.notes().empty());
   for (const auto& note : track.notes()) {
-    if (note.note == SNARE || note.note == 40) {
-      snare_velocities.push_back(note.velocity);
-    }
-  }
-
-  if (snare_velocities.size() > 2) {
-    // Should have variation in snare velocities (ghosts vs accents)
-    uint8_t min_vel = *std::min_element(snare_velocities.begin(), snare_velocities.end());
-    uint8_t max_vel = *std::max_element(snare_velocities.begin(), snare_velocities.end());
-    EXPECT_GT(max_vel - min_vel, 10) << "Snare velocities lack dynamic range";
+    EXPECT_EQ(note.velocity, drumVelocity(note.note)) << "note " << static_cast<int>(note.note);
   }
 }
 
@@ -327,7 +318,6 @@ TEST(DrumBeatProcessorTest, GhostNotesCanFollowBackbeats) {
       MidiTrack track;
       drums::BeatContext context{static_cast<Tick>(beat * TICKS_PER_BEAT),
                                  beat,
-                                 100,
                                  SectionType::Chorus,
                                  Mood::EnergeticDance,
                                  120,
@@ -441,31 +431,6 @@ TEST_F(DrumsTest, IdolCoolPopUsesFourOnFloorForAllMoods) {
     EXPECT_GE(kicks_on_quarters, 4)
         << "IdolCoolPop should force FourOnFloor independently of mood_id="
         << static_cast<int>(mood_id);
-  }
-}
-
-TEST_F(DrumsTest, RockStyleHasAccents) {
-  params_.mood = Mood::LightRock;  // Uses Rock style
-  params_.seed = 100;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().drums();
-
-  // Rock style should have velocity accents
-  std::vector<uint8_t> kick_velocities;
-  for (const auto& note : track.notes()) {
-    if (note.note == KICK || note.note == 35) {
-      kick_velocities.push_back(note.velocity);
-    }
-  }
-
-  if (kick_velocities.size() > 2) {
-    uint8_t max_vel = *std::max_element(kick_velocities.begin(), kick_velocities.end());
-    uint8_t min_vel = *std::min_element(kick_velocities.begin(), kick_velocities.end());
-    // Should have some velocity range
-    EXPECT_GE(max_vel - min_vel, 5) << "Rock drums should have velocity variation";
   }
 }
 
@@ -644,20 +609,6 @@ TEST_F(DrumsTest, FastBPMReducesDensity) {
   EXPECT_GT(fast_density, 0);
 }
 
-TEST_F(DrumsTest, DrumsVelocityWithinBounds) {
-  params_.seed = 100;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().drums();
-
-  for (const auto& note : track.notes()) {
-    EXPECT_GE(note.velocity, 20) << "Drum velocity too low";
-    EXPECT_LE(note.velocity, 127) << "Drum velocity too high";
-  }
-}
-
 TEST_F(DrumsTest, DrumsDurationValid) {
   params_.seed = 100;
 
@@ -697,51 +648,6 @@ TEST_F(DrumsTest, FillsAtSectionBoundaries) {
   }
 
   EXPECT_GT(boundary_toms, 0) << "At least one deterministic seed should produce a boundary fill";
-}
-
-// ============================================================================
-// Ghost Note Velocity Variation Tests
-// ============================================================================
-
-TEST_F(DrumsTest, GhostNotesHaveVelocityVariation) {
-  // Ghost notes should have variation in velocity (not all identical)
-  // Ghost notes are typically snare hits with velocity < 60
-  params_.seed = 42;
-  params_.mood = Mood::CityPop;  // CityPop has swing/ghost notes
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().drums();
-
-  std::set<uint8_t> ghost_velocities;
-  for (const auto& note : track.notes()) {
-    // Ghost notes are snare hits with lower velocity
-    if (note.note == SNARE && note.velocity < 60 && note.velocity >= 20) {
-      ghost_velocities.insert(note.velocity);
-    }
-  }
-
-  EXPECT_GT(ghost_velocities.size(), 1u)
-      << "CityPop should produce ghost notes at more than one velocity";
-}
-
-TEST_F(DrumsTest, GhostNotesWithinValidRange) {
-  // Ghost notes velocity should be clamped to 20-100
-  params_.seed = 123;
-  params_.mood = Mood::CityPop;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().drums();
-
-  for (const auto& note : track.notes()) {
-    if (note.note == SNARE && note.velocity < 60) {
-      EXPECT_GE(note.velocity, 20u) << "Ghost note velocity too low";
-      EXPECT_LE(note.velocity, 100u) << "Ghost note velocity too high";
-    }
-  }
 }
 
 // ============================================================================
@@ -892,35 +798,8 @@ TEST_F(DrumsTest, EuclideanDrumsIntegration_ConsistentWithSeed) {
 }
 
 // ============================================================================
-// Bridge Ghost Notes and Genre Groove Differentiation Tests
+// Genre Groove Differentiation Tests
 // ============================================================================
-
-TEST_F(DrumsTest, BridgeSectionHasGhostNotes) {
-  // Bridge sections should now have ghost notes (low velocity snares)
-  // This tests the GHOST_DENSITY_TABLE change from None to Light/Medium
-  params_.structure = StructurePattern::ExtendedFull;  // Has Bridge section
-  params_.mood = Mood::EnergeticDance;                 // Energetic = Medium ghosts
-  int ghost_notes_in_bridge = 0;
-  for (uint32_t seed = 1; seed <= 32 && ghost_notes_in_bridge == 0; ++seed) {
-    params_.seed = seed;
-    Generator gen;
-    gen.generate(params_);
-
-    for (const auto& section : gen.getSong().arrangement().sections()) {
-      if (section.type == SectionType::Bridge) {
-        for (const auto& note : gen.getSong().drums().notes()) {
-          if (note.start_tick >= section.start_tick && note.start_tick < section.endTick() &&
-              (note.note == 38 || note.note == 40) && note.velocity < 60) {
-            ++ghost_notes_in_bridge;
-          }
-        }
-      }
-    }
-  }
-
-  EXPECT_GT(ghost_notes_in_bridge, 0)
-      << "Energetic Bridge should produce ghost notes for at least one deterministic seed";
-}
 
 TEST_F(DrumsTest, CityPopAndIdolPopHaveDifferentGroove) {
   // CityPop should have stronger swing feel than IdolPop
@@ -1501,76 +1380,6 @@ TEST_F(DrumsTest, LatinPopKickPatternCacheUsesDembowAnchors) {
 }
 
 // ============================================================================
-// C6: getHiHatVelocityMultiplier - Hi-hat velocity metric hierarchy
-// ============================================================================
-
-TEST_F(DrumsTest, HiHatVelocityFollowsMetricHierarchy) {
-  // Hi-hat velocity should follow metric hierarchy:
-  // downbeat position (0) should have higher average velocity than off-beat positions
-  params_.mood = Mood::ElectroPop;
-  params_.seed = 42;
-  params_.structure = StructurePattern::StandardPop;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().drums();
-
-  // Collect closed hi-hat velocities grouped by 16th-note position within beat
-  // Position 0 = downbeat, 1 = first 16th, 2 = 8th subdivision, 3 = second 16th
-  std::vector<uint8_t> vel_by_position[4];
-
-  for (const auto& note : track.notes()) {
-    if (note.note == CHH) {
-      // Calculate position within beat as 16th note index (0-3)
-      Tick pos_in_beat = note.start_tick % TICKS_PER_BEAT;
-      int sixteenth_idx = static_cast<int>(pos_in_beat / (TICKS_PER_BEAT / 4));
-      if (sixteenth_idx >= 0 && sixteenth_idx < 4) {
-        vel_by_position[sixteenth_idx].push_back(note.velocity);
-      }
-    }
-  }
-
-  // Need enough data points for a meaningful comparison
-  if (vel_by_position[0].size() < 3) {
-    // Not enough downbeat hi-hats to compare; skip
-    return;
-  }
-
-  // Calculate average velocity for downbeat (position 0)
-  double avg_downbeat = 0.0;
-  for (uint8_t vel : vel_by_position[0]) {
-    avg_downbeat += vel;
-  }
-  avg_downbeat /= vel_by_position[0].size();
-
-  // Calculate average velocity for off-beat positions (1 and 3)
-  std::vector<uint8_t> offbeat_vels;
-  for (int pos = 1; pos <= 3; pos += 2) {
-    for (uint8_t vel : vel_by_position[pos]) {
-      offbeat_vels.push_back(vel);
-    }
-  }
-
-  if (offbeat_vels.empty()) {
-    // No off-beat hi-hats; skip comparison
-    return;
-  }
-
-  double avg_offbeat = 0.0;
-  for (uint8_t vel : offbeat_vels) {
-    avg_offbeat += vel;
-  }
-  avg_offbeat /= offbeat_vels.size();
-
-  // Downbeat hi-hats should have higher average velocity than off-beat hi-hats
-  // The getHiHatVelocityMultiplier gives ~0.95 for downbeat vs ~0.50-0.55 for off-beats
-  EXPECT_GT(avg_downbeat, avg_offbeat)
-      << "Downbeat hi-hat velocity (" << avg_downbeat
-      << ") should be higher than off-beat velocity (" << avg_offbeat << ")";
-}
-
-// ============================================================================
 // Percussion Expansion Tests
 // ============================================================================
 
@@ -1687,45 +1496,6 @@ TEST_F(DrumsTest, ShakerHas16thNotePattern) {
   expectShakerSubdivision(track, gen.getSong().bpm());
 }
 
-TEST_F(DrumsTest, ShakerVelocityDynamics) {
-  // Shaker should have velocity dynamics: accented on beats, softer on off-beats.
-  // Uses Full policy blueprint to get shaker with clear velocity pattern.
-  params_.mood = Mood::EnergeticDance;
-  params_.blueprint_id = 1;  // RhythmLock (Full percussion policy)
-  params_.structure = StructurePattern::StandardPop;
-  params_.seed = 42;
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().drums();
-
-  float total_on_beat_vel = 0;
-  int on_beat_count = 0;
-  float total_off_beat_vel = 0;
-  int off_beat_count = 0;
-
-  for (const auto& note : track.notes()) {
-    if (note.note == SHAKER) {
-      Tick tick_in_beat = note.start_tick % TICKS_PER_BEAT;
-      if (tick_in_beat == 0) {
-        // On the beat (strong position)
-        total_on_beat_vel += note.velocity;
-        on_beat_count++;
-      } else {
-        total_off_beat_vel += note.velocity;
-        off_beat_count++;
-      }
-    }
-  }
-
-  if (on_beat_count > 0 && off_beat_count > 0) {
-    float avg_on = total_on_beat_vel / on_beat_count;
-    float avg_off = total_off_beat_vel / off_beat_count;
-    EXPECT_GT(avg_on, avg_off) << "Shaker on-beat velocity (" << avg_on
-                               << ") should be higher than off-beat velocity (" << avg_off << ")";
-  }
-}
-
 TEST_F(DrumsTest, HandClapAppearsInChorus) {
   // Hand clap should appear in chorus sections for standard pop moods.
   params_.mood = Mood::StraightPop;
@@ -1760,35 +1530,7 @@ TEST_F(DrumsTest, HandClapOnBackbeats) {
   }
 }
 
-/// Every velocity the auxiliary percussion writer gives @p voice over seeded bars and densities.
-std::vector<uint8_t> writtenPercussionVelocities(uint8_t voice) {
-  const drums::PercussionConfig config{true, false, true, false};
-  const drums::GrooveGrid grid;
-  std::vector<uint8_t> velocities;
-  for (float density : {0.5f, 1.0f, 1.5f, 2.0f}) {
-    std::mt19937 rng(7);
-    MidiTrack track;
-    for (int bar = 0; bar < 64; ++bar) {
-      drums::generateAuxPercussionForBar(track, bar * TICKS_PER_BAR, config, DrumRole::Full,
-                                         density, rng, 120, grid);
-    }
-    for (const auto& note : track.notes()) {
-      if (note.note == voice) velocities.push_back(note.velocity);
-    }
-  }
-  return velocities;
-}
-
-// The writer keeps the clap inside its range at any density; what a section adds on top is the
-// section dynamics', not the voice's.
-TEST(DrumsPercussionWriterTest, HandClapVelocityRange) {
-  const auto velocities = writtenPercussionVelocities(HANDCLAP);
-  ASSERT_FALSE(velocities.empty());
-  EXPECT_EQ(*std::min_element(velocities.begin(), velocities.end()), 50);
-  EXPECT_EQ(*std::max_element(velocities.begin(), velocities.end()), 100);
-}
-
-TEST_F(DrumsTest, BackbeatSnareStaysAboveLayeredHandClap) {
+TEST_F(DrumsTest, ChorusHandClapIsLayeredOnASnareAtTheSameTick) {
   params_.mood = Mood::StraightPop;
   params_.structure = StructurePattern::StandardPop;
   params_.seed = 42;
@@ -1797,38 +1539,46 @@ TEST_F(DrumsTest, BackbeatSnareStaysAboveLayeredHandClap) {
   gen.generate(params_);
 
   const auto& track = gen.getSong().drums();
-  const auto& sections = gen.getSong().arrangement().sections();
-
-  bool checked_pair = false;
-  for (const auto& sec : sections) {
-    if (sec.type != SectionType::Chorus) {
-      continue;
-    }
-
-    std::map<Tick, uint8_t> snare_by_tick;
-    std::map<Tick, uint8_t> clap_by_tick;
-    for (const auto& note : track.notes()) {
-      if (note.start_tick < sec.start_tick || note.start_tick >= sec.endTick()) {
-        continue;
-      }
-      if (note.note == SNARE) {
-        snare_by_tick[note.start_tick] = note.velocity;
-      } else if (note.note == HANDCLAP) {
-        clap_by_tick[note.start_tick] = note.velocity;
-      }
-    }
-
-    for (const auto& [tick, clap_velocity] : clap_by_tick) {
-      auto snare_it = snare_by_tick.find(tick);
-      ASSERT_NE(snare_it, snare_by_tick.end())
-          << "Layered hand clap should share a backbeat with snare at tick " << tick;
-      EXPECT_GT(snare_it->second, clap_velocity)
-          << "Backbeat snare should lead layered hand clap at tick " << tick;
-      checked_pair = true;
-    }
+  std::set<Tick> snare_ticks;
+  for (const auto& note : track.notes()) {
+    if (note.note == SNARE) snare_ticks.insert(note.start_tick);
   }
 
-  EXPECT_TRUE(checked_pair) << "StraightPop Chorus should layer hand clap with snare";
+  int chorus_claps = 0;
+  for (const auto& sec : gen.getSong().arrangement().sections()) {
+    if (sec.type != SectionType::Chorus) continue;
+    for (const auto& note : track.notes()) {
+      if (note.note != HANDCLAP) continue;
+      if (note.start_tick < sec.start_tick || note.start_tick >= sec.endTick()) continue;
+      ++chorus_claps;
+      EXPECT_EQ(snare_ticks.count(note.start_tick), 1u)
+          << "Hand clap without a snare at tick " << note.start_tick;
+    }
+  }
+  EXPECT_GT(chorus_claps, 0) << "StraightPop chorus should layer a hand clap";
+}
+
+/// Every velocity the auxiliary percussion writer gives @p voice over seeded bars and densities.
+std::vector<uint8_t> writtenPercussionVelocities(uint8_t voice) {
+  const drums::PercussionConfig config{true, false, true, false};
+  const drums::GrooveGrid grid;
+  std::vector<uint8_t> velocities;
+  std::mt19937 rng(7);
+  MidiTrack track;
+  for (int bar = 0; bar < 64; ++bar) {
+    drums::generateAuxPercussionForBar(track, bar * TICKS_PER_BAR, config, DrumRole::Full, rng, 120,
+                                       grid);
+  }
+  for (const auto& note : track.notes()) {
+    if (note.note == voice) velocities.push_back(note.velocity);
+  }
+  return velocities;
+}
+
+TEST(DrumsPercussionWriterTest, HandClapVelocityIsThePieceConstant) {
+  const auto velocities = writtenPercussionVelocities(HANDCLAP);
+  ASSERT_FALSE(velocities.empty());
+  for (uint8_t velocity : velocities) EXPECT_EQ(velocity, drumVelocity(HANDCLAP));
 }
 
 TEST_F(DrumsTest, CalmMoodsHaveMinimalExtraPercussion) {
@@ -1898,12 +1648,10 @@ TEST_F(DrumsTest, PercussionDisabledForBackgroundMotif) {
   EXPECT_EQ(clap_count, 0) << "BackgroundMotif should have no hand clap";
 }
 
-// The writer keeps the tambourine inside its range at any density.
-TEST(DrumsPercussionWriterTest, TambourineVelocityRange) {
+TEST(DrumsPercussionWriterTest, TambourineVelocityIsThePieceConstant) {
   const auto velocities = writtenPercussionVelocities(TAMBOURINE);
   ASSERT_FALSE(velocities.empty());
-  EXPECT_EQ(*std::min_element(velocities.begin(), velocities.end()), 40);
-  EXPECT_EQ(*std::max_element(velocities.begin(), velocities.end()), 90);
+  for (uint8_t velocity : velocities) EXPECT_EQ(velocity, drumVelocity(TAMBOURINE));
 }
 
 TEST_F(DrumsTest, EnergeticMoodHasAllThreeInChorus) {
@@ -2245,20 +1993,6 @@ TEST_F(DrumsTest, ChorusHasMoreOpenHiHatThanVerse) {
   }
 }
 
-TEST(DrumsHiHatTest, FootHiHatVelocityInExpectedRange) {
-  // The writer's range; the kit's section dynamics scale it afterwards.
-  std::mt19937 rng(42);
-  uint8_t lowest = 127;
-  uint8_t highest = 0;
-  for (int draw = 0; draw < 2000; ++draw) {
-    const uint8_t velocity = drums::getFootHiHatVelocity(rng);
-    lowest = std::min(lowest, velocity);
-    highest = std::max(highest, velocity);
-  }
-  EXPECT_EQ(lowest, drums::FHH_VEL_MIN);
-  EXPECT_EQ(highest, drums::FHH_VEL_MAX);
-}
-
 TEST_F(DrumsTest, OpenHiHatDoesNotOverlapCrash) {
   params_.seed = 42;
   params_.mood = Mood::ElectroPop;
@@ -2423,14 +2157,14 @@ TEST_F(DrumsTest, BridgeCrossStickDoesNotLayerFullSnare) {
   std::mt19937 rng(42);
 
   const drums::GrooveGrid grid;
-  drums::BeatContext beat_ctx{
-      TICKS_PER_BEAT, 1, 90, SectionType::Bridge, Mood::StraightPop, 120, 0, 8, grid, rng};
+  drums::BeatContext beat_ctx{TICKS_PER_BEAT, 1,  SectionType::Bridge, Mood::StraightPop, 120, 0, 8,
+                              grid,           rng};
 
   drums::DrumSectionContext ctx;
   ctx.use_ride = true;
   ctx.hh_level = drums::HiHatLevel::Quarter;
 
-  drums::HiHatBeatParams hh_params{DrumRole::Full, 1.0f, false, 3, false};
+  drums::HiHatBeatParams hh_params{DrumRole::Full, false, 3, false};
   drums::generateHiHatForBeat(track, beat_ctx, ctx, hh_params);
 
   drums::SnareBeatParams snare_params{
@@ -2711,7 +2445,7 @@ TEST(DrumSwingConsistencyTest, AuxiliaryShakerUsesSharedSwingGrid) {
   grid.groove = DrumGrooveFeel::Swing;
   grid.swing_amount = 0.5f;
   grid.bpm = 120;
-  drums::generateAuxPercussionForBar(track, 0, config, DrumRole::Full, 1.0f, rng, 120, grid);
+  drums::generateAuxPercussionForBar(track, 0, config, DrumRole::Full, rng, 120, grid);
 
   bool found_first_swung_sixteenth = false;
   bool found_swung_eighth = false;
@@ -2743,9 +2477,8 @@ TEST(DrumSwingConsistencyTest, VocalSyncCallbackKicksUseSharedSwingGrid) {
 
   MidiTrack track;
   std::mt19937 rng(42);
-  auto callback = [](MidiTrack& target, Tick bar_start, Tick, const Section&, uint8_t velocity,
-                     std::mt19937&) {
-    drums::addDrumNote(target, bar_start + TICK_SIXTEENTH, TICK_EIGHTH, drums::BD, velocity);
+  auto callback = [](MidiTrack& target, Tick bar_start, Tick, const Section&, std::mt19937&) {
+    drums::addDrumNote(target, bar_start + TICK_SIXTEENTH, TICK_EIGHTH, drums::BD);
     return true;
   };
   drums::generateDrumsTrackImpl(track, song, params, rng, callback);
@@ -2932,8 +2665,7 @@ TEST_F(DrumsTest, SectionTimekeepingDeterministic) {
   EXPECT_EQ(chh1, chh2) << "Closed hi-hat count should be deterministic";
 }
 
-TEST_F(DrumsTest, ChorusRideVelocityInRange) {
-  // Ride cymbal velocity in Chorus should be within expected range
+TEST_F(DrumsTest, StraightPopChorusHasRideNotes) {
   params_.structure = StructurePattern::StandardPop;
   params_.mood = Mood::StraightPop;
   params_.seed = 42;
@@ -2944,17 +2676,17 @@ TEST_F(DrumsTest, ChorusRideVelocityInRange) {
   const auto& track = gen.getSong().drums();
   const auto& sections = gen.getSong().arrangement().sections();
 
+  int chorus_ride_count = 0;
   for (const auto& sec : sections) {
-    if (sec.type == SectionType::Chorus) {
-      Tick sec_end = sec.endTick();
-      for (const auto& note : track.notes()) {
-        if (note.note == RIDE && note.start_tick >= sec.start_tick && note.start_tick < sec_end) {
-          EXPECT_GE(note.velocity, 20) << "Ride velocity too low at tick " << note.start_tick;
-          EXPECT_LE(note.velocity, 127) << "Ride velocity too high at tick " << note.start_tick;
-        }
+    if (sec.type != SectionType::Chorus) continue;
+    for (const auto& note : track.notes()) {
+      if (note.note == RIDE && note.start_tick >= sec.start_tick &&
+          note.start_tick < sec.endTick()) {
+        ++chorus_ride_count;
       }
     }
   }
+  EXPECT_GT(chorus_ride_count, 0) << "A StraightPop chorus should have ride notes";
 }
 
 // ============================================================================
@@ -3078,82 +2810,6 @@ TEST_F(DrumsTest, PreChorusBreakOnlyTakesTheLastBeat) {
     }
   }
   EXPECT_GT(on_entry, 0) << "The chorus has to answer the hold";
-}
-
-// ============================================================================
-// Ghost Note Velocity Contextualization Tests
-// ============================================================================
-
-TEST(GhostVelocityTest, MultiplierStaysBelowTheBackbeatForEverySection) {
-  // A ghost is the section velocity scaled by this multiplier (with up to 15%
-  // variation), so it sits below the backbeat, which is the section velocity
-  // plus an accent.
-  int checked = 0;
-  for (SectionType section :
-       {SectionType::Intro, SectionType::A, SectionType::B, SectionType::Chorus,
-        SectionType::Bridge, SectionType::Interlude, SectionType::Outro, SectionType::Chant,
-        SectionType::MixBreak, SectionType::Drop}) {
-    for (int beat_position = 0; beat_position < 4; ++beat_position) {
-      for (bool after_snare : {false, true}) {
-        const float multiplier = drums::getGhostVelocity(section, beat_position, after_snare);
-        EXPECT_GE(multiplier, 0.25f);
-        EXPECT_LE(multiplier, 0.65f);
-        EXPECT_LT(multiplier * 1.15f, 0.8f);
-        ++checked;
-      }
-    }
-  }
-  EXPECT_EQ(checked, 80);
-}
-
-TEST_F(DrumsTest, GhostNotesHaveContextDependentVelocity) {
-  // Ghost notes should have valid velocities in the appropriate range
-  // The getGhostVelocity function provides context-dependent velocities
-  // (35-55% of base velocity depending on section)
-  params_.structure = StructurePattern::FullPop;  // Has both A and Chorus
-  params_.mood = Mood::CityPop;                   // CityPop has good ghost notes
-  params_.seed = 100;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().drums();
-  const auto& sections = gen.getSong().arrangement().sections();
-
-  // Collect ghost velocities (snare notes with lower velocity)
-  std::vector<uint8_t> all_ghosts;
-  int ghosts_in_a = 0;
-  int ghosts_in_chorus = 0;
-
-  for (const auto& section : sections) {
-    Tick section_end = section.endTick();
-    for (const auto& note : track.notes()) {
-      if (note.start_tick >= section.start_tick && note.start_tick < section_end) {
-        // Ghost notes are snares with low velocity (< 65)
-        if (note.note == SNARE && note.velocity < 65 && note.velocity >= 20) {
-          all_ghosts.push_back(note.velocity);
-          if (section.type == SectionType::A) {
-            ghosts_in_a++;
-          } else if (section.type == SectionType::Chorus) {
-            ghosts_in_chorus++;
-          }
-        }
-      }
-    }
-  }
-
-  ASSERT_FALSE(all_ghosts.empty()) << "CityPop should produce contextual ghost notes";
-  uint8_t min_vel = *std::min_element(all_ghosts.begin(), all_ghosts.end());
-  uint8_t max_vel = *std::max_element(all_ghosts.begin(), all_ghosts.end());
-
-  EXPECT_GE(min_vel, 20u) << "Ghost velocity too low";
-  EXPECT_LE(max_vel, 65u) << "Ghost velocity too high (should be softer than accents)";
-  if (all_ghosts.size() > 5) {
-    EXPECT_GT(max_vel - min_vel, 5u) << "Ghost notes should have velocity variation";
-  }
-
-  EXPECT_GT(ghosts_in_a + ghosts_in_chorus, 0)
-      << "Ghost notes should appear in A or Chorus sections";
 }
 
 // ============================================================================
@@ -3488,12 +3144,11 @@ TEST(DrumTrackRegressionTest, VocalSyncProbabilityDoesNotAlsoAttenuateVelocity) 
   for (uint32_t seed = 1; seed <= 32 && !observed_kick; ++seed) {
     MidiTrack track;
     std::mt19937 rng(seed);
-    callback(track, 0, TICKS_PER_BAR, section, 100, rng);
+    callback(track, 0, TICKS_PER_BAR, section, rng);
     for (const auto& note : track.notes()) {
       if (note.note != KICK) continue;
       observed_kick = true;
-      EXPECT_EQ(note.velocity, 85u)
-          << "The 25% probability must not be multiplied into an accepted kick velocity";
+      EXPECT_EQ(note.velocity, drumVelocity(KICK));
     }
   }
   EXPECT_TRUE(observed_kick) << "At least one deterministic trial should pass the Ambient roll";

@@ -20,6 +20,7 @@
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
 #include "core/song.h"
+#include "core/track_velocity.h"
 #include "core/types.h"
 #include "test_support/generator_test_fixture.h"
 #include "test_support/stub_harmony_context.h"
@@ -260,25 +261,16 @@ TEST_F(BassTest, BassHasCharacteristicIntervals) {
       << "Bass should use characteristic intervals (octave and/or fifth) across seeds";
 }
 
-TEST_F(BassTest, BassVelocityDynamics) {
+TEST_F(BassTest, BassVelocityIsTheTrackConstant) {
   params_.seed = 100;
 
   Generator gen;
   gen.generate(params_);
 
   const auto& track = gen.getSong().bass();
-
-  std::vector<uint8_t> velocities;
+  ASSERT_FALSE(track.notes().empty());
   for (const auto& note : track.notes()) {
-    velocities.push_back(note.velocity);
-  }
-
-  if (velocities.size() > 5) {
-    uint8_t min_vel = *std::min_element(velocities.begin(), velocities.end());
-    uint8_t max_vel = *std::max_element(velocities.begin(), velocities.end());
-
-    // Should have some velocity range
-    EXPECT_GE(max_vel - min_vel, 5) << "Bass should have velocity dynamics";
+    EXPECT_EQ(note.velocity, kBassVelocity);
   }
 }
 
@@ -577,102 +569,6 @@ TEST_F(BassTest, NostalgicMoodUsesWalkingBass) {
 // Ghost Note Tests
 // ============================================================================
 
-TEST_F(BassTest, GroovePatternHasGhostNotes) {
-  // CityPop mood uses Jazz genre which selects Groove pattern for verse/chorus.
-  // Pattern selection is random (1 of 3 per section), so try multiple seeds
-  // to ensure at least one triggers Groove pattern with ghost notes.
-  // Ghost notes have velocity 25-35; post-processing humanization adds +-8,
-  // so check for velocity <= 43 (35+8) to account for that.
-  params_.mood = Mood::CityPop;
-  params_.drums_enabled = true;
-
-  int total_ghost_count = 0;
-  for (uint32_t seed = 1; seed <= 20; ++seed) {
-    params_.seed = seed;
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& track = gen.getSong().bass();
-    for (const auto& note : track.notes()) {
-      if (note.velocity <= 43) {
-        total_ghost_count++;
-      }
-    }
-  }
-
-  // Across 20 seeds with CityPop (Jazz genre), Groove pattern should appear
-  // in at least some sections, producing ghost notes
-  EXPECT_GT(total_ghost_count, 0)
-      << "Groove pattern should produce ghost notes across multiple seeds";
-}
-
-// The Aggressive bar is sixteen sixteenths: the beats accented, the other eighths
-// at the section's level and the odd sixteenths under them.
-TEST(BassAggressiveWriterTest, AccentsItsBeatsOverItsEighthsOverItsWeakSixteenths) {
-  constexpr uint8_t kC3 = 48;
-  test::StubHarmonyContext harmony;
-  MidiTrack track;
-  generateBassBar(track, 0, kC3, kC3, kC3, 0, BassPattern::Aggressive, SectionType::Chorus,
-                  Mood::StraightPop, false, harmony);
-
-  std::map<int, uint8_t> velocity_at;
-  for (const auto& note : track.notes()) {
-    velocity_at[static_cast<int>(note.start_tick / TICK_SIXTEENTH)] = note.velocity;
-  }
-  ASSERT_EQ(velocity_at.size(), 16u);
-  for (int beat = 0; beat < 16; beat += 4) {
-    EXPECT_GT(velocity_at[beat], velocity_at[beat + 2]) << "sixteenth " << beat;
-    EXPECT_GT(velocity_at[beat + 2], velocity_at[beat + 1]) << "sixteenth " << beat + 1;
-    EXPECT_GT(velocity_at[beat + 2], velocity_at[beat + 3]) << "sixteenth " << beat + 3;
-  }
-}
-
-TEST_F(BassTest, GhostNotesOnWeakSixteenthPositions) {
-  // Ghost notes should originally be placed on odd 16th positions.
-  // Post-processing micro-timing offsets shift bass notes by +4 ticks,
-  // so we check with a small tolerance. Notes with very low velocity (<= 43)
-  // that are near odd 16th positions are likely ghost notes.
-  params_.mood = Mood::CityPop;  // Groove pattern
-  params_.drums_enabled = true;
-
-  constexpr Tick SIXTEENTH = TICKS_PER_BEAT / 4;  // 120 ticks
-  constexpr Tick TIMING_TOLERANCE = 20;           // Account for micro-timing humanization
-
-  bool found_ghost = false;
-  for (uint32_t seed = 1; seed <= 20; ++seed) {
-    params_.seed = seed;
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& track = gen.getSong().bass();
-    for (const auto& note : track.notes()) {
-      // Ghost notes originally 25-35 vel, humanization can add +-8
-      if (note.velocity <= 43 && note.velocity > 0) {
-        found_ghost = true;
-        // Check if the note is near an odd 16th position (with timing tolerance)
-        Tick pos_in_bar = note.start_tick % TICKS_PER_BAR;
-        // Find nearest 16th position
-        int nearest_16th = static_cast<int>((pos_in_bar + SIXTEENTH / 2) / SIXTEENTH);
-        Tick nearest_16th_tick = static_cast<Tick>(nearest_16th) * SIXTEENTH;
-        Tick diff = (pos_in_bar > nearest_16th_tick) ? (pos_in_bar - nearest_16th_tick)
-                                                     : (nearest_16th_tick - pos_in_bar);
-
-        // If within tolerance of the 16th grid, check it was an odd position
-        if (diff <= TIMING_TOLERANCE) {
-          // Odd 16th positions: 1, 3, 5, 7, 9, 11, 13, 15
-          // (but also allow even due to post-processing shifts)
-          // Just verify it's on the 16th grid (within tolerance)
-          EXPECT_LE(diff, TIMING_TOLERANCE) << "Low-velocity note at tick " << note.start_tick
-                                            << " is not near any 16th position";
-        }
-      }
-    }
-    if (found_ghost) break;
-  }
-  // At least some low-velocity notes should exist across seeds
-  EXPECT_TRUE(found_ghost) << "Expected to find ghost notes across 20 seeds";
-}
-
 TEST_F(BassTest, GhostNotesDeterministicWithSeed) {
   // Same seed should produce identical ghost notes
   params_.mood = Mood::CityPop;
@@ -695,108 +591,6 @@ TEST_F(BassTest, GhostNotesDeterministicWithSeed) {
     EXPECT_EQ(track1.notes()[idx].velocity, track2.notes()[idx].velocity)
         << "Ghost note velocity mismatch at index " << idx;
   }
-}
-
-TEST_F(BassTest, GhostNotesDoNotOverlapMainNotes) {
-  // Ghost notes should not overlap with existing main pattern notes at creation time.
-  // Post-processing humanization may introduce minor overlaps (micro-timing shifts),
-  // so we use a small tolerance for near-overlaps.
-  params_.mood = Mood::CityPop;
-  params_.seed = 42;
-  params_.drums_enabled = true;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().bass();
-  const auto& notes = track.notes();
-
-  // Count significant overlaps (more than humanization tolerance)
-  constexpr Tick OVERLAP_TOLERANCE = 20;  // Micro-timing humanization tolerance
-  int significant_overlaps = 0;
-
-  for (size_t idx = 0; idx < notes.size(); ++idx) {
-    for (size_t jdx = idx + 1; jdx < notes.size(); ++jdx) {
-      Tick idx_end = notes[idx].start_tick + notes[idx].duration;
-      Tick jdx_end = notes[jdx].start_tick + notes[jdx].duration;
-
-      // Two notes overlap if one starts while the other is still sounding
-      bool overlaps = (notes[idx].start_tick < jdx_end) && (notes[jdx].start_tick < idx_end);
-
-      if (overlaps) {
-        // Calculate overlap amount
-        Tick overlap_start = std::max(notes[idx].start_tick, notes[jdx].start_tick);
-        Tick overlap_end = std::min(idx_end, jdx_end);
-        Tick overlap_amount = (overlap_end > overlap_start) ? (overlap_end - overlap_start) : 0;
-
-        // Only count significant overlaps (beyond humanization tolerance)
-        if (overlap_amount > OVERLAP_TOLERANCE) {
-          bool idx_is_ghost = (notes[idx].velocity <= 43);
-          bool jdx_is_ghost = (notes[jdx].velocity <= 43);
-          if (idx_is_ghost || jdx_is_ghost) {
-            significant_overlaps++;
-          }
-        }
-      }
-    }
-  }
-
-  // Allow overlaps from articulation processing (legato extends notes by 10 ticks)
-  // and edge cases. With articulation post-processing, some overlaps are expected.
-  EXPECT_LE(significant_overlaps, 20) << "Too many ghost note overlaps with main notes";
-}
-
-TEST_F(BassTest, GhostNotesInBassRange) {
-  // Ghost notes should be in valid bass range.
-  // Ghost notes originally 25-35 vel, humanization can add +-8, so check vel <= 43.
-  params_.mood = Mood::CityPop;
-  params_.drums_enabled = true;
-
-  for (uint32_t seed = 1; seed <= 10; ++seed) {
-    params_.seed = seed;
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& track = gen.getSong().bass();
-    for (const auto& note : track.notes()) {
-      if (note.velocity <= 43) {
-        EXPECT_GE(note.note, test::kBassLow) << "Ghost note pitch " << static_cast<int>(note.note)
-                                             << " below bass range (seed=" << seed << ")";
-        EXPECT_LE(note.note, test::kBassHigh) << "Ghost note pitch " << static_cast<int>(note.note)
-                                              << " above bass range (seed=" << seed << ")";
-      }
-    }
-  }
-}
-
-TEST_F(BassTest, WholeNotePatternNoGhostNotes) {
-  // Patterns other than Groove/Aggressive should NOT have ghost notes
-  // Ballad mood uses Ballad genre -> WholeNote/RootFifth patterns
-  params_.mood = Mood::Ballad;
-  params_.seed = 42;
-  params_.drums_enabled = true;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().bass();
-  ASSERT_FALSE(track.notes().empty());
-
-  int ghost_count = 0;
-  for (const auto& note : track.notes()) {
-    if (note.velocity >= 25 && note.velocity <= 35) {
-      ghost_count++;
-    }
-  }
-
-  // Ballad pattern should not intentionally add ghost notes (via addBassGhostNotes).
-  // However, some notes may have low velocity (25-35) due to dynamics processing
-  // (velocity curves, section multipliers, 16th-note micro-dynamics, etc.).
-  // With articulation post-processing, more notes may have adjusted velocities.
-  // We allow a reasonable tolerance. Note: addBassGhostNotes would add many ghost notes
-  // (40% chance per odd 16th position), so a very high count (100+) would indicate
-  // intentional ghost notes.
-  EXPECT_LE(ghost_count, 50) << "Ballad pattern should not intentionally add many ghost notes";
 }
 
 // ============================================================================
@@ -955,8 +749,7 @@ TEST_F(BassTest, PedalToneRhythmIsSparse) {
       << "PedalTone should produce two tonic half notes in an intro bar across 10 seeds";
 }
 
-TEST_F(BassTest, PedalToneVelocityRange) {
-  // PedalTone velocity should be in a consistent range (80-100 typical).
+TEST_F(BassTest, PedalToneIntroHasNotesInsideTheSection) {
   params_.mood = Mood::Ballad;
   params_.structure = StructurePattern::BuildUp;
   params_.seed = 42;
@@ -966,26 +759,17 @@ TEST_F(BassTest, PedalToneVelocityRange) {
   gen.generate(params_);
 
   const auto& track = gen.getSong().bass();
-  const auto& arrangement = gen.getSong().arrangement();
-
-  for (const auto& section : arrangement.sections()) {
+  for (const auto& section : gen.getSong().arrangement().sections()) {
     if (section.type != SectionType::Intro) continue;
 
-    Tick sec_start = section.start_tick;
-    Tick sec_end = section.endTick();
-
+    int notes_in_intro = 0;
     for (const auto& note : track.notes()) {
-      if (note.start_tick >= sec_start && note.start_tick < sec_end) {
-        // Pedal tone velocity should be moderate to strong (not ghost notes)
-        // Allow tolerance for post-processing humanization (velocity +-12),
-        // dynamics processing (section multipliers, velocity curves), and
-        // beat-level micro-dynamics (0.92 multiplier on weak beats)
-        // Threshold lowered to 30 after track generation order change
-        EXPECT_GE(note.velocity, 30) << "Pedal tone velocity too low at tick " << note.start_tick;
-        EXPECT_LE(note.velocity, 127) << "Pedal tone velocity too high at tick " << note.start_tick;
+      if (note.start_tick >= section.start_tick && note.start_tick < section.endTick()) {
+        ++notes_in_intro;
       }
     }
-    break;  // Only check first intro
+    EXPECT_GT(notes_in_intro, 0) << "The first intro should carry bass notes";
+    break;
   }
 }
 
@@ -1181,25 +965,6 @@ TEST_F(BassTest, BassNotesHaveValidDuration) {
   }
 }
 
-TEST_F(BassTest, BassVelocityVariation) {
-  // Bass should have velocity variation (accents, normal, weak)
-  params_.seed = 100;
-  params_.mood = Mood::EnergeticDance;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().bass();
-
-  std::set<uint8_t> velocities;
-  for (const auto& note : track.notes()) {
-    velocities.insert(note.velocity);
-  }
-
-  // Should have more than 3 different velocity levels
-  EXPECT_GT(velocities.size(), 3u) << "Bass should have velocity variation";
-}
-
 // ============================================================================
 // Section Density Tests
 // ============================================================================
@@ -1316,50 +1081,6 @@ TEST_F(BassTest, WholeNoteBalladHasLegato) {
                           << " of the space between onsets, LightRock " << rock;
 }
 
-TEST_F(BassTest, Beat1HasAccent) {
-  // First beat of each bar should have accent (higher velocity)
-
-  params_.mood = Mood::StraightPop;
-  params_.structure = StructurePattern::StandardPop;
-  params_.seed = 42;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().bass();
-
-  // Collect velocities at beat 1 vs other beats
-  std::vector<uint8_t> beat1_velocities;
-  std::vector<uint8_t> other_velocities;
-
-  for (const auto& note : track.notes()) {
-    Tick pos_in_bar = note.start_tick % TICKS_PER_BAR;
-
-    // Beat 1: very near bar start (within 16th note tolerance)
-    if (pos_in_bar < TICKS_PER_BEAT / 4) {
-      beat1_velocities.push_back(note.velocity);
-    } else if (pos_in_bar > TICKS_PER_BEAT) {  // Skip beat 1.5 area
-      other_velocities.push_back(note.velocity);
-    }
-  }
-
-  if (beat1_velocities.size() >= 5 && other_velocities.size() >= 5) {
-    // Calculate averages
-    auto calcAvg = [](const std::vector<uint8_t>& vec) -> double {
-      double total = 0;
-      for (uint8_t val : vec) total += val;
-      return total / vec.size();
-    };
-
-    double avg_beat1 = calcAvg(beat1_velocities);
-    double avg_other = calcAvg(other_velocities);
-
-    // Beat 1 should have higher velocity due to accent
-    EXPECT_GT(avg_beat1, avg_other) << "Beat 1 should have accent (higher velocity): "
-                                    << "beat1=" << avg_beat1 << ", other=" << avg_other;
-  }
-}
-
 TEST_F(BassTest, ArticulationPreservesMinimumDuration) {
   // Even with staccato, notes should have minimum playable duration
 
@@ -1378,56 +1099,6 @@ TEST_F(BassTest, ArticulationPreservesMinimumDuration) {
     EXPECT_GE(note.duration, MIN_DURATION)
         << "Bass note duration should be at least " << MIN_DURATION << " ticks "
         << "(got " << note.duration << " at tick " << note.start_tick << ")";
-  }
-}
-
-TEST_F(BassTest, VelocityVariationAcrossPatterns) {
-  // Different patterns should have different velocity characteristics
-
-  params_.structure = StructurePattern::FullPop;
-  params_.seed = 100;
-
-  // Generate with different moods to get different patterns
-  std::map<std::string, double> mood_velocity_ranges;
-
-  for (auto mood : {Mood::Ballad, Mood::EnergeticDance, Mood::CityPop}) {
-    params_.mood = mood;
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& track = gen.getSong().bass();
-
-    if (track.notes().size() < 10) continue;
-
-    std::vector<uint8_t> velocities;
-    for (const auto& note : track.notes()) {
-      velocities.push_back(note.velocity);
-    }
-
-    uint8_t min_vel = *std::min_element(velocities.begin(), velocities.end());
-    uint8_t max_vel = *std::max_element(velocities.begin(), velocities.end());
-
-    std::string mood_name;
-    switch (mood) {
-      case Mood::Ballad:
-        mood_name = "Ballad";
-        break;
-      case Mood::EnergeticDance:
-        mood_name = "EnergeticDance";
-        break;
-      case Mood::CityPop:
-        mood_name = "CityPop";
-        break;
-      default:
-        mood_name = "Unknown";
-        break;
-    }
-    mood_velocity_ranges[mood_name] = max_vel - min_vel;
-  }
-
-  // Each mood should have some velocity range (dynamics)
-  for (const auto& [mood_name, range] : mood_velocity_ranges) {
-    EXPECT_GT(range, 5) << mood_name << " should have velocity variation (range=" << range << ")";
   }
 }
 
@@ -1540,40 +1211,6 @@ TEST_F(BassTest, SlapPopViaHintProducesNotes) {
   EXPECT_TRUE(found_hint) << "Expected at least one section with bass_style_hint > 0";
 }
 
-TEST_F(BassTest, SlapPopHasVelocityVariation) {
-  // SlapPop pattern has slap (+20 vel), ghost (-30 vel), pop (+10 vel)
-  // This should produce significant velocity variation
-  params_.blueprint_id = 4;
-  params_.mood = Mood::StraightPop;
-  params_.seed = 42;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& bass = gen.getSong().bass();
-  const auto& sections = gen.getSong().arrangement().sections();
-
-  for (const auto& sec : sections) {
-    if (sec.bass_style_hint == 16) {  // SlapPop hint
-      uint8_t min_vel = 127, max_vel = 0;
-      int count = 0;
-      for (const auto& note : bass.notes()) {
-        if (note.start_tick >= sec.start_tick && note.start_tick < sec.endTick()) {
-          min_vel = std::min(min_vel, static_cast<uint8_t>(note.velocity));
-          max_vel = std::max(max_vel, static_cast<uint8_t>(note.velocity));
-          count++;
-        }
-      }
-      if (count > 3) {
-        EXPECT_GT(max_vel - min_vel, 15)
-            << "SlapPop should have velocity variation >15 (slap vs ghost), got "
-            << (max_vel - min_vel);
-      }
-      break;
-    }
-  }
-}
-
 // A bass line is one voice: whatever figure a pattern writes, a note is over by
 // the time the next one is struck, and no two are struck together. Asked of
 // every pattern over a bar and the one after it, with and without a chord
@@ -1589,37 +1226,34 @@ TEST(BassBarWriterTest, NoPatternWritesANoteThatRingsIntoTheNextOne) {
     for (int8_t next_degree : {int8_t{0}, int8_t{1}, int8_t{3}, int8_t{4}, int8_t{5}}) {
       for (SectionType section : {SectionType::Intro, SectionType::A, SectionType::B,
                                   SectionType::Chorus, SectionType::Bridge, SectionType::Outro}) {
-        for (Mood mood : {Mood::StraightPop, Mood::Ballad, Mood::EnergeticDance, Mood::LightRock,
-                          Mood::ElectroPop}) {
-          for (bool steady_cell : {false, true}) {
-            for (bool is_last_bar : {false, true}) {
-              test::StubHarmonyContext harmony;
-              harmony.setChordDegree(kTonic);
-              harmony.setAllPitchesSafe(true);
-              MidiTrack track;
-              const uint8_t next_root = getBassRoot(next_degree);
-              generateBassBar(track, 0, root, root, next_root, next_degree, pattern, section, mood,
-                              is_last_bar, harmony, nullptr, steady_cell);
-              harmony.setChordDegree(next_degree);
-              generateBassBar(track, TICKS_PER_BAR, next_root, next_root, root, kTonic, pattern,
-                              section, mood, false, harmony, nullptr, steady_cell);
+        for (bool steady_cell : {false, true}) {
+          for (bool is_last_bar : {false, true}) {
+            test::StubHarmonyContext harmony;
+            harmony.setChordDegree(kTonic);
+            harmony.setAllPitchesSafe(true);
+            MidiTrack track;
+            const uint8_t next_root = getBassRoot(next_degree);
+            generateBassBar(track, 0, root, root, next_root, next_degree, pattern, section,
+                            is_last_bar, harmony, nullptr, steady_cell);
+            harmony.setChordDegree(next_degree);
+            generateBassBar(track, TICKS_PER_BAR, next_root, next_root, root, kTonic, pattern,
+                            section, false, harmony, nullptr, steady_cell);
 
-              std::vector<NoteEvent> notes(track.notes().begin(), track.notes().end());
-              std::sort(notes.begin(), notes.end(), [](const NoteEvent& a, const NoteEvent& b) {
-                return a.start_tick < b.start_tick;
-              });
-              for (size_t i = 0; i + 1 < notes.size(); ++i) {
-                ++pairs_checked;
-                ASSERT_NE(notes[i].start_tick, notes[i + 1].start_tick)
-                    << "pattern " << static_cast<int>(id) << ", next degree "
-                    << static_cast<int>(next_degree) << ", section " << static_cast<int>(section)
-                    << ": two notes are struck at tick " << notes[i].start_tick;
-                ASSERT_LE(notes[i].start_tick + notes[i].duration, notes[i + 1].start_tick)
-                    << "pattern " << static_cast<int>(id) << ", next degree "
-                    << static_cast<int>(next_degree) << ", section " << static_cast<int>(section)
-                    << ": the note at tick " << notes[i].start_tick << " is " << notes[i].duration
-                    << " long and the next is struck at " << notes[i + 1].start_tick;
-              }
+            std::vector<NoteEvent> notes(track.notes().begin(), track.notes().end());
+            std::sort(notes.begin(), notes.end(), [](const NoteEvent& a, const NoteEvent& b) {
+              return a.start_tick < b.start_tick;
+            });
+            for (size_t i = 0; i + 1 < notes.size(); ++i) {
+              ++pairs_checked;
+              ASSERT_NE(notes[i].start_tick, notes[i + 1].start_tick)
+                  << "pattern " << static_cast<int>(id) << ", next degree "
+                  << static_cast<int>(next_degree) << ", section " << static_cast<int>(section)
+                  << ": two notes are struck at tick " << notes[i].start_tick;
+              ASSERT_LE(notes[i].start_tick + notes[i].duration, notes[i + 1].start_tick)
+                  << "pattern " << static_cast<int>(id) << ", next degree "
+                  << static_cast<int>(next_degree) << ", section " << static_cast<int>(section)
+                  << ": the note at tick " << notes[i].start_tick << " is " << notes[i].duration
+                  << " long and the next is struck at " << notes[i + 1].start_tick;
             }
           }
         }
@@ -1642,34 +1276,31 @@ TEST(BassBarWriterTest, NoPatternLeavesBeatOneEmptyForMoreThanTwoBars) {
     size_t bars_written = 0;
     for (SectionType section : {SectionType::Intro, SectionType::A, SectionType::B,
                                 SectionType::Chorus, SectionType::Bridge, SectionType::Outro}) {
-      for (Mood mood : {Mood::StraightPop, Mood::Ballad, Mood::EnergeticDance, Mood::LightRock,
-                        Mood::ElectroPop}) {
-        for (bool steady_cell : {false, true}) {
-          test::StubHarmonyContext harmony;
-          harmony.setAllPitchesSafe(true);
-          MidiTrack track;
-          for (int bar = 0; bar < kBars; ++bar) {
-            harmony.setChordDegree(kDegrees[bar]);
-            const uint8_t root = getBassRoot(kDegrees[bar]);
-            generateBassBar(track, bar * TICKS_PER_BAR, root, root, getBassRoot(kDegrees[bar + 1]),
-                            kDegrees[bar + 1], pattern, section, mood, bar == kBars - 1, harmony,
-                            nullptr, steady_cell);
-          }
+      for (bool steady_cell : {false, true}) {
+        test::StubHarmonyContext harmony;
+        harmony.setAllPitchesSafe(true);
+        MidiTrack track;
+        for (int bar = 0; bar < kBars; ++bar) {
+          harmony.setChordDegree(kDegrees[bar]);
+          const uint8_t root = getBassRoot(kDegrees[bar]);
+          generateBassBar(track, bar * TICKS_PER_BAR, root, root, getBassRoot(kDegrees[bar + 1]),
+                          kDegrees[bar + 1], pattern, section, bar == kBars - 1, harmony, nullptr,
+                          steady_cell);
+        }
 
-          int run = 0;
-          for (int bar = 0; bar < kBars; ++bar) {
-            const Tick bar_start = bar * TICKS_PER_BAR;
-            bool struck = false;
-            for (const auto& note : track.notes()) {
-              struck = struck ||
-                       (note.start_tick >= bar_start && note.start_tick < bar_start + kOnTheBeat);
-            }
-            ++bars_written;
-            run = struck ? 0 : run + 1;
-            ASSERT_LE(run, 2) << "pattern " << static_cast<int>(id) << ", section "
-                              << static_cast<int>(section) << ": bar " << bar
-                              << " is the third in a row with no bass on its first beat";
+        int run = 0;
+        for (int bar = 0; bar < kBars; ++bar) {
+          const Tick bar_start = bar * TICKS_PER_BAR;
+          bool struck = false;
+          for (const auto& note : track.notes()) {
+            struck = struck ||
+                     (note.start_tick >= bar_start && note.start_tick < bar_start + kOnTheBeat);
           }
+          ++bars_written;
+          run = struck ? 0 : run + 1;
+          ASSERT_LE(run, 2) << "pattern " << static_cast<int>(id) << ", section "
+                            << static_cast<int>(section) << ": bar " << bar
+                            << " is the third in a row with no bass on its first beat";
         }
       }
     }
@@ -1682,8 +1313,8 @@ TEST(BassSlapPopWriterTest, EmitsOctaveDisplacement) {
   constexpr uint8_t kC3 = 48;
   test::StubHarmonyContext harmony;
   MidiTrack track;
-  generateBassBar(track, 0, kC3, kC3, kC3, 0, BassPattern::SlapPop, SectionType::Chorus,
-                  Mood::StraightPop, false, harmony);
+  generateBassBar(track, 0, kC3, kC3, kC3, 0, BassPattern::SlapPop, SectionType::Chorus, false,
+                  harmony);
 
   bool found_octave_displacement = false;
   for (const auto& note : track.notes()) {
@@ -1696,21 +1327,20 @@ TEST(BassSlapPopWriterTest, EmitsOctaveDisplacement) {
       << "SlapPop should emit a real octave displacement instead of repeating the root";
 }
 
-TEST(BassSlapPopWriterTest, KeepsTheOriginalFullBarCellTimingAndDynamics) {
+TEST(BassSlapPopWriterTest, KeepsTheOriginalFullBarCellTimingAndTheTrackVelocity) {
   constexpr uint8_t kC3 = 48;
   test::StubHarmonyContext harmony;
   MidiTrack track;
-  generateBassBar(track, 0, kC3, kC3, kC3, 0, BassPattern::SlapPop, SectionType::Chorus,
-                  Mood::StraightPop, false, harmony);
+  generateBassBar(track, 0, kC3, kC3, kC3, 0, BassPattern::SlapPop, SectionType::Chorus, false,
+                  harmony);
 
   const Tick expected_starts[] = {0, 240, 360, 480, 720, 960, 1200, 1320, 1440, 1680};
   const Tick expected_durations[] = {240, 60, 42, 60, 240, 240, 60, 42, 60, 240};
-  const uint8_t expected_velocities[] = {119, 69, 109, 69, 99, 114, 69, 109, 69, 99};
   ASSERT_EQ(track.notes().size(), 10u);
   for (size_t i = 0; i < track.notes().size(); ++i) {
     EXPECT_EQ(track.notes()[i].start_tick, expected_starts[i]) << "note " << i;
     EXPECT_EQ(track.notes()[i].duration, expected_durations[i]) << "note " << i;
-    EXPECT_EQ(track.notes()[i].velocity, expected_velocities[i]) << "note " << i;
+    EXPECT_EQ(track.notes()[i].velocity, kBassVelocity) << "note " << i;
   }
 }
 
@@ -1720,10 +1350,9 @@ TEST(BassHalfBarWriterTest, SlapPopUsesBothLiveChordCellsAndApproachesTheNextCho
   constexpr uint8_t kA2 = 45;
   SplitChordBassHarmony harmony;
   MidiTrack track;
-  generateBassHalfBar(track, 0, kC3, kC3, SectionType::Chorus, Mood::StraightPop, true, harmony,
+  generateBassHalfBar(track, 0, kC3, kC3, SectionType::Chorus, true, harmony, BassPattern::SlapPop);
+  generateBassHalfBar(track, TICK_HALF, kG3, kG3, SectionType::Chorus, false, harmony,
                       BassPattern::SlapPop);
-  generateBassHalfBar(track, TICK_HALF, kG3, kG3, SectionType::Chorus, Mood::StraightPop, false,
-                      harmony, BassPattern::SlapPop);
 
   const auto note_at = [&track](Tick tick) -> const NoteEvent* {
     for (const auto& note : track.notes()) {
@@ -1772,8 +1401,7 @@ TEST(BassHalfBarWriterTest, UnsafeSlapPopGhostMayDropWhileMainCellRemains) {
   SplitChordBassHarmony harmony;
   harmony.rejectFirstGhost();
   MidiTrack track;
-  generateBassHalfBar(track, 0, kC3, kC3, SectionType::Chorus, Mood::StraightPop, true, harmony,
-                      BassPattern::SlapPop);
+  generateBassHalfBar(track, 0, kC3, kC3, SectionType::Chorus, true, harmony, BassPattern::SlapPop);
 
   const auto has_note_at = [&track](Tick tick) {
     return std::any_of(track.notes().begin(), track.notes().end(),
@@ -1789,8 +1417,8 @@ TEST(BassHalfBarWriterTest, TerminalNonTonicHalfDoesNotApproachPhantomTonic) {
   constexpr uint8_t kA2 = 45;
   SplitChordBassHarmony harmony(/*terminal_degree_is_phantom_tonic=*/true);
   MidiTrack track;
-  generateBassHalfBar(track, TICK_HALF, kA2, kA2, SectionType::Chorus, Mood::StraightPop, false,
-                      harmony, BassPattern::SlapPop);
+  generateBassHalfBar(track, TICK_HALF, kA2, kA2, SectionType::Chorus, false, harmony,
+                      BassPattern::SlapPop);
 
   const Tick final_offbeat = TICK_HALF + TICK_QUARTER + TICK_EIGHTH;
   auto note =
@@ -1808,8 +1436,7 @@ TEST(BassHalfBarWriterTest, SustainedPatternsKeepOneNotePerHalf) {
       test::StubHarmonyContext harmony;
       harmony.setAllPitchesSafe(true);
       MidiTrack track;
-      generateBassHalfBar(track, 0, kC3, kC3, SectionType::A, Mood::Ballad, first_half, harmony,
-                          pattern);
+      generateBassHalfBar(track, 0, kC3, kC3, SectionType::A, first_half, harmony, pattern);
       ASSERT_EQ(track.notes().size(), 1u)
           << "Pattern " << static_cast<int>(pattern) << " first_half=" << first_half;
       EXPECT_EQ(track.notes()[0].duration, TICK_HALF);
@@ -1824,9 +1451,8 @@ TEST(BassHalfBarWriterTest, PedalToneKeepsOnePitchClassAcrossASplitBar) {
     test::StubHarmonyContext harmony;
     harmony.setAllPitchesSafe(true);
     MidiTrack track;
-    generateBassHalfBar(track, 0, kC3, kC3, section, Mood::Ballad, true, harmony,
-                        BassPattern::PedalTone);
-    generateBassHalfBar(track, TICK_HALF, kG2, kG2, section, Mood::Ballad, false, harmony,
+    generateBassHalfBar(track, 0, kC3, kC3, section, true, harmony, BassPattern::PedalTone);
+    generateBassHalfBar(track, TICK_HALF, kG2, kG2, section, false, harmony,
                         BassPattern::PedalTone);
     ASSERT_EQ(track.notes().size(), 2u);
     EXPECT_EQ(track.notes()[0].note % 12, track.notes()[1].note % 12)
@@ -1840,8 +1466,7 @@ TEST(BassHalfBarWriterTest, DensePatternsKeepTheirPulse) {
   test::StubHarmonyContext harmony;
   harmony.setAllPitchesSafe(true);
   MidiTrack track;
-  generateBassHalfBar(track, 0, kC3, kC3, SectionType::Chorus, Mood::StraightPop, true, harmony,
-                      BassPattern::Driving);
+  generateBassHalfBar(track, 0, kC3, kC3, SectionType::Chorus, true, harmony, BassPattern::Driving);
   EXPECT_GE(track.notes().size(), 3u) << "A driving half bar keeps an 8th-note pulse";
 }
 

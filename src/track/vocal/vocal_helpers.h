@@ -157,16 +157,9 @@ float getConsecutiveSameNoteProb(SectionType type, const StyleMelodyParams& para
 bool sectionHasVocals(SectionType type);
 
 /**
- * @brief Apply velocity balance for track role.
- * @param notes Notes to modify (in-place)
- * @param scale Velocity scale factor
- */
-void applyVelocityBalance(std::vector<NoteEvent>& notes, float scale);
-
-/**
  * @brief Apply hook intensity at the section's hook points.
  *
- * Emphasizes the "money notes" with longer duration and higher velocity, at the
+ * Emphasizes the "money notes" with longer duration, at the
  * points the intensity's rung names: Light the chorus start, Normal also the
  * chorus midpoint where an eight-bar-or-longer chorus restates its head, Strong
  * and Maximum also the B-section start. A/Bridge heads are never hook points.

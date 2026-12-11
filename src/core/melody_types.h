@@ -192,10 +192,9 @@ struct MelodyTemplate {
 /// @brief Aux track configuration for sub-track generation.
 struct AuxConfig {
   AuxFunction function = AuxFunction::PulseLoop;  ///< Aux track function type
-  int8_t range_offset = 0;      ///< Offset from main melody range (negative = below)
-  int8_t range_width = 12;      ///< Range width (semitones)
-  float velocity_ratio = 0.7f;  ///< Velocity ratio vs main melody (0.5-0.8)
-  float density_ratio = 1.0f;   ///< Density ratio vs main melody
+  int8_t range_offset = 0;     ///< Offset from main melody range (negative = below)
+  int8_t range_width = 12;     ///< Range width (semitones)
+  float density_ratio = 1.0f;  ///< Density ratio vs main melody
 };
 
 /// @brief Hook intensity for controlling catchiness at key positions.

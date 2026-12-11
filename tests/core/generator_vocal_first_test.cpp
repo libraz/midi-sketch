@@ -6,11 +6,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <map>
+#include <vector>
 
 #include "core/generator.h"
 #include "core/json_helpers.h"
 #include "core/note_creator.h"
 #include "core/production_blueprint.h"
+#include "core/structure.h"
 #include "core/track_collision_detector.h"
 #include "core/types.h"
 #include "test_support/generator_test_fixture.h"
@@ -1009,35 +1012,79 @@ TEST_F(RhythmSyncVocalFirstTest, MotifPreservedDuringRegenerateAccompaniment) {
   EXPECT_EQ(gen.getSong().motifSeed(), original_motif_seed);
 }
 
-TEST_F(RhythmSyncVocalFirstTest, GenerateVocalAppliesDensityProgression) {
-  // Compare vocal-first vs a hypothetical no-progression baseline.
-  // We verify that density progression is applied by checking that at least
-  // one repeated section type has a later occurrence with boosted density
-  // relative to its base velocity (density_percent can be capped at 100,
-  // but base_velocity is always boosted by progression).
+namespace {
+
+std::vector<Section> sectionsWithDensity(const std::vector<SectionType>& types, uint8_t density) {
+  std::vector<Section> sections;
+  Tick bar = 0;
+  for (SectionType type : types) {
+    Section section(type);
+    section.bars = 4;
+    section.start_bar = bar;
+    section.density_percent = density;
+    bar += section.bars;
+    sections.push_back(section);
+  }
+  return sections;
+}
+
+}  // namespace
+
+// Occurrence n (0-based, counted per section type over the whole song) is scaled by 1 + 0.15 n
+// and capped at 100.
+TEST(DefaultSectionPlanDensityTest, RhythmSyncRaisesRepeatedSectionTypesAndCapsAtOneHundred) {
+  auto sections = sectionsWithDensity({SectionType::A, SectionType::Chorus, SectionType::A,
+                                       SectionType::Chorus, SectionType::A, SectionType::A},
+                                      71);
+  applyDefaultSectionPlan(sections, GenerationParadigm::RhythmSync);
+
+  // A: 71, 81 (81.65), 92 (92.3), 100 (102.95 capped); Chorus: 71, 81.
+  EXPECT_EQ(sections[0].density_percent, 71);
+  EXPECT_EQ(sections[2].density_percent, 81);
+  EXPECT_EQ(sections[4].density_percent, 92);
+  EXPECT_EQ(sections[5].density_percent, 100);
+  EXPECT_EQ(sections[1].density_percent, 71);
+  EXPECT_EQ(sections[3].density_percent, 81);
+}
+
+TEST(DefaultSectionPlanDensityTest, RhythmSyncKeepsAFullDensitySectionAtOneHundred) {
+  auto sections =
+      sectionsWithDensity({SectionType::Chorus, SectionType::Chorus, SectionType::Chorus}, 100);
+  applyDefaultSectionPlan(sections, GenerationParadigm::RhythmSync);
+  for (const auto& section : sections) EXPECT_EQ(section.density_percent, 100);
+}
+
+TEST(DefaultSectionPlanDensityTest, OtherParadigmsLeaveRepeatedSectionDensityAlone) {
+  for (GenerationParadigm paradigm :
+       {GenerationParadigm::Traditional, GenerationParadigm::MelodyDriven}) {
+    auto sections = sectionsWithDensity({SectionType::A, SectionType::A, SectionType::A}, 71);
+    applyDefaultSectionPlan(sections, paradigm);
+    for (const auto& section : sections) EXPECT_EQ(section.density_percent, 71);
+  }
+}
+
+// Through the generator, a later occurrence is never thinner than the first and some repeated
+// type ends denser; density never exceeds 100.
+TEST_F(RhythmSyncVocalFirstTest, GenerateVocalRaisesDensityAcrossRepeatedSectionTypes) {
   Generator gen;
   gen.generateVocal(params_);
 
   const auto& sections = gen.getSong().arrangement().sections();
   ASSERT_GT(sections.size(), 3u);
 
-  // Track base_velocity per section type occurrence
-  // applyDensityProgressionToSections boosts velocity by 3 per occurrence
-  std::map<SectionType, std::vector<uint8_t>> velocities_by_type;
+  std::map<SectionType, std::vector<uint8_t>> density_by_type;
   for (const auto& section : sections) {
-    velocities_by_type[section.type].push_back(section.base_velocity);
+    EXPECT_LE(section.density_percent, 100);
+    density_by_type[section.type].push_back(section.density_percent);
   }
 
-  // At least one section type should show velocity progression
   bool found_progression = false;
-  for (const auto& [type, velocities] : velocities_by_type) {
-    if (velocities.size() > 1 && velocities.back() > velocities.front()) {
-      found_progression = true;
-      break;
-    }
+  for (const auto& [type, densities] : density_by_type) {
+    if (densities.size() < 2) continue;
+    if (densities.back() > densities.front()) found_progression = true;
   }
   EXPECT_TRUE(found_progression)
-      << "RhythmSync density progression should boost base_velocity for repeated sections";
+      << "RhythmSync should raise density_percent for a repeated section type";
 }
 
 TEST_F(RhythmSyncVocalFirstTest, GenerateVocalClampsBpmWhenNotExplicit) {

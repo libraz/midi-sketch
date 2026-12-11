@@ -74,7 +74,7 @@ struct MotifParams {
   MotifMotion motion = MotifMotion::Stepwise;
   MotifRepeatScope repeat_scope = MotifRepeatScope::FullSong;
   bool octave_layering_chorus = true;  ///< Double at chorus
-  bool velocity_fixed = true;          ///< Fixed velocity (groove via drums)
+  bool velocity_fixed = true;          ///< Keeps the motif out of the exit patterns
   MotifRhythmTemplate rhythm_template = MotifRhythmTemplate::None;  ///< RhythmSync template
 
   /// Melodic freedom in RhythmSync mode (0.0-1.0).

@@ -33,12 +33,10 @@ namespace drums {
 /// @param bar_start Start tick of bar
 /// @param bar_end End tick of bar
 /// @param section Current section
-/// @param velocity Base velocity for kicks
 /// @param rng Random number generator
 /// @return true if kicks were added (no fallback needed), false for fallback pattern
-using VocalSyncCallback =
-    std::function<bool(MidiTrack& track, Tick bar_start, Tick bar_end, const Section& section,
-                       uint8_t velocity, std::mt19937& rng)>;
+using VocalSyncCallback = std::function<bool(MidiTrack& track, Tick bar_start, Tick bar_end,
+                                             const Section& section, std::mt19937& rng)>;
 
 /// @brief Parameters for drum track generation.
 struct DrumGenerationParams {
@@ -70,8 +68,7 @@ struct DrumSectionContext {
   DrumStyle style = DrumStyle::Standard;
   DrumGrooveFeel groove = DrumGrooveFeel::Swing;
   TimeFeel time_feel = TimeFeel::OnBeat;  ///< Feel shared by every voice in the section
-  float density_mult;
-  float density_scale = 1.0f;  ///< Note-density scale from the section density percent
+  float density_scale = 1.0f;             ///< Note-density scale from the section density percent
   bool add_crash_accent;
   bool use_ghost_notes;
   bool use_ride;
