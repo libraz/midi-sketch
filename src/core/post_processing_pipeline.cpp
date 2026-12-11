@@ -19,7 +19,6 @@
 #include "core/production_blueprint.h"
 #include "core/rng_util.h"
 #include "core/timing_constants.h"
-#include "core/velocity.h"
 
 namespace midisketch {
 
@@ -50,14 +49,6 @@ void PostProcessingPipeline::applyPostProcessingPipeline(const Context& ctx) {
   if (!ctx.params.motif.velocity_fixed) {
     tracks.push_back(&ctx.song.motif());
     track_roles.push_back(TrackRole::Motif);
-  }
-
-  // Phrase-end stretch for the vocal track to create natural exhale at phrase boundaries
-  // drive_feel affects duration stretch: laid-back = longer endings, aggressive = shorter
-  // A supplied vocal keeps its durations.
-  if (!ctx.song.vocalSupplied()) {
-    midisketch::applyPhraseEndStretch(ctx.song.vocal(), ctx.song.arrangement().sections(),
-                                      ctx.params.drive_feel);
   }
 
   // Transition effects.

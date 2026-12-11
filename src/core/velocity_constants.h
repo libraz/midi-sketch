@@ -1,6 +1,6 @@
 /**
  * @file velocity_constants.h
- * @brief Phrase length and syncopation constants used by velocity.cpp.
+ * @brief Syncopation constants used by velocity.cpp.
  */
 
 #ifndef MIDISKETCH_CORE_VELOCITY_CONSTANTS_H
@@ -8,9 +8,6 @@
 
 namespace midisketch {
 namespace velocity {
-
-/// Phrase length in bars for phrase-end detection.
-constexpr int kPhraseBars = 4;
 
 // ============================================================================
 // Syncopation Weights by Groove Feel

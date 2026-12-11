@@ -1,6 +1,6 @@
 /**
  * @file velocity_test.cpp
- * @brief Tests for phrase-end stretch, syncopation weights and drive mapping.
+ * @brief Tests for syncopation weights and drive mapping.
  */
 
 #include "core/velocity.h"
@@ -8,154 +8,9 @@
 #include <gtest/gtest.h>
 
 #include "core/melody_types.h"
-#include "core/midi_track.h"
 
 namespace midisketch {
 namespace {
-
-// ============================================================================
-// Phrase End Duration Stretch Tests
-// ============================================================================
-
-TEST(VelocityTest, ApplyPhraseEndStretch_EmptyTrack) {
-  MidiTrack track;
-  std::vector<Section> sections;
-
-  Section section(SectionType::A);
-  section.start_tick = 0;
-  section.bars = 4;
-  sections.push_back(section);
-
-  // Should not crash on empty track
-  applyPhraseEndStretch(track, sections);
-  EXPECT_TRUE(track.notes().empty());
-}
-
-TEST(VelocityTest, ApplyPhraseEndStretch_EmptySections) {
-  MidiTrack track;
-  track.addNote(NoteEventBuilder::create(0, 480, 60, 100));
-
-  std::vector<Section> sections;  // Empty
-
-  Tick initial_duration = track.notes()[0].duration;
-  // Should not crash on empty sections
-  applyPhraseEndStretch(track, sections);
-  EXPECT_EQ(track.notes()[0].duration, initial_duration);  // Unchanged
-}
-
-TEST(VelocityTest, ApplyPhraseEndStretch_DurationStretch) {
-  MidiTrack track;
-  std::vector<Section> sections;
-
-  Section section(SectionType::A);  // Base stretch 1.05
-  section.start_tick = 0;
-  section.bars = 4;
-  sections.push_back(section);
-
-  Tick initial_duration = 120;  // Ends before the phrase end, leaving room to stretch
-  // Add note near end of phrase (in the stretch region)
-  Tick stretch_note_tick = 4 * TICKS_PER_BAR - TICKS_PER_BEAT / 2;
-  track.addNote(NoteEventBuilder::create(stretch_note_tick, initial_duration, 60, 100));
-
-  applyPhraseEndStretch(track, sections);
-
-  // Duration should be stretched (increased)
-  EXPECT_GT(track.notes()[0].duration, initial_duration)
-      << "Duration should be stretched at phrase end";
-  // Stretch should be moderate (1.0x to 1.1x)
-  EXPECT_LE(track.notes()[0].duration, static_cast<Tick>(initial_duration * 1.1f))
-      << "Stretch should not exceed 10%";
-}
-
-TEST(VelocityTest, ApplyPhraseEndStretch_BridgeSectionStrongerStretch) {
-  MidiTrack track;
-  std::vector<Section> sections;
-
-  Section section(SectionType::Bridge);  // Stronger stretch (1.08)
-  section.start_tick = 0;
-  section.bars = 4;
-  sections.push_back(section);
-
-  Tick initial_duration = 120;  // Ends before the phrase end, leaving room to stretch
-  Tick stretch_note_tick = 4 * TICKS_PER_BAR - TICKS_PER_BEAT / 2;
-  track.addNote(NoteEventBuilder::create(stretch_note_tick, initial_duration, 60, 100));
-
-  applyPhraseEndStretch(track, sections);
-
-  // Duration should be stretched more for Bridge section
-  EXPECT_GT(track.notes()[0].duration, initial_duration);
-}
-
-TEST(VelocityTest, ApplyPhraseEndStretch_StretchStaysInsidePhrase) {
-  // The phrase end is a barline the next chord usually starts on, so a note
-  // that already reaches it is not carried past it.
-  std::vector<Section> sections;
-  Section section(SectionType::Bridge);
-  section.start_tick = 0;
-  section.bars = 4;
-  sections.push_back(section);
-
-  const Tick phrase_end = 4 * TICKS_PER_BAR;
-  MidiTrack track;
-  track.addNote(NoteEventBuilder::create(phrase_end - TICKS_PER_BEAT / 2, TICKS_PER_BEAT / 2, 60,
-                                         100));  // Ends exactly at the phrase end
-  track.addNote(NoteEventBuilder::create(phrase_end - TICKS_PER_BEAT / 4, 360, 62,
-                                         100));  // Already crosses it
-  applyPhraseEndStretch(track, sections, 0);
-
-  EXPECT_EQ(track.notes()[0].start_tick + track.notes()[0].duration, phrase_end);
-  EXPECT_EQ(track.notes()[1].duration, 360u);
-}
-
-TEST(VelocityTest, ApplyPhraseEndStretch_DriveFeelAffectsStretch) {
-  std::vector<Section> sections;
-  Section section(SectionType::A);
-  section.start_tick = 0;
-  section.bars = 4;
-  sections.push_back(section);
-
-  Tick initial_duration = 120;  // Ends before the phrase end, leaving room to stretch
-  Tick stretch_note_tick = 4 * TICKS_PER_BAR - TICKS_PER_BEAT / 2;
-
-  // Test with laid-back drive (should have longer stretch)
-  MidiTrack track_laid_back;
-  track_laid_back.addNote(NoteEventBuilder::create(stretch_note_tick, initial_duration, 60, 100));
-  applyPhraseEndStretch(track_laid_back, sections, 0);  // Laid-back
-
-  // Test with aggressive drive (should have shorter stretch)
-  MidiTrack track_aggressive;
-  track_aggressive.addNote(NoteEventBuilder::create(stretch_note_tick, initial_duration, 60, 100));
-  applyPhraseEndStretch(track_aggressive, sections, 100);  // Aggressive
-
-  // Laid-back should have longer duration than aggressive
-  EXPECT_GT(track_laid_back.notes()[0].duration, track_aggressive.notes()[0].duration)
-      << "Laid-back should have longer phrase-end duration than aggressive";
-}
-
-TEST(VelocityTest, ApplyPhraseEndStretch_DefaultDriveFeelMatchesNeutral) {
-  std::vector<Section> sections;
-  Section section(SectionType::A);
-  section.start_tick = 0;
-  section.bars = 4;
-  sections.push_back(section);
-
-  Tick initial_duration = 120;  // Ends before the phrase end, leaving room to stretch
-  Tick stretch_note_tick = 4 * TICKS_PER_BAR - TICKS_PER_BEAT / 2;
-
-  // Test with default (should be neutral = 50)
-  MidiTrack track_default;
-  track_default.addNote(NoteEventBuilder::create(stretch_note_tick, initial_duration, 60, 100));
-  applyPhraseEndStretch(track_default, sections);  // Default
-
-  // Test with explicit neutral
-  MidiTrack track_neutral;
-  track_neutral.addNote(NoteEventBuilder::create(stretch_note_tick, initial_duration, 60, 100));
-  applyPhraseEndStretch(track_neutral, sections, 50);  // Explicit neutral
-
-  // Both should have same duration
-  EXPECT_EQ(track_default.notes()[0].duration, track_neutral.notes()[0].duration)
-      << "Default drive_feel should match neutral (50)";
-}
 
 // ============================================================================
 // Syncopation Weight Tests
@@ -207,20 +62,6 @@ TEST(VelocityTest, DriveMapping_SyncopationBoost) {
   // Aggressive (100) should boost syncopation
   float aggressive = DriveMapping::getSyncopationBoost(100);
   EXPECT_FLOAT_EQ(aggressive, 1.2f);
-}
-
-TEST(VelocityTest, DriveMapping_PhraseEndStretch) {
-  // Laid-back (0) should have longer phrase endings
-  float laid_back = DriveMapping::getPhraseEndStretch(0);
-  EXPECT_NEAR(laid_back, 1.08f, 0.001f);
-
-  // Neutral (50) should be around 1.05
-  float neutral = DriveMapping::getPhraseEndStretch(50);
-  EXPECT_NEAR(neutral, 1.05f, 0.01f);
-
-  // Aggressive (100) should have shorter phrase endings
-  float aggressive = DriveMapping::getPhraseEndStretch(100);
-  EXPECT_NEAR(aggressive, 1.02f, 0.001f);
 }
 
 // ============================================================================

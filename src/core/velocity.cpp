@@ -1,86 +1,19 @@
 /**
  * @file velocity.cpp
- * @brief Section modifier query, phrase-end stretch and syncopation weights.
+ * @brief Section modifier query and syncopation weights.
  */
 
 #include "core/velocity.h"
 
 #include <algorithm>
-#include <limits>
 
 #include "core/melody_types.h"
-#include "core/midi_track.h"
 #include "core/velocity_constants.h"
 
 namespace midisketch {
 
 bool isOchisabiSection(const Section& section) {
   return section.modifier == SectionModifier::Ochisabi && section.modifier_intensity >= 50;
-}
-
-void applyPhraseEndStretch(MidiTrack& track, const std::vector<Section>& sections,
-                           uint8_t drive_feel) {
-  auto& notes = track.notes();
-  if (notes.empty() || sections.empty()) return;
-
-  // Duration stretch is controlled by drive_feel:
-  // - Low drive (0): longer phrase endings (1.08x) for laid-back feel
-  // - Neutral (50): moderate stretch (1.05x)
-  // - High drive (100): shorter phrase endings (1.02x) for urgency
-  float base_stretch = DriveMapping::getPhraseEndStretch(drive_feel);
-
-  for (const auto& section : sections) {
-    Tick section_start = section.start_tick;
-    Tick section_end = section.endTick();
-
-    // Determine duration stretch factor based on section type and drive_feel
-    // Ballad-style sections (slow, emotional) get additional stretch
-    float duration_stretch = base_stretch;
-    if (section.type == SectionType::Bridge || section.type == SectionType::Outro) {
-      duration_stretch += 0.03f;  // Additional 3% stretch for emotional sections
-    }
-
-    // Process each 4-bar phrase within the section
-    for (int phrase_start_bar = 0; phrase_start_bar < section.bars;
-         phrase_start_bar += velocity::kPhraseBars) {
-      // Calculate phrase boundaries
-      int phrase_end_bar =
-          std::min(phrase_start_bar + velocity::kPhraseBars, static_cast<int>(section.bars));
-      Tick phrase_start = section_start + phrase_start_bar * TICKS_PER_BAR;
-      Tick phrase_end = section_start + phrase_end_bar * TICKS_PER_BAR;
-
-      // Stretch the notes of the last beat of the last bar
-      Tick decay_start = phrase_end - TICKS_PER_BEAT;
-      if (decay_start < phrase_start) continue;
-
-      for (auto& note : notes) {
-        if (note.start_tick >= decay_start && note.start_tick < phrase_end &&
-            note.start_tick >= section_start && note.start_tick < section_end) {
-          float position_in_decay = static_cast<float>(note.start_tick - decay_start) /
-                                    static_cast<float>(TICKS_PER_BEAT);
-
-          // Gradual stretch: increases toward phrase end for natural "exhale" feeling
-          float stretch_progress = position_in_decay;  // 0.0 at start, 1.0 at end
-          float effective_stretch = 1.0f + (duration_stretch - 1.0f) * stretch_progress;
-          // The exhale stays inside its phrase: a note that already reaches the
-          // phrase end would otherwise be carried into the next bar's chord.
-          // It never eats into a rest that follows the note (a reserved breath).
-          Tick stretched_duration = static_cast<Tick>(note.duration * effective_stretch);
-          const Tick note_end = note.start_tick + note.duration;
-          Tick next_start = std::numeric_limits<Tick>::max();
-          for (const auto& other : notes) {
-            if (other.start_tick > note.start_tick)
-              next_start = std::min(next_start, other.start_tick);
-          }
-          const bool rest_follows =
-              next_start != std::numeric_limits<Tick>::max() && next_start >= note_end;
-          const Tick limit = rest_follows ? note_end : phrase_end;
-          const Tick room = std::max(note.duration, limit - note.start_tick);
-          note.duration = std::min(stretched_duration, room);
-        }
-      }
-    }
-  }
 }
 
 // ============================================================================

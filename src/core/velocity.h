@@ -1,41 +1,21 @@
 /**
  * @file velocity.h
- * @brief Section modifier query, phrase-end stretch, syncopation weights and drive mapping.
+ * @brief Section modifier query, syncopation weights and drive mapping.
  */
 
 #ifndef MIDISKETCH_CORE_VELOCITY_H
 #define MIDISKETCH_CORE_VELOCITY_H
 
 #include <algorithm>
-#include <vector>
 
 #include "core/types.h"
 
 namespace midisketch {
 
-// Forward declaration
-class MidiTrack;
-
 /// @brief Whether a section is a quiet "fallen" chorus (Ochisabi at half intensity or more).
 ///
 /// Such a chorus is a deliberate step down: it is not entered with a crash or led into by a fill.
 bool isOchisabiSection(const Section& section);
-
-/**
- * @brief Stretch the notes of the last beat of each 4-bar phrase.
- *
- * Extends duration in the last beat of 4-bar phrases for natural breathing.
- *
- * Duration stretch is section-dependent:
- * - Bridge/Outro: 1.08x (stronger expression for emotional sections)
- * - Other sections: 1.05x (subtle stretch)
- *
- * @param track Track to modify (in-place)
- * @param sections Sections for phrase boundary detection
- * @param drive_feel Drive feel value (0-100), affects phrase-end duration stretch
- */
-void applyPhraseEndStretch(MidiTrack& track, const std::vector<Section>& sections,
-                           uint8_t drive_feel = 50);
 
 // ============================================================================
 // Syncopation Weight
@@ -96,18 +76,6 @@ namespace DriveMapping {
  */
 inline float getSyncopationBoost(uint8_t drive) {
   return 0.8f + drive * 0.004f;  // 0.8 to 1.2
-}
-
-/**
- * @brief Get phrase-end duration stretch based on drive feel.
- * @param drive Drive feel value (0-100)
- * @return Duration stretch multiplier (1.08-1.02)
- *         - drive=0: 1.08 (longer phrase endings, more breath)
- *         - drive=50: 1.05 (neutral)
- *         - drive=100: 1.02 (shorter phrase endings, more urgent)
- */
-inline float getPhraseEndStretch(uint8_t drive) {
-  return 1.08f - drive * 0.0006f;  // 1.08 to 1.02
 }
 
 /// @brief High pitch delay (high notes need preparation -> slightly late).
