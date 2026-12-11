@@ -1,13 +1,12 @@
 /**
  * @file post_processing_pipeline.h
- * @brief Post-processing pipeline for velocity shaping, dynamics, and expression.
+ * @brief Post-processing pipeline for velocity shaping and dynamics.
  *
  * Extracted from Generator to encapsulate post-processing phases:
  * 1. Velocity shaping (contour, accent, bar curves, micro-dynamics)
  * 2. Transition effects (section transitions, exit patterns, emotion dynamics)
  * 3. Final adjustments (chord boundary clipping, panning, expression)
  * 4. Humanization (velocity/timing variation)
- * 5. Expression curves (CC11, CC1, CC7, CC74, CC64)
  */
 
 #ifndef MIDISKETCH_CORE_POST_PROCESSING_PIPELINE_H
@@ -39,7 +38,7 @@ constexpr float kMinTransitionRampDeparture = 0.05f;
  * @brief Orchestrates post-processing phases for generated tracks.
  *
  * Handles velocity shaping, transition effects, final adjustments,
- * humanization, staggered entry, and expression curve generation.
+ * humanization, and staggered entry.
  */
 class PostProcessingPipeline {
  public:
@@ -62,8 +61,7 @@ class PostProcessingPipeline {
    * Executes in order:
    * 1. Staggered entry for intro sections
    * 2. Post-processing pipeline (velocity, transitions, final adjustments)
-   * 3. Expression curves (CC11, CC1, CC7, CC74, CC64)
-   * 4. Humanization (if enabled)
+   * 3. Humanization (if enabled)
    *
    * Note: applyLayerSchedule() and planTempoMap() are NOT included here;
    * they remain in Generator as they are structural, not dynamics-related.
@@ -119,9 +117,6 @@ class PostProcessingPipeline {
    * @param timing_amount How much of the pocket to apply (0.0-1.0)
    */
   void applyGrooveTiming(const Context& ctx, float timing_amount);
-
-  /** @brief Generate CC11 Expression curves for melodic tracks. */
-  void generateExpressionCurves(const Context& ctx);
 
   /// @}
   /// @name Utilities

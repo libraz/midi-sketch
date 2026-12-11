@@ -546,8 +546,7 @@ TEST(CApiTest, RegenerateAccompanimentMultipleTimesDoesNotAccumulate) {
   midisketch_free_midi(midi2);
 
   // Size should be similar (not growing with each regeneration)
-  // Use 30% tolerance since different seeds can produce different amounts of content,
-  // and CC events (CC1/CC7/CC11) add significant data depending on section types
+  // Use 30% tolerance since different seeds can produce different amounts of content
   EXPECT_NEAR(static_cast<double>(size1), static_cast<double>(size2),
               static_cast<double>(size1) * 0.30);
 

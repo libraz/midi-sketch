@@ -611,14 +611,9 @@ struct CCEvent {
   uint8_t value;  ///< CC value (0-127)
 };
 
-/// @brief MIDI CC numbers for commonly used controllers.
+/// @brief MIDI CC numbers the generator writes: only the static per-track pan.
 namespace MidiCC {
-constexpr uint8_t kModulation = 1;   ///< Modulation wheel
-constexpr uint8_t kVolume = 7;       ///< Channel volume
-constexpr uint8_t kPan = 10;         ///< Pan position
-constexpr uint8_t kExpression = 11;  ///< Expression controller
-constexpr uint8_t kSustain = 64;     ///< Sustain pedal
-constexpr uint8_t kBrightness = 74;  ///< Brightness (filter cutoff)
+constexpr uint8_t kPan = 10;  ///< Pan position
 }  // namespace MidiCC
 
 /// @brief MIDI Pitch Bend event.
