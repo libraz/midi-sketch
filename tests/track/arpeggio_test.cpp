@@ -121,7 +121,7 @@ TEST_F(ArpeggioTest, RhythmSyncArpeggioAvoidsOverlappingDuplicatePitches) {
 }
 
 // Arpeggio grid and gate. An onset is read at the nearest straight 16th, so
-// swing and time feel do not move it to another slot; a grid with over a tenth
+// swing does not move it to another slot; a grid with over a tenth
 // of its onsets on the odd 16ths is a 16th grid.
 std::pair<Tick, double> arpeggioGridAndGate(const MidiTrack& track) {
   constexpr Tick kSixteenth = TICKS_PER_BEAT / 4;

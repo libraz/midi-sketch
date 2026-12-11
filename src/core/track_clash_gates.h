@@ -4,7 +4,7 @@
  *
  * Creation-time collision checks judge a note against the notes registered at
  * that moment, and that is the only moment they get. Everything after it moves
- * the ground: humanization shifts onsets and stretches durations, register
+ * the ground: duration edits stretch notes across chord changes, register
  * shaping and clash repair rewrite pitches, and a pass that resolves one clash
  * can put a note onto another that the track it was reconciled against had
  * already been voiced around. Nothing re-asks. These gates are where the
@@ -58,9 +58,9 @@ constexpr Tick kTailGateMinRemainder = TICK_32ND;
 /// @brief Whether trimClashingNoteTails will shorten @p earlier because of @p later.
 ///
 /// A pass that runs before the tail gate and deletes what clashes has no
-/// concept of a tail: a note whose last few ticks are overlapped by a note
-/// nudged in front of the beat reads to it exactly like one clashing outright,
-/// and it takes the whole note. The gate answers the same pair by stopping the
+/// concept of a tail: a note whose tail is overlapped by the next note's onset
+/// reads to it exactly like one clashing outright, and it takes the whole
+/// note. The gate answers the same pair by stopping the
 /// earlier note at the later one's onset, which is what the overlap actually
 /// is. Asking here is how such a pass leaves that pair alone rather than
 /// deciding it with a rule of its own.

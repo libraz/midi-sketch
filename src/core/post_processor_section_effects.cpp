@@ -325,8 +325,8 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
     // A crash in the last sixteenth of the zone is noted before the cut. The kit
     // writes the chorus entry accent only when no crash is already sounding
     // within a sixteenth of the downbeat, so a crash there is the reason the
-    // entry was left unwritten -- it is the arrival marker, played slightly
-    // ahead of the beat, and not a note of the build. Silencing it without
+    // entry was left unwritten -- it is the arrival marker, a fill's pickup
+    // crash on the sixteenth before the beat, and not a note of the build. Silencing it without
     // putting one back leaves the chorus arriving unannounced.
     bool displaced_entry_crash = false;
     if (style == ChorusDropStyle::Dramatic || style == ChorusDropStyle::DrumHit) {

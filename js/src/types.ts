@@ -78,11 +78,11 @@ export interface SongConfig {
 
   // Humanization
   // SongConfig and AccompanimentConfig both use float values in the 0.0-1.0 range.
-  /** Enable humanization */
+  /** Accepted, has no effect: the generator applies no timing or velocity variation */
   humanize: boolean;
-  /** Timing variation (0.0-1.0) */
+  /** Accepted (0.0-1.0), has no effect */
   humanizeTiming: number;
-  /** Velocity variation (0.0-1.0) */
+  /** Accepted (0.0-1.0), has no effect */
   humanizeVelocity: number;
 
   // Chord extensions
@@ -369,11 +369,11 @@ export interface AccompanimentConfig {
   chordExtTritoneSubProb?: number;
 
   // Humanization
-  /** Enable humanization */
+  /** Accepted, has no effect: the generator applies no timing or velocity variation */
   humanize?: boolean;
-  /** Timing variation: 0.0-1.0 */
+  /** Accepted (0.0-1.0), has no effect */
   humanizeTiming?: number;
-  /** Velocity variation: 0.0-1.0 */
+  /** Accepted (0.0-1.0), has no effect */
   humanizeVelocity?: number;
 
   // SE

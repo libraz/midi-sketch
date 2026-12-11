@@ -61,19 +61,6 @@ void addCrashIfAbsent(MidiTrack& track, Tick start, Tick duration) {
   addDrumNote(track, start, duration, CRASH);
 }
 
-bool hasKickNearTick(const MidiTrack& track, Tick target) {
-  constexpr Tick kTolerance = 12;
-  for (const auto& note : track.notes()) {
-    if (note.note != BD) continue;
-    Tick delta =
-        (note.start_tick >= target) ? (note.start_tick - target) : (target - note.start_tick);
-    if (delta <= kTolerance) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool hasDrumAtTick(const MidiTrack& track, Tick target, uint8_t drum_note) {
   for (const auto& note : track.notes()) {
     if (note.note == drum_note && note.start_tick == target) {
@@ -106,7 +93,7 @@ void deduplicateKicksAtSameTick(MidiTrack& track) {
 }
 
 void addKickAnchorIfAbsent(MidiTrack& track, Tick start, Tick duration) {
-  if (hasKickNearTick(track, start)) {
+  if (hasDrumAtTick(track, start, BD)) {
     return;
   }
   addDrumNote(track, start, duration, BD);
@@ -486,8 +473,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
   // that lands on the same beat is only written later, and a crash sharing a
   // hand with one does not survive the playability pass. Collecting the ticks
   // lets that stroke yield after it exists. A hold resolving into the entry is
-  // one of these too, and it also has to be replayed after the windows are
-  // cleared so a pushed grid cannot put its crash inside the silence.
+  // one of these too, replayed after the windows are cleared.
   std::vector<Tick> entry_accents;
 
   for (size_t sec_idx = 0; sec_idx < all_sections.size(); ++sec_idx) {

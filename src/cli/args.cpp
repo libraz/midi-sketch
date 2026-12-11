@@ -470,10 +470,10 @@ void printUsage(const char* program) {
   std::cout << "  --melody-template N    Melody template (0=Auto, 1-7); on rhythm-locked\n";
   std::cout << "                         RhythmSync blueprints it only paces hook variation\n";
   std::cout << "\n";
-  std::cout << "Humanization:\n";
-  std::cout << "  --humanize             Enable humanization\n";
-  std::cout << "  --humanize-timing N    Humanize timing amount (0-100)\n";
-  std::cout << "  --humanize-velocity N  Humanize velocity amount (0-100)\n";
+  std::cout << "Humanization (accepted, has no effect):\n";
+  std::cout << "  --humanize             Accepted, has no effect\n";
+  std::cout << "  --humanize-timing N    Accepted (0-100), has no effect\n";
+  std::cout << "  --humanize-velocity N  Accepted (0-100), has no effect\n";
   std::cout << "\n";
   std::cout << "Arpeggio:\n";
   std::cout << "  --arpeggio-pattern N   Arpeggio pattern (0-7)\n";

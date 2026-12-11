@@ -329,10 +329,11 @@ export class SongConfigBuilder {
   }
 
   /**
-   * Set humanization settings
-   * @param enabled Enable humanization
-   * @param timing Timing variation (0.0-1.0; values outside the range are clamped)
-   * @param velocity Velocity variation (0.0-1.0; values outside the range are clamped)
+   * Set the humanization fields. They are accepted and stored in the config, but
+   * the generator applies no timing or velocity variation, so they change no note.
+   * @param enabled Stored as `humanize`
+   * @param timing Stored as `humanizeTiming` (0.0-1.0; values outside the range are clamped)
+   * @param velocity Stored as `humanizeVelocity` (0.0-1.0; values outside the range are clamped)
    */
   setHumanize(enabled: boolean, timing?: number, velocity?: number): this {
     this.setField('humanize', enabled, 'basic');

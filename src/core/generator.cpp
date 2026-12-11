@@ -655,7 +655,7 @@ void Generator::generateAllTracksViaCoordinator() {
   }
 
   // The bass shares the rhythm section's grid. Swing is a property of the
-  // arrangement rather than of humanization, so the bass takes it whenever
+  // arrangement, so the bass takes it whenever
   // the kit does, and from the same place: each note asks the grid the drums
   // used for its bar, at the same amount.
   // Scaling the amount down for the bass would separate it from the kick,
@@ -743,8 +743,7 @@ void Generator::applyPostProcessingEffects() {
   }
 
   // FINAL STEP: Fix inter-track clashes that may occur after all post-processing.
-  // Must run AFTER humanization (which shifts note timing) and all duration
-  // extensions (applyEnhancedFinalHit, ritardando, etc.).
+  // Must run AFTER all duration extensions (applyEnhancedFinalHit, ritardando, etc.).
   trimBassBoundaryOverhangs(song_.bass(), *harmony_context_);
   PostProcessor::fixTrackVocalClashes(song_.chord(), song_.vocal(), TrackRole::Chord,
                                       harmony_context_.get());
@@ -1819,12 +1818,11 @@ void deduplicatePitchOnsets(MidiTrack& track) {
 }
 
 // Trim bass tails that bleed past a chord boundary into a dissonant
-// relationship with the next chord. Notes are placed boundary-aligned at
-// generation time (and ClipIfUnsafe handles large crossings), but timing
-// humanization can shift an approach note so its tail crosses the barline by
-// a fraction of an 8th — under createNote's passing-tone threshold yet still
-// counted by the dissonance analyzer (observed: bass F ending 24 ticks into
-// a C-chord section against the motif's E across many RhythmLock configs).
+// relationship with the next chord. ClipIfUnsafe handles large crossings at
+// creation, but a tail that crosses by less than createNote's passing-tone
+// threshold passes there -- a written note just short of a quarter, or a
+// note a later duration edit lengthened -- and still sounds against the next
+// chord.
 void trimBassBoundaryOverhangs(MidiTrack& bass, const IHarmonyContext& harmony) {
   constexpr Tick kMaxOverhang = TICK_EIGHTH;  // larger crossings were already
                                               // evaluated at creation time

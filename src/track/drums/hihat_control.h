@@ -62,6 +62,9 @@ uint8_t getHiHatNote(HiHatType type);
 bool shouldAddOpenHHAccent(SectionType section, int beat, int bar, std::mt19937& rng);
 
 /// @brief Check if a crash cymbal exists at the given tick.
+///
+/// A crash within a sixteenth counts: the pickup crash a fill writes on the
+/// sixteenth before a downbeat is that downbeat's crash, played early.
 bool hasCrashAtTick(const MidiTrack& track, Tick tick);
 
 /// @brief Check if ride should be used for section.

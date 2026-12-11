@@ -154,10 +154,9 @@ uint8_t findSafeChordTone(uint8_t original_pitch, Tick start, Tick duration, con
 // answer.
 //
 // Deleting is the answer to a note that clashes for as long as it sounds, and
-// this pass has no other. An overlap of a few ticks is not that: the time feel
-// nudges a bass note in front of the beat, it lands on the last ticks of the
-// chord note before it, and the whole chord note goes -- for a clash shorter
-// than the gap between two sixteenths. The tail gate at the end of
+// this pass has no other. A tail overlap is not that: the later note begins
+// inside the earlier one, the clash lasts only until the earlier note ends,
+// and deleting takes the whole earlier note for it. The tail gate at the end of
 // post-processing answers exactly that shape by stopping the earlier note at
 // the later one's onset, so those pairs are left for it rather than being
 // decided twice with two different rules.

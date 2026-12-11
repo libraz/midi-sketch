@@ -491,9 +491,9 @@ struct GeneratorParams {
   bool guitar_enabled = true;  ///< Enable guitar track
 
   /// Humanization options
-  bool humanize = false;                               ///< Enable timing/velocity humanization
-  float humanize_timing = kDefaultHumanizeTiming;      ///< Timing variation amount (0.0-1.0)
-  float humanize_velocity = kDefaultHumanizeVelocity;  ///< Velocity variation amount (0.0-1.0)
+  bool humanize = false;                               ///< Accepted, has no effect
+  float humanize_timing = kDefaultHumanizeTiming;      ///< Accepted (0.0-1.0), has no effect
+  float humanize_velocity = kDefaultHumanizeVelocity;  ///< Accepted (0.0-1.0), has no effect
 
   /// Vocal expression parameters
   VocalAttitude vocal_attitude = VocalAttitude::Clean;

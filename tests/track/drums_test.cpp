@@ -193,18 +193,9 @@ TEST_F(DrumsTest, KickOnDownbeats) {
   const auto& track = gen.getSong().drums();
 
   int kicks_on_beat_one = 0;
-  // Allow small timing tolerance for humanization (up to 30 ticks = ~1/16 note)
-  constexpr Tick kHumanizationTolerance = 30;
-
   for (const auto& note : track.notes()) {
-    if (note.note == KICK || note.note == 35) {
-      // Check if on beat 1 of a bar (with humanization tolerance)
-      Tick pos_in_bar = note.start_tick % TICKS_PER_BAR;
-      // Accept notes within tolerance of beat 1 (start or end of bar)
-      if (pos_in_bar <= kHumanizationTolerance ||
-          pos_in_bar >= TICKS_PER_BAR - kHumanizationTolerance) {
-        kicks_on_beat_one++;
-      }
+    if ((note.note == KICK || note.note == 35) && note.start_tick % TICKS_PER_BAR == 0) {
+      kicks_on_beat_one++;
     }
   }
 
@@ -942,9 +933,9 @@ TEST_F(DrumsTest, EveryChorusEntryIsMarkedByACrash) {
         if (section.type != SectionType::Chorus) continue;
         if (!hasTrack(section.track_mask, TrackMask::Drums)) continue;
 
-        // A groove grid moves an onset off its nominal beat -- swing and a
-        // pushed time feel both do -- so the accent is looked for around the
-        // downbeat rather than exactly on it.
+        // A fill's pickup crash on the sixteenth before the downbeat marks the
+        // entry, as the kit itself counts it, so the accent is looked for
+        // within a sixteenth of the downbeat rather than exactly on it.
         bool marked = false;
         for (const auto& note : gen.getSong().drums().notes()) {
           if (note.note != CRASH) continue;
@@ -1109,14 +1100,9 @@ TEST_F(DrumsTest, StandardStyleKickDensity) {
     total_bars += section.bars;
   }
 
-  // Allow small timing tolerance for humanization (which shifts notes by a few ticks)
-  constexpr Tick kHumanizeTolerance = 10;
   for (const auto& note : track.notes()) {
-    if (note.note == KICK || note.note == 35) {
-      Tick remainder = note.start_tick % TICKS_PER_BEAT;
-      if (remainder <= kHumanizeTolerance || remainder >= TICKS_PER_BEAT - kHumanizeTolerance) {
-        kicks_on_quarters++;
-      }
+    if ((note.note == KICK || note.note == 35) && note.start_tick % TICKS_PER_BEAT == 0) {
+      kicks_on_quarters++;
     }
   }
 
@@ -1155,7 +1141,7 @@ int countDrumNotes(const MidiTrack& track, uint8_t note_num) {
 /// @brief Assert the shaker plays the subdivision the tempo admits.
 ///
 /// The onset count per bar is what distinguishes an 8th pattern from a 16th
-/// one; the ticks themselves follow the section groove and time feel, and
+/// one; the ticks themselves follow the section groove, and
 /// texture thinning may drop a hit here and there.
 void expectShakerSubdivision(const MidiTrack& track, uint16_t resolved_bpm) {
   constexpr uint16_t kShakerBPMThreshold = 150;
@@ -1244,7 +1230,7 @@ TEST_F(DrumsTest, ShakerHas16thNotePattern) {
                               << shaker_count;
 
   // The subdivision shows in the onsets per bar, not in the raw multiples of
-  // 120: the ticks themselves follow the section groove and time feel. A 16th
+  // 120: the ticks themselves follow the section groove. A 16th
   // pattern puts more than eight onsets in a bar; an 8th pattern cannot.
   expectShakerSubdivision(track, gen.getSong().bpm());
 }
@@ -2816,7 +2802,7 @@ TEST_F(DrumsTest, ShakerHighBPMUsesEighthGrid) {
   const auto& track = gen.getSong().drums();
 
   // At high BPM the shaker falls back to an 8th subdivision, wherever the
-  // section groove and time feel place the onsets.
+  // section groove places the onsets.
   ASSERT_GE(gen.getSong().bpm(), 150) << "This test needs a tempo above the shaker threshold";
   EXPECT_GT(countDrumNotes(track, SHAKER), 0) << "Should have shaker notes at high BPM";
   expectShakerSubdivision(track, gen.getSong().bpm());
@@ -3455,7 +3441,7 @@ TEST(DrumSnarePlacementTest, NoSnareOnTheEAndASixteenthsOutsideFills) {
   song.setArrangement(Arrangement(sections));
 
   // Half-width of the window around the nominal "e" (120) and "a" (360) that
-  // swing and time feel can move a sixteenth within.
+  // swing can move a sixteenth within.
   constexpr Tick kWindow = 60;
   auto on_e_or_a = [](Tick in_beat) {
     constexpr Tick kE = TICKS_PER_BEAT / 4;
@@ -3568,7 +3554,7 @@ TEST(DrumFillCoverageTest, EveryFilledBeatCarriesAnOnset) {
 // ============================================================================
 
 TEST_F(DrumsTest, BassResolvesItsOffBeatsOnTheKitGrid) {
-  // Swing and time feel belong to the arrangement, so the bass reads them from
+  // Swing belongs to the arrangement, so the bass reads it from
   // the same grid the kit does. In a section whose grid moves an off-beat away
   // from its straight tick, no bass onset may remain on the straight tick.
   for (Mood mood : {Mood::Lofi, Mood::RnBNeoSoul, Mood::Nostalgic, Mood::Ballad, Mood::CityPop}) {

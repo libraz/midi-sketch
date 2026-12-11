@@ -148,7 +148,7 @@ class PostProcessor {
 
   /// @brief Fix track-vocal clashes that may occur after post-processing.
   ///
-  /// Post-processing (humanization, duration extension) can create track-vocal
+  /// Post-processing duration extension can create track-vocal
   /// clashes that weren't detected during generation. This function removes
   /// clashing notes to resolve minor 2nd, major 7th, and (for non-bass tracks)
   /// close major 2nd intervals.
@@ -168,7 +168,7 @@ class PostProcessor {
   /// @brief Fix support-track clashes against a protected reference track.
   ///
   /// Removes non-essential support notes that form close dissonances with the
-  /// reference track after humanization and duration edits.
+  /// reference track after duration edits.
   ///
   /// @param track Support track to adjust (in-place)
   /// @param reference Reference track (read-only)
@@ -179,7 +179,7 @@ class PostProcessor {
   static void fixTrackReferenceClashes(MidiTrack& track, const MidiTrack& reference, TrackRole role,
                                        const IChordLookup* chord_lookup = nullptr);
 
-  /// @brief Fix inter-track clashes between non-vocal tracks after humanization.
+  /// @brief Fix inter-track clashes between non-vocal tracks after post-processing.
   ///
   /// Removes dissonant notes from chord track that clash with bass or motif
   /// tracks. Registered structural chord-tone intervals are preserved when an
