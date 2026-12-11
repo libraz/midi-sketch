@@ -64,9 +64,9 @@ TEST(TrackPitchEditorTest, RejectsAPitchTheHarmonyStateDoesNotAccept) {
 TEST(TrackPitchEditorTest, RefusesAPitchAVoiceOfItsOwnTrackIsSoundingAgainst) {
   HarmonyContext harmony;
   MidiTrack guitar;
-  // One strum: the voices are raked a few ticks apart and sound together.
+  // One strum: the voices share an onset and sound together.
   addTrackNote(guitar, harmony, 0, TICKS_PER_BEAT, 59, TrackRole::Guitar);
-  size_t index = addTrackNote(guitar, harmony, 8, TICKS_PER_BEAT, 48, TrackRole::Guitar);
+  size_t index = addTrackNote(guitar, harmony, 0, TICKS_PER_BEAT, 48, TrackRole::Guitar);
 
   // Nothing else is sounding, so the cross-track check accepts the target and
   // the only thing that can refuse it is the voice beside it.

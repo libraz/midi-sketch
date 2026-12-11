@@ -178,9 +178,9 @@ class TrackPitchEditor {
    * isConsonantWithOtherTracks answers for every track but this one, which is
    * the right question for a note moving against the arrangement and no
    * question at all for a note moving against its own chord. Two voices of one
-   * instrument state the interval two instruments would, and they do not have
-   * to share an onset to sound together: a strum spreads one chord over a few
-   * ticks and a sustain runs into the note played after it. An octave shift
+   * instrument state the interval two instruments would, whether they share an
+   * onset, as a strum's voices do, or a sustain runs into the note played after
+   * it. An octave shift
    * that clears the bass can therefore land a semitone from the voice beside
    * it, verified against everything except the thing it collides with.
    *

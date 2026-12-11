@@ -746,6 +746,51 @@ TEST(VoiceLimitRequantizeTest, PullsAGuitarNoteBackIntoThePhysicalModel) {
          "write. Its bound is the guitar's own range, which stops at E5.";
 }
 
+// A strum is one chord struck at one onset. The freeze re-seats its voices onto
+// the chord the copy lands on one at a time, so it has to read them as a stack:
+// two voices settling on one pitch leave the chord a voice short once the
+// duplicate is removed.
+TEST(VoiceLimitRequantizeTest, AFrozenStrumStatesEveryToneOfItsChord) {
+  auto params = makeVoiceLimitParams();
+  auto sections = makeFrozenBarSections();
+  Arrangement arrangement(sections);
+
+  HarmonyCoordinator harmony;
+  harmony.initialize(arrangement, getChordProgression(params.chord_id), params.mood);
+
+  Coordinator coord;
+  coord.initialize(params, arrangement, &harmony, params.seed);
+
+  Song song;
+  const Tick last_beat = 3 * TICKS_PER_BEAT;
+  song.vocal().addNote(NoteEventTestHelper::create(last_beat, TICKS_PER_BEAT, 60, 80));
+  song.vocal().addNote(
+      NoteEventTestHelper::create(TICKS_PER_BAR + last_beat, TICKS_PER_BEAT, 62, 80));
+  // Bar 1 strums something else than bar 0, so the guitar is moving and the
+  // limiter freezes it to a copy of bar 0's F-A-C. Over bar 1's G major the F
+  // and the A each lie a whole step from G: re-quantized one string at a time,
+  // both land on G and the D is never stated.
+  for (uint8_t pitch : {53, 57, 60}) {
+    song.guitar().addNote(NoteEventTestHelper::create(0, TICKS_PER_BEAT, pitch, 80));
+  }
+  for (uint8_t pitch : {50, 57, 62}) {
+    song.guitar().addNote(NoteEventTestHelper::create(TICKS_PER_BAR, TICKS_PER_BEAT, pitch, 80));
+  }
+
+  coord.applyVoiceLimit(song, sections);
+
+  std::vector<uint8_t> strum;
+  for (const auto& note : song.guitar().notes()) {
+    if (note.start_tick == TICKS_PER_BAR) strum.push_back(note.note);
+  }
+  ASSERT_EQ(strum.size(), 3u);
+  std::set<int> pitch_classes;
+  for (uint8_t pitch : strum) pitch_classes.insert(pitch % 12);
+  EXPECT_EQ(pitch_classes, (std::set<int>{7, 11, 2}))
+      << "the frozen strum states " << int(strum[0]) << ", " << int(strum[1]) << ", "
+      << int(strum[2]);
+}
+
 // ============================================================================
 // Chord boundaries in a frozen bar
 // ============================================================================

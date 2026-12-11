@@ -190,7 +190,7 @@ class OnsetVoicing {
 /// An octave that clears the other tracks can land a semitone from a voice this
 /// same strum has already placed -- a seventh folded down beside the root it
 /// belongs to is still a semitone -- and no detector downstream compares two
-/// notes of one track at different onsets, which a raked strum always is. The
+/// notes of one track. The
 /// voices placed so far are therefore part of the question, and the chord
 /// decides what counts as too close, exactly as it does for the chord track.
 ///
@@ -234,17 +234,14 @@ static uint8_t resolveSustainedChordPitch(IHarmonyContext& harmony, uint8_t desi
   return 0;  // No consonant octave available
 }
 
-/// @brief The order a strum sounds its notes in: the order the pick meets the
-///        strings.
+/// @brief A strum's voices in string order, lowest string first.
 ///
-/// The six-string model answers which string each pitch sits on, and that is
-/// the answer this needs -- but only when it can voice the whole chord. When it
-/// cannot, the chord still has to be played, so fall back to the order a hand
-/// would sound it in anyway: a down-stroke runs from the lowest note up, an
-/// up-stroke from the highest note down. Returning nothing instead would delete
-/// every voice of the chord, which is the one outcome worse than an awkward
-/// fingering.
-static std::vector<uint8_t> orderPlayableStrum(const std::vector<uint8_t>& pitches, bool upstroke) {
+/// The six-string model answers which string each pitch sits on -- but only
+/// when it can voice the whole chord. When it cannot, the chord still has to be
+/// played, so fall back to the pitch itself: on a guitar the strings rise with
+/// the notes. Returning nothing instead would delete every voice of the chord,
+/// which is the one outcome worse than an awkward fingering.
+static std::vector<uint8_t> orderPlayableStrum(const std::vector<uint8_t>& pitches) {
   std::vector<std::pair<uint8_t, uint8_t>> by_string;
   by_string.reserve(pitches.size());
 
@@ -258,9 +255,8 @@ static std::vector<uint8_t> orderPlayableStrum(const std::vector<uint8_t>& pitch
     by_string.emplace_back(voiced ? fingering.assignments[idx].position.string : pitches[idx],
                            pitches[idx]);
   }
-  std::sort(by_string.begin(), by_string.end(), [upstroke](const auto& lhs, const auto& rhs) {
-    return upstroke ? lhs.first > rhs.first : lhs.first < rhs.first;
-  });
+  std::sort(by_string.begin(), by_string.end(),
+            [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
 
   std::vector<uint8_t> ordered;
   ordered.reserve(by_string.size());
@@ -410,7 +406,7 @@ static void generateStrumBar(MidiTrack& track, IHarmonyContext& harmony, Tick ba
     uint8_t effective_high = getEffectiveHighForVocal(harmony, pos, pos + strum_dur, section_high);
 
     // Resolve chord tones, then validate the voicing against the physical
-    // six-string model and emit them in string order with a short rake.
+    // six-string model and emit them in string order, struck as one attack.
     // For chordal strums, pre-check each pitch against other tracks. Rather than
     // letting collision avoidance remap to an arbitrary pitch (which can cause
     // intra-chord dissonance, e.g. B3→C4 next to D4), try the original pitch
@@ -431,13 +427,10 @@ static void generateStrumBar(MidiTrack& track, IHarmonyContext& harmony, Tick ba
       if (std::find(placed.begin(), placed.end(), safe) != placed.end()) continue;
       placed.push_back(safe);
     }
-    placed = orderPlayableStrum(placed, is_upstroke);
-    for (size_t string_idx = 0; string_idx < placed.size(); ++string_idx) {
-      const uint8_t safe = placed[string_idx];
-      const Tick note_start = pos + static_cast<Tick>(string_idx) * kStringRakeTicks;
+    for (const uint8_t safe : orderPlayableStrum(placed)) {
       NoteOptions opts;
-      opts.start = note_start;
-      opts.duration = std::max<Tick>(1, pos + strum_dur - note_start);
+      opts.start = pos;
+      opts.duration = strum_dur;
       opts.desired_pitch = safe;
       opts.role = TrackRole::Guitar;
       opts.preference = PitchPreference::NoCollisionCheck;  // Already verified safe
@@ -481,13 +474,10 @@ static void generatePowerChordBar(MidiTrack& track, IHarmonyContext& harmony, Ti
       if (std::find(placed.begin(), placed.end(), safe) != placed.end()) continue;
       placed.push_back(safe);
     }
-    placed = orderPlayableStrum(placed, false);
-    for (size_t string_idx = 0; string_idx < placed.size(); ++string_idx) {
-      const uint8_t safe = placed[string_idx];
-      const Tick note_start = pos + static_cast<Tick>(string_idx) * kStringRakeTicks;
+    for (const uint8_t safe : orderPlayableStrum(placed)) {
       NoteOptions opts;
-      opts.start = note_start;
-      opts.duration = std::max<Tick>(1, pos + dur - note_start);
+      opts.start = pos;
+      opts.duration = dur;
       opts.desired_pitch = safe;
       opts.role = TrackRole::Guitar;
       opts.preference = PitchPreference::NoCollisionCheck;

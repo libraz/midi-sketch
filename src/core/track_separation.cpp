@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <set>
 
 #include "core/basic_types.h"
 #include "core/chord_utils.h"
@@ -216,24 +215,27 @@ void duckMotifUnderLead(MidiTrack& motif, const MidiTrack& vocal, const IHarmony
 
 namespace {
 
-/// @brief Which guitar notes are voices of a strum rather than notes of their own.
+/// @brief Which guitar notes are voices of a chord shape rather than notes of their own.
 ///
-/// The rake spacing is the only record of a strum that survives generation, so
-/// it is what a later pass has to ask before moving a voice: the shape was
-/// chosen whole against the fretboard, and moving one voice of it makes the
-/// chord speak out of order.
+/// A strum is one attack, so its voices are the guitar notes that share an
+/// onset. A later pass has to ask before moving one of them: the shape was
+/// chosen whole against the fretboard, and moving one voice of it leaves an
+/// inversion nobody voiced. Two voices are an interval rather than a shape --
+/// the root-fifth figures -- and moving one of them only turns the interval
+/// over, so they are left to the passes like any single note.
 class StrumVoices {
  public:
   explicit StrumVoices(const MidiTrack& guitar) {
-    for (const auto& note : guitar.notes()) onsets_.insert(note.start_tick);
+    for (const auto& note : guitar.notes()) ++voices_at_[note.start_tick];
   }
   bool contains(Tick start) const {
-    return onsets_.count(start + kStringRakeTicks) != 0 ||
-           (start >= kStringRakeTicks && onsets_.count(start - kStringRakeTicks) != 0);
+    const auto it = voices_at_.find(start);
+    return it != voices_at_.end() && it->second >= kShapeVoices;
   }
 
  private:
-  std::set<Tick> onsets_;
+  static constexpr size_t kShapeVoices = 3;
+  std::map<Tick, size_t> voices_at_;
 };
 
 }  // namespace
@@ -279,7 +281,7 @@ void lowerTrackCrossingsUnderVocal(MidiTrack& track, const MidiTrack& vocal,
     if (static_cast<int>(note.note) - vocal_min < crossing_threshold) continue;
 
     // A strum voice above the vocal is dropped rather than folded: folding it
-    // alone would put it under the voices raked after it.
+    // alone would put it under the other voices of its shape.
     if (role == TrackRole::Guitar && strum_voices.contains(note.start_tick)) {
       unresolvable.push_back(note_idx);
       continue;
@@ -498,9 +500,9 @@ void separateGuitarFromBass(MidiTrack& guitar, const MidiTrack& bass, IHarmonyCo
     }
     // A strum's lowest voice is the one this rule reaches for, and it is the
     // one it must not take. The shape was chosen whole against the fretboard,
-    // so lifting a single voice an octave puts it above the voices that follow
-    // it: the chord then speaks out of order, in an inversion nobody voiced,
-    // to clear a bass note the chord as a whole was never crowding.
+    // so lifting a single voice an octave puts it above the others: the chord
+    // then sounds in an inversion nobody voiced, to clear a bass note the
+    // chord as a whole was never crowding.
     if (strum_voices.contains(guitar_note.start_tick)) {
       continue;
     }

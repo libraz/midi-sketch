@@ -427,9 +427,9 @@ TEST(BlueprintClashCorpusTest, NoTwoVoicesOfOneInstrumentClash) {
   // Two voices of one instrument state the interval two instruments would, and
   // until the analyzer compared them nothing in the engine did. Every gate that
   // keeps a chord clean is keyed on a shared onset, so the shapes that reach
-  // here are the ones spread across a few ticks: a raked strum, and a frozen bar
-  // whose voices were re-quantized one at a time. The seeds below are the ones
-  // that produced each.
+  // here are the ones that gate does not see whole: a frozen bar whose voices
+  // were re-quantized one at a time. The seeds below are the ones that
+  // produced it.
   size_t songs = 0;
   for (int blueprint = 0; blueprint < 10; ++blueprint) {
     for (uint32_t seed : {11u, 22u, 33u, 66u, 211u}) {

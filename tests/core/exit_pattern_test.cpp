@@ -210,8 +210,8 @@ TEST(ExitPatternTest, SustainExtendsNotesInLastBar) {
   EXPECT_EQ(track.notes()[1].duration, section_end - second_note_start);
 }
 
-// A strummed chord rakes its voices a few ticks apart and is one attack: each
-// voice is held to the next chord, not cut at the next voice of its own strum.
+// A strummed chord is one attack: every voice is held to the next chord, and
+// all of them together.
 TEST(ExitPatternTest, SustainHoldsAStrumAsOneAttack) {
   MidiTrack track;
   constexpr uint8_t kBars = 4;
@@ -221,8 +221,7 @@ TEST(ExitPatternTest, SustainHoldsAStrumAsOneAttack) {
   const uint8_t voices[] = {52, 55, 60, 64};
   for (Tick at : {last_bar_start, next_chord}) {
     for (size_t idx = 0; idx < std::size(voices); ++idx) {
-      track.addNote(NoteEventBuilder::create(at + idx * kStringRakeTicks, TICKS_PER_BEAT / 2,
-                                             voices[idx], 80));
+      track.addNote(NoteEventBuilder::create(at, TICKS_PER_BEAT / 2, voices[idx], 80));
     }
   }
 

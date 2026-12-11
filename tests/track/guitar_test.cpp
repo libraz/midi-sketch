@@ -20,7 +20,6 @@
 #include "core/basic_types.h"
 #include "core/chord.h"
 #include "core/chord_utils.h"
-#include "core/config_converter.h"
 #include "core/generator.h"
 #include "core/i_harmony_coordinator.h"
 #include "core/i_track_base.h"
@@ -429,16 +428,15 @@ TEST_F(GuitarGenerationTest, AnthemUsesPowerChordStyle) {
   const auto& guitar = gen.getSong().guitar();
   ASSERT_FALSE(guitar.notes().empty());
 
-  // A physical power chord is a short root/fifth string rake.
-  int raked_notes = 0;
+  // A power chord is its root and fifth struck as one attack.
+  int struck_together = 0;
   for (size_t i = 1; i < guitar.notes().size(); ++i) {
-    Tick delta = guitar.notes()[i].start_tick - guitar.notes()[i - 1].start_tick;
-    if (delta > 0 && delta <= 16) {
-      raked_notes++;
+    if (guitar.notes()[i].start_tick == guitar.notes()[i - 1].start_tick) {
+      struck_together++;
     }
   }
 
-  EXPECT_GT(raked_notes, 0) << "Power chords should contain physical string rakes";
+  EXPECT_GT(struck_together, 0) << "Power chords should strike their strings together";
 }
 
 // ============================================================================
@@ -514,12 +512,13 @@ TEST_F(GuitarGenerationTest, FingerpickDensityHigherThanPowerChord) {
       << "than power chord (" << pc_notes.size() << " notes)";
 }
 
-TEST_F(GuitarGenerationTest, StrumAndPowerChordUsePhysicalStringRakes) {
-  auto countRakedStrings = [](const std::vector<NoteEvent>& notes) -> int {
+TEST_F(GuitarGenerationTest, StrumAndPowerChordStrikeTheirStringsTogether) {
+  // A voice that shares its onset with the note before it is a string of the
+  // same stroke.
+  auto countStrings = [](const std::vector<NoteEvent>& notes) -> int {
     int count = 0;
     for (size_t idx = 1; idx < notes.size(); ++idx) {
-      const Tick delta = notes[idx].start_tick - notes[idx - 1].start_tick;
-      if (delta > 0 && delta <= 24) count++;
+      if (notes[idx].start_tick == notes[idx - 1].start_tick) count++;
     }
     return count;
   };
@@ -529,16 +528,16 @@ TEST_F(GuitarGenerationTest, StrumAndPowerChordUsePhysicalStringRakes) {
   params_.seed = 42;
   Generator gen_strum;
   gen_strum.generate(params_);
-  int strum_rakes = countRakedStrings(gen_strum.getSong().guitar().notes());
+  int strum_strings = countStrings(gen_strum.getSong().guitar().notes());
 
   // PowerChord (Anthem, Overdriven GM 29)
   params_.mood = Mood::Anthem;
   Generator gen_pc;
   gen_pc.generate(params_);
-  int pc_rakes = countRakedStrings(gen_pc.getSong().guitar().notes());
+  int pc_strings = countStrings(gen_pc.getSong().guitar().notes());
 
-  EXPECT_GT(strum_rakes, 0) << "Strum should rake across playable strings";
-  EXPECT_GT(pc_rakes, 0) << "PowerChord should rake across playable strings";
+  EXPECT_GT(strum_strings, 0) << "Strum should strike several strings at once";
+  EXPECT_GT(pc_strings, 0) << "PowerChord should strike several strings at once";
 }
 
 TEST_F(GuitarGenerationTest, FingerpickProducesMainlySingleNotes) {
@@ -577,8 +576,7 @@ TEST_F(GuitarGenerationTest, PowerChordIntervalsArePerfectFifths) {
   int power_chord_count = 0;
   int valid_intervals = 0;
   for (size_t idx = 1; idx < guitar.notes().size(); ++idx) {
-    Tick delta = guitar.notes()[idx].start_tick - guitar.notes()[idx - 1].start_tick;
-    if (delta > 0 && delta <= 16) {
+    if (guitar.notes()[idx].start_tick == guitar.notes()[idx - 1].start_tick) {
       int interval = std::abs(guitar.notes()[idx].note - guitar.notes()[idx - 1].note);
       // Perfect 5th or octave, including compound forms (e.g. 19 = octave+5th
       // when resolveSustainedChordPitch octave-displaces the 5th to keep
@@ -951,13 +949,12 @@ TEST_F(GuitarGenerationTest, LightRockProducesStrumPattern) {
   const auto& notes = gen.getSong().guitar().notes();
   ASSERT_FALSE(notes.empty());
 
-  int raked_strings = 0;
+  int struck_together = 0;
   for (size_t idx = 1; idx < notes.size(); ++idx) {
-    const Tick delta = notes[idx].start_tick - notes[idx - 1].start_tick;
-    if (delta > 0 && delta <= 24) raked_strings++;
+    if (notes[idx].start_tick == notes[idx - 1].start_tick) struck_together++;
   }
 
-  EXPECT_GT(raked_strings, 0) << "LightRock guitar should use a physical strum rake";
+  EXPECT_GT(struck_together, 0) << "LightRock guitar should strum chords";
 }
 
 TEST_F(GuitarGenerationTest, AnthemProducesPowerChordPattern) {
@@ -971,12 +968,11 @@ TEST_F(GuitarGenerationTest, AnthemProducesPowerChordPattern) {
   const auto& notes = gen.getSong().guitar().notes();
   ASSERT_FALSE(notes.empty());
 
-  // Power chords: physically raked pairs, intervals of a perfect 5th.
+  // Power chords: pairs struck together, a perfect 5th apart.
   int pair_count = 0;
   int fifth_count = 0;
   for (size_t idx = 1; idx < notes.size(); ++idx) {
-    Tick delta = notes[idx].start_tick - notes[idx - 1].start_tick;
-    if (delta > 0 && delta <= 16) {
+    if (notes[idx].start_tick == notes[idx - 1].start_tick) {
       pair_count++;
       int interval = std::abs(notes[idx].note - notes[idx - 1].note);
       if (interval == 7) {
@@ -1353,19 +1349,17 @@ TEST_F(GuitarGenerationTest, StyleHintZeroKeepsDefault) {
     EXPECT_EQ(section.guitar_style_hint, 0u) << "Default guitar_style_hint should be 0";
   }
 
-  // LightRock = Clean Guitar (27) = Strum style. Physical strums are rakes,
-  // not zero-time stacks.
+  // LightRock = Clean Guitar (27) = Strum style: chords struck as one attack.
   const auto& guitar = gen.getSong().guitar();
   ASSERT_FALSE(guitar.notes().empty());
 
-  int raked = 0;
+  int struck_together = 0;
   for (size_t idx = 1; idx < guitar.notes().size(); ++idx) {
-    Tick delta = guitar.notes()[idx].start_tick - guitar.notes()[idx - 1].start_tick;
-    if (delta > 0 && delta <= 24) {
-      raked++;
+    if (guitar.notes()[idx].start_tick == guitar.notes()[idx - 1].start_tick) {
+      struck_together++;
     }
   }
-  EXPECT_GT(raked, 0) << "With hint=0, LightRock should use the default physical Strum style";
+  EXPECT_GT(struck_together, 0) << "With hint=0, LightRock should use the default Strum style";
 }
 
 // ============================================================================
@@ -1623,148 +1617,36 @@ TEST(GuitarStrumArticulationTest, NeverOutlastsTheSpaceItWasGiven) {
   }
 }
 
-TEST_F(GuitarGenerationTest, StrumsSpeakInStringOrderAfterTheSeparationPasses) {
-  // A strum is one chord raked across the strings, so its notes leave the
-  // generator ordered: the pick meets the strings in one direction and the
-  // pitches follow. Anything that moves a single one of those pitches
-  // afterwards breaks that, and an octave is enough to put the first voice
-  // above the last.
-  //
-  // The songs below are the ones where a strum's lowest voice sits under E3
-  // and within a seventh of the bass, which is the condition the guitar/bass
-  // separation reaches for. Held to the default style and progression the
-  // condition barely arises, so a config has to be chosen for it.
-  struct Config {
-    uint8_t style;
-    uint8_t progression;
-    uint8_t blueprint;
-    uint32_t seed;
-  };
-  const std::vector<Config> configs = {
-      {2, 19, 4, 9103}, {4, 4, 4, 9101}, {3, 3, 6, 9101}, {5, 5, 0, 9101}, {0, 0, 9, 9101},
-  };
+TEST_F(GuitarGenerationTest, EveryStrumIsOneAttack) {
+  // Every voice of a strum starts on the stroke and lasts as long as the
+  // others: a voice that starts late or stops early is a string the hand never
+  // played that way. The moods cover the strum, power-chord and root-fifth
+  // figures, and the seeds the passes that hold or trim a chord afterwards.
+  size_t strums = 0;
+  for (Mood mood : {Mood::LightRock, Mood::Anthem, Mood::ModernPop, Mood::EnergeticDance}) {
+    for (uint32_t seed : {1u, 7u, 42u}) {
+      params_.mood = mood;
+      params_.seed = seed;
+      Generator gen;
+      gen.generate(params_);
 
-  for (const Config& c : configs) {
-    SongConfig config = createDefaultSongConfig(c.style);
-    config.seed = c.seed;
-    config.blueprint_id = c.blueprint;
-    config.chord_progression_id = c.progression;
-
-    Generator gen;
-    gen.generate(ConfigConverter::convert(config));
-
-    std::vector<const NoteEvent*> by_onset;
-    for (const auto& note : gen.getSong().guitar().notes()) by_onset.push_back(&note);
-    std::sort(by_onset.begin(), by_onset.end(),
-              [](const NoteEvent* a, const NoteEvent* b) { return a->start_tick < b->start_tick; });
-
-    size_t strums = 0;
-    size_t out_of_order = 0;
-    Tick first_bad = 0;
-    std::vector<const NoteEvent*> strum;
-    auto judge = [&]() {
-      if (strum.size() >= 2) {
+      std::map<Tick, std::vector<const NoteEvent*>> by_onset;
+      for (const auto& note : gen.getSong().guitar().notes()) {
+        by_onset[note.start_tick].push_back(&note);
+      }
+      for (const auto& [onset, voices] : by_onset) {
+        if (voices.size() < 2) continue;
         ++strums;
-        bool rising = true;
-        bool falling = true;
-        for (size_t k = 1; k < strum.size(); ++k) {
-          if (strum[k]->note < strum[k - 1]->note) rising = false;
-          if (strum[k]->note > strum[k - 1]->note) falling = false;
-        }
-        if (!rising && !falling) {
-          if (out_of_order == 0) first_bad = strum.front()->start_tick;
-          ++out_of_order;
+        for (const NoteEvent* voice : voices) {
+          EXPECT_EQ(voice->duration, voices.front()->duration)
+              << "mood " << static_cast<int>(mood) << " seed " << seed << ": the strum at tick "
+              << onset << " holds pitch " << int(voice->note) << " for " << voice->duration
+              << " and pitch " << int(voices.front()->note) << " for " << voices.front()->duration;
         }
       }
-      strum.clear();
-    };
-    for (const NoteEvent* note : by_onset) {
-      if (!strum.empty() && note->start_tick - strum.back()->start_tick != kStringRakeTicks) {
-        judge();
-      }
-      strum.push_back(note);
     }
-    judge();
-
-    const std::string where = "style " + std::to_string(c.style) + ", progression " +
-                              std::to_string(c.progression) + ", blueprint " +
-                              std::to_string(c.blueprint) + ", seed " + std::to_string(c.seed);
-    EXPECT_GT(strums, 0u) << where << " has no strum, so no order was checked";
-    EXPECT_EQ(out_of_order, 0u) << where << " rakes " << out_of_order
-                                << " chords whose pitches change direction mid-strum, the first at "
-                                   "tick "
-                                << first_bad;
   }
-}
-
-TEST_F(GuitarGenerationTest, StrumVoicesKeepDistinctPitchesThroughTheVoiceLimitFreeze) {
-  // Each string of a strum carries a voice of the chord, so two of them on one
-  // pitch is not a doubling but a voice the chord has lost -- and the loss does
-  // not stop there, since a note identical to one already sounding is removed
-  // by the passes that follow, leaving a bare dyad where a triad was written.
-  //
-  // The freeze is what puts the voices at risk: it replaces a bar with a copy of
-  // the one before it and re-seats each pitch onto the chord that sounds here
-  // instead, one voice at a time. The songs below are ones whose frozen bars
-  // hold strums; the condition needs a blueprint that limits its moving voices,
-  // so a config has to be chosen for it.
-  struct Config {
-    uint8_t style;
-    uint8_t progression;
-    uint8_t blueprint;
-    uint32_t seed;
-  };
-  const std::vector<Config> configs = {
-      {2, 11, 4, 9107}, {13, 5, 6, 9101}, {16, 1, 8, 9103}, {12, 13, 3, 9103}, {7, 2, 6, 9101},
-  };
-
-  for (const Config& c : configs) {
-    SongConfig config = createDefaultSongConfig(c.style);
-    config.seed = c.seed;
-    config.blueprint_id = c.blueprint;
-    config.chord_progression_id = c.progression;
-
-    Generator gen;
-    gen.generate(ConfigConverter::convert(config));
-
-    std::vector<const NoteEvent*> by_onset;
-    for (const auto& note : gen.getSong().guitar().notes()) by_onset.push_back(&note);
-    std::sort(by_onset.begin(), by_onset.end(),
-              [](const NoteEvent* a, const NoteEvent* b) { return a->start_tick < b->start_tick; });
-
-    size_t strums = 0;
-    size_t collapsed = 0;
-    Tick first_bad = 0;
-    std::vector<const NoteEvent*> strum;
-    auto judge = [&]() {
-      if (strum.size() >= 2) {
-        ++strums;
-        std::vector<uint8_t> pitches;
-        for (const NoteEvent* voice : strum) pitches.push_back(voice->note);
-        std::sort(pitches.begin(), pitches.end());
-        if (std::adjacent_find(pitches.begin(), pitches.end()) != pitches.end()) {
-          if (collapsed == 0) first_bad = strum.front()->start_tick;
-          ++collapsed;
-        }
-      }
-      strum.clear();
-    };
-    for (const NoteEvent* note : by_onset) {
-      if (!strum.empty() && note->start_tick - strum.back()->start_tick != kStringRakeTicks) {
-        judge();
-      }
-      strum.push_back(note);
-    }
-    judge();
-
-    const std::string where = "style " + std::to_string(c.style) + ", progression " +
-                              std::to_string(c.progression) + ", blueprint " +
-                              std::to_string(c.blueprint) + ", seed " + std::to_string(c.seed);
-    EXPECT_GT(strums, 0u) << where << " has no strum, so no voicing was checked";
-    EXPECT_EQ(collapsed, 0u) << where << " rakes " << collapsed
-                             << " chords that state one pitch on two strings, the first at tick "
-                             << first_bad;
-  }
+  EXPECT_GT(strums, 0u) << "no strum was generated, so nothing was checked";
 }
 
 // Power chords and the RhythmChord figure take the chord's own fifth: over a
@@ -1839,6 +1721,26 @@ const std::function<Tick(Tick)> kLate = [](Tick tick) { return tick + 40; };
 const std::function<Tick(Tick)> kEarly = [](Tick tick) { return tick - 9; };
 
 }  // namespace
+
+// A strum's voices are one shape chosen against the fretboard. Lifting the one
+// that crowds the bass an octave would leave the chord in an inversion nobody
+// voiced, so the shape stays as it was struck; the single note in the tests
+// below is lifted over the same bass.
+TEST(SeparateGuitarFromBassTest, LeavesEveryVoiceOfAStrumWhereTheShapePutIt) {
+  constexpr Tick kBeat = TICKS_PER_BAR + TICK_QUARTER;
+  MidiTrack bass;
+  bass.addNote(NoteEventBuilder::create(TICKS_PER_BAR, TICK_HALF, 43, 90));
+  MidiTrack guitar;
+  for (uint8_t pitch : {40, 47, 52}) {
+    guitar.addNote(NoteEventBuilder::create(kBeat, TICK_QUARTER, pitch, 80));
+  }
+  test::StubHarmonyContext harmony;
+  separateGuitarFromBass(guitar, bass, harmony, kStraight);
+
+  std::vector<uint8_t> pitches;
+  for (const auto& note : guitar.notes()) pitches.push_back(note.note);
+  EXPECT_EQ(pitches, (std::vector<uint8_t>{40, 47, 52}));
+}
 
 // The tail of the bass note before the beat is not the note the guitar sits on.
 TEST(SeparateGuitarFromBassTest, ATailRunningIntoTheBeatIsNotAskedWhenTheBassStrikesThere) {

@@ -49,8 +49,6 @@ Tick tailTrimRemainder(const NoteEvent& earlier, const NoteEvent& later) {
   // nearly all of what was written is the other, and it is the reading a note
   // already at that shortest length depends on: no trim can leave it a 32nd, so
   // an absolute floor alone declines every overlap a run of 32nds is ever in.
-  // A strum voice grazing the last two ticks of one was declined here and had
-  // no other gate able to take it.
   const Tick keeps_nearly_all = earlier.duration - earlier.duration / 8;
   if (remainder < kTailGateMinRemainder && remainder < keeps_nearly_all) return 0;
   return remainder;

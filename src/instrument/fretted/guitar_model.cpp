@@ -281,10 +281,9 @@ void searchRisingChordShape(const std::vector<std::vector<FretPosition>>& by_asc
 
 /// @brief Put a chord's pitches on strings that rise with them.
 ///
-/// A strum sounds its strings in order, so the string a pitch sits on is not
-/// only a fingering question: get it wrong and a chord raked from the bass side
-/// speaks its notes out of order. On a guitar the two are the same decision,
-/// because a hand voices a chord with the low notes on the low strings.
+/// The string a pitch sits on is not only a fingering question: a hand voices
+/// a chord with the low notes on the low strings, and a shape that crosses
+/// them is one no hand plays.
 ///
 /// Choosing one pitch at a time cannot express that. The lowest pitch reaches
 /// first and takes the string its own fret prefers -- and since a pitch is
