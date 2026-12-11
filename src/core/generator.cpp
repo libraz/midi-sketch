@@ -685,7 +685,7 @@ void Generator::applyPostProcessingEffects() {
                                        {&song_.arpeggio(), TrackRole::Arpeggio}});
 
   // Run the post-processing pipeline (staggered entry, velocity shaping,
-  // transitions, final adjustments, expression curves, humanization)
+  // transitions, final adjustments, humanization)
   PostProcessingPipeline::Context pp_ctx{song_, params_, *harmony_context_, blueprint_,
                                          emotion_curve_};
   post_pipeline_.run(pp_ctx);
@@ -1815,8 +1815,7 @@ void deduplicatePitchOnsets(MidiTrack& track) {
   std::stable_sort(notes.begin(), notes.end(), [](const NoteEvent& a, const NoteEvent& b) {
     if (a.start_tick != b.start_tick) return a.start_tick < b.start_tick;
     if (a.note != b.note) return a.note < b.note;
-    if (a.velocity != b.velocity) return a.velocity > b.velocity;
-    return a.duration > b.duration;
+    return a.duration > b.duration;  // the longest wins; ties keep source order
   });
 
   notes.erase(std::unique(notes.begin(), notes.end(),

@@ -95,13 +95,11 @@ void deduplicateKicksAtSameTick(MidiTrack& track) {
       continue;
     }
 
-    const auto [it, inserted] = retained_kick_index.emplace(note.start_tick, deduplicated.size());
-    if (inserted) {
+    // The first writer keeps the slot. The pairs that meet here are the
+    // vocal-aware kick and the pattern kick; an anchor and a fill met earlier,
+    // when the fill replaced the anchor it landed on.
+    if (retained_kick_index.emplace(note.start_tick, deduplicated.size()).second) {
       deduplicated.push_back(note);
-    } else if (note.velocity > deduplicated[it->second].velocity) {
-      // Preserve the most emphatic source when a fill and a pattern target the
-      // same kick slot, while retaining the original event order.
-      deduplicated[it->second] = note;
     }
   }
 

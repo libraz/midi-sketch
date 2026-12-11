@@ -362,6 +362,7 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
     // entry was left unwritten -- it is the arrival marker, played slightly
     // ahead of the beat, and not a note of the build. Silencing it without
     // putting one back leaves the chorus arriving unannounced.
+    bool displaced_entry_crash = false;
     uint8_t displaced_entry_crash_vel = 0;
     if (style == ChorusDropStyle::Dramatic || style == ChorusDropStyle::DrumHit) {
       if (drum_track != nullptr && !drum_track->empty()) {
@@ -372,6 +373,7 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
           if (note.start_tick < entry_anticipation_start || note.start_tick >= section_end_tick) {
             continue;
           }
+          displaced_entry_crash = true;
           displaced_entry_crash_vel = std::max(displaced_entry_crash_vel, note.velocity);
         }
         // Remove drum notes in drop zone (fill should be added separately)
@@ -388,7 +390,7 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
     // or not the kit wrote anything, at its own strong level; the other styles
     // only restore the one the cut above took away, at the level the kit gave
     // it, so a drop that removed nothing still adds nothing.
-    const bool mark_entry = (style == ChorusDropStyle::DrumHit) || (displaced_entry_crash_vel > 0);
+    const bool mark_entry = (style == ChorusDropStyle::DrumHit) || displaced_entry_crash;
     if (mark_entry && drum_track != nullptr) {
       auto& drum_notes = drum_track->notes();
       // Check if crash already exists at next section start

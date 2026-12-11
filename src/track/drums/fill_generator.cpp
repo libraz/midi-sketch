@@ -189,14 +189,28 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
 
 bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint8_t beat,
                   FillType fill_type, uint8_t velocity, bool allow_kick) {
-  const size_t notes_before = track.notes().size();
-  auto add = [&track, &grid, allow_kick](Tick tick, Tick duration, uint8_t note, uint8_t vel) {
+  bool wrote = false;
+  auto add = [&track, &grid, allow_kick, &wrote](Tick tick, Tick duration, uint8_t note,
+                                                 uint8_t vel) {
     // A section that silences the kick silences it here too; the rest of the
     // fill still speaks.
     if (note == BD && !allow_kick) {
       return;
     }
-    addDrumNote(track, grid.resolve(tick), duration, note, vel);
+    wrote = true;
+    const Tick at = grid.resolve(tick);
+    // The fill owns the kick slot it lands on: it replaces the kick already
+    // there (in practice a bar's downbeat or beat-3 anchor) instead of doubling it.
+    if (note == BD) {
+      for (auto& existing : track.notes()) {
+        if (existing.note == BD && existing.start_tick == at) {
+          existing.duration = duration;
+          existing.velocity = vel;
+          return;
+        }
+      }
+    }
+    addDrumNote(track, at, duration, note, vel);
   };
 
   uint8_t fill_vel = static_cast<uint8_t>(velocity * 0.9f);
@@ -381,7 +395,7 @@ bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint
       break;
   }
 
-  return track.notes().size() > notes_before;
+  return wrote;
 }
 
 }  // namespace drums

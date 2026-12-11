@@ -4569,6 +4569,47 @@ TEST(FillGeneratorContentTest, ReportedFillMaterialMatchesWhatWasWritten) {
   }
 }
 
+TEST(FillGeneratorContentTest, FillKickTakesOverTheKickAlreadyOnItsTick) {
+  // Another writer's kick on a fill's tick is replaced rather than doubled,
+  // however loud it was, and the beat still counts as filled.
+  const GrooveGrid grid;
+  constexpr uint8_t kLoud = 127;
+  constexpr Tick kMarker = 1;
+  int replaced = 0;
+
+  for (FillType fill : allFillTypes()) {
+    for (uint8_t beat = 0; beat < 4; ++beat) {
+      const Tick beat_tick = beat * TICKS_PER_BEAT;
+      MidiTrack track;
+      for (Tick tick = beat_tick; tick < beat_tick + TICKS_PER_BEAT; tick += TICK_SIXTEENTH) {
+        track.addNote(NoteEventBuilder::create(tick, kMarker, drums::BD, kLoud));
+      }
+      const size_t placed = track.notes().size();
+      const bool reported = generateFill(track, grid, beat_tick, beat, fill, 100);
+
+      std::map<Tick, int> kicks;
+      for (const auto& note : track.notes()) {
+        if (note.note == drums::BD) ++kicks[note.start_tick];
+      }
+      for (const auto& [tick, count] : kicks) {
+        EXPECT_EQ(count, 1) << "Fill type " << static_cast<int>(fill) << " doubled the kick at "
+                            << tick;
+      }
+      bool changed = track.notes().size() != placed;
+      for (size_t i = 0; i < placed; ++i) {
+        const auto& note = track.notes()[i];
+        if (note.duration != kMarker || note.velocity != kLoud) {
+          changed = true;
+          ++replaced;
+        }
+      }
+      EXPECT_EQ(reported, changed) << "Fill type " << static_cast<int>(fill) << " misreports beat "
+                                   << static_cast<int>(beat + 1);
+    }
+  }
+  EXPECT_GT(replaced, 0);
+}
+
 TEST(FillGeneratorContentTest, HalfTimeFillCarriesTheFinalBeat) {
   // A one-beat fill window lands on beat 4, so a fill type that only speaks on
   // beat 3 would leave the bar handed to the next section silent there.

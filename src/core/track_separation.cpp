@@ -71,8 +71,8 @@ void duckMotifUnderLead(MidiTrack& motif, const MidiTrack& vocal, const IHarmony
       const NoteEvent* lead = findLead(note);
       if (lead == nullptr) continue;
       int distance_from_lead = static_cast<int>(note.note) - static_cast<int>(lead->note);
-      bool competes_for_lead = distance_from_lead >= -2 ||
-                               (distance_from_lead >= -7 && note.velocity + 6 >= lead->velocity);
+      // The lead outranks the riff by role, so only a note on or just under it competes.
+      bool competes_for_lead = distance_from_lead >= -2;
       if (!competes_for_lead) continue;
       ++competing;
       int needed = 0;
@@ -99,8 +99,7 @@ void duckMotifUnderLead(MidiTrack& motif, const MidiTrack& vocal, const IHarmony
         const NoteEvent* lead = findLead(note);
         if (lead == nullptr) continue;
         int distance_from_lead = static_cast<int>(note.note) - static_cast<int>(lead->note);
-        bool competes_for_lead = distance_from_lead >= -2 ||
-                                 (distance_from_lead >= -7 && note.velocity + 6 >= lead->velocity);
+        bool competes_for_lead = distance_from_lead >= -2;
         if (!competes_for_lead) continue;
         uint8_t pre_pitch = note.note;
         int cand = static_cast<int>(note.note) - 12;
