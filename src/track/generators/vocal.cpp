@@ -829,13 +829,16 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
     // Register shift adjusts the preferred center but must not exceed the
     // section's ceiling.
     int low_lift = 0;
+    // Leaves at least 6 semitones where the range has them; a narrower range keeps its own floor.
+    const int low_floor = static_cast<int>(effective_vocal_low);
     uint8_t section_vocal_low = static_cast<uint8_t>(
-        std::clamp(static_cast<int>(effective_vocal_low) + register_shift + low_lift,
-                   static_cast<int>(effective_vocal_low),
-                   static_cast<int>(effective_vocal_high) - 6));  // At least 6 semitone range
-    uint8_t section_vocal_high = static_cast<uint8_t>(std::clamp(
-        section_ceiling + register_shift,
-        std::min(static_cast<int>(effective_vocal_low) + 6, section_ceiling), section_ceiling));
+        std::clamp(low_floor + register_shift + low_lift, low_floor,
+                   std::max(low_floor, static_cast<int>(effective_vocal_high) - 6)));
+    uint8_t section_vocal_high =
+        static_cast<uint8_t>(std::clamp(section_ceiling + register_shift,
+                                        std::min(low_floor + 6, section_ceiling), section_ceiling));
+    // A ceiling under the shifted floor leaves a single pitch, never an inverted window.
+    section_vocal_low = std::min(section_vocal_low, section_vocal_high);
 
     // Apply vocal_range_span constraint
     if (section.vocal_range_span > 0) {
