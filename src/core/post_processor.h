@@ -1,6 +1,6 @@
 /**
  * @file post_processor.h
- * @brief Track post-processing for micro-timing and section transitions.
+ * @brief Track post-processing for section transitions and cross-track polish.
  */
 
 #ifndef MIDISKETCH_CORE_POST_PROCESSOR_H
@@ -12,7 +12,6 @@
 
 #include "core/melody_types.h"
 #include "core/midi_track.h"
-#include "core/preset_data.h"  // for DrumStyle
 #include "core/section_types.h"
 #include "core/types.h"
 
@@ -25,46 +24,11 @@ class IHarmonyContext;
 
 namespace midisketch {
 
-/// @brief Position within a 4-bar phrase for timing adjustments.
-/// Used by applyMicroTimingOffsets to vary timing based on phrase position.
-enum class PhrasePosition {
-  Start,   ///< First bar of phrase (push ahead for energy)
-  Middle,  ///< Middle bars (neutral timing)
-  End      ///< Last bar of phrase (lay back for breath)
-};
-
 // Applies post-processing effects to generated tracks.
-// Handles micro-timing and section transition edits.
+// Handles section transition edits and cross-track polish.
 class PostProcessor {
  public:
-  // Applies per-instrument micro-timing offsets for groove feel.
-  // Offsets are added to start ticks: positive is later, negative is earlier.
-  // HH is pushed slightly ahead (-8 ticks), Snare slightly behind (+8 ticks),
-  // and Bass lays back slightly (+4 ticks).
-  // These offsets create the "pocket" feel of a real rhythm section.
-  //
-  // When sections are provided, vocal timing varies by phrase position:
-  // - Phrase start: +8 ticks (push ahead for energy)
-  // - Phrase middle: +4 ticks (neutral)
-  // - Phrase end: 0 ticks (lay back for breath)
-  //
-  // @param vocal Vocal track (push ahead)
-  // @param bass Bass track (lay back)
-  // @param drum_track Drums track (per-instrument offsets)
-  // @param sections Sections of the arrangement; a note moved late ends by their end
-  // @param drive_feel Drive feel value (0-100), scales timing offset intensity
-  // @param vocal_style Vocal style preset for physics parameter scaling
-  // @param drum_style Drum style for timing profile selection
-  // @param humanize_timing Global humanization scaling (0.0-1.0, scales all timing offsets)
-  // @param paradigm Generation paradigm (RhythmSync adds beat-strength vocal offsets)
-  static void applyMicroTimingOffsets(
-      MidiTrack& vocal, MidiTrack& bass, MidiTrack& drum_track,
-      const std::vector<Section>* sections = nullptr, uint8_t drive_feel = 50,
-      VocalStylePreset vocal_style = VocalStylePreset::Standard,
-      DrumStyle drum_style = DrumStyle::Standard, float humanize_timing = 1.0f,
-      GenerationParadigm paradigm = GenerationParadigm::Traditional);
-
-  // Fixes vocal overlaps that may be introduced by humanization.
+  // Fixes vocal overlaps.
   // Singers can only sing one note at a time.
   // @param vocal_track Vocal track to fix
   static void fixVocalOverlaps(MidiTrack& vocal_track);
@@ -227,18 +191,6 @@ class PostProcessor {
   /// @param chord_lookup Exact registered harmony timeline (optional)
   static void fixInterTrackClashes(MidiTrack& chord, const MidiTrack& bass, const MidiTrack& motif,
                                    const IChordLookup* chord_lookup = nullptr);
-
-  /// @brief Synchronize bass note onsets with kick drum hits for tighter groove.
-  ///
-  /// Adjusts bass note timing to align with nearby kick drum hits.
-  /// Only affects bass notes within tolerance distance of a kick.
-  ///
-  /// @param bass Bass track to modify (in-place)
-  /// @param drums Drums track (read-only, used to extract kick positions)
-  /// @param arrangement_end Tick no moved note may end after
-  /// @param drum_style Drum style for tolerance calculation
-  static void synchronizeBassKick(MidiTrack& bass, const MidiTrack& drums, Tick arrangement_end,
-                                  DrumStyle drum_style = DrumStyle::Standard);
 
   /// @brief Apply stereo panning to tracks via CC#10.
   /// Sets initial pan position for each track role at tick=0.

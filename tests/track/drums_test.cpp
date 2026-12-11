@@ -23,7 +23,6 @@
 #include "core/song.h"
 #include "core/structure.h"
 #include "core/timing_constants.h"
-#include "core/timing_offset_calculator.h"
 #include "core/track_velocity.h"
 #include "core/types.h"
 #include "test_helpers/note_event_test_helper.h"
@@ -3101,30 +3100,6 @@ MidiTrack generateSectionDrums(const Section& section, Mood mood, GenerationPara
 }
 
 }  // namespace
-
-TEST(DrumMicroTimingTest, OffsetFollowsTheNominalPositionNotTheShiftedTick) {
-  const TimingOffsetCalculator calculator(100, VocalStylePreset::Auto, DrumStyle::Standard, 1.0f);
-  const int backbeat =
-      calculator.getDrumTimingOffset(TimingOffsetCalculator::kSnareNote, TICKS_PER_BEAT);
-  ASSERT_NE(backbeat, 0);
-  // A time feel that pushed the beat-2 snare 9 ticks early leaves it a backbeat.
-  EXPECT_EQ(calculator.getDrumTimingOffset(TimingOffsetCalculator::kSnareNote, TICKS_PER_BEAT - 9),
-            backbeat);
-  EXPECT_EQ(
-      calculator.getDrumTimingOffset(TimingOffsetCalculator::kSnareNote, 3 * TICKS_PER_BEAT - 9),
-      calculator.getDrumTimingOffset(TimingOffsetCalculator::kSnareNote, 3 * TICKS_PER_BEAT));
-}
-
-TEST(DrumMicroTimingTest, NoteAtTickZeroIsNeverPushedBeforeTheSong) {
-  const TimingOffsetCalculator calculator(100, VocalStylePreset::Auto, DrumStyle::Rock, 1.0f);
-  ASSERT_LT(calculator.getDrumTimingOffset(TimingOffsetCalculator::kBassNote, 0), 0);
-
-  MidiTrack track;
-  track.addNote(
-      NoteEventTestHelper::create(0, TICK_EIGHTH, TimingOffsetCalculator::kBassNote, 100));
-  calculator.applyDrumOffsets(track, TICKS_PER_BAR);
-  EXPECT_EQ(track.notes()[0].start_tick, 0u);
-}
 
 TEST(DrumGridTest, NoKitNoteOutlastsTheArrangement) {
   // Every blueprint: each has its own grid, and a late one moves the last bar's notes.

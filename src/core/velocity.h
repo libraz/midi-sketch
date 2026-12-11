@@ -78,42 +78,13 @@ float getContextualSyncopationWeight(float base_weight, float phrase_progress, i
 /**
  * @brief Utility functions to map drive_feel (0-100) to various parameters.
  *
- * Drive controls the "forward motion" of the music:
- * - 0 = laid-back (relaxed, behind the beat)
+ * Drive controls the "forward motion" of the vocal line (syncopation and
+ * phrase-end length); it does not move notes off the written grid:
+ * - 0 = laid-back
  * - 50 = neutral (default)
- * - 100 = aggressive (driving, ahead of the beat)
+ * - 100 = aggressive
  */
 namespace DriveMapping {
-
-/**
- * @brief Get timing offset multiplier based on drive feel.
- * @param drive Drive feel value (0-100)
- * @return Multiplier for timing offsets (0.5-1.5)
- *         - drive=0: 0.5 (half the push, more laid-back)
- *         - drive=50: 1.0 (neutral)
- *         - drive=100: 1.5 (stronger push, more driving)
- */
-inline float getTimingMultiplier(uint8_t drive) {
-  return 0.5f + drive * 0.01f;  // 0.5 to 1.5
-}
-
-/**
- * @brief How much of the style's groove pocket an explicit drive setting asks for.
- *
- * getTimingMultiplier() only scales a pocket that something else decided to
- * apply, so it cannot answer "did the caller ask for micro-timing at all" -- it
- * never returns 0. This does: drive is documented as 50 = neutral, and neutral
- * asks for no push and no lay-back, so a song that sets no timing options is
- * left exactly on the grid. Moving the control toward either end asks for the
- * pocket in proportion to the distance travelled.
- *
- * @param drive Drive feel value (0-100)
- * @return Amount of groove timing requested (0.0 at neutral, 1.0 at either end)
- */
-inline float getGrooveTimingAmount(uint8_t drive) {
-  int distance = drive > 50 ? drive - 50 : 50 - drive;
-  return std::min(1.0f, static_cast<float>(distance) / 50.0f);
-}
 
 /**
  * @brief Get syncopation boost based on drive feel.

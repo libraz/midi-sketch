@@ -2258,9 +2258,8 @@ TEST_F(MotifLockedCacheTest, LockedReplayRecordsEveryMoveOffTheCachedPitch) {
               if (record.type == TransformStepType::ChordBoundaryClip ||
                   record.type == TransformStepType::ArticulationGate ||
                   record.type == TransformStepType::PostProcessVelocity ||
-                  record.type == TransformStepType::PostProcessDuration ||
-                  record.type == TransformStepType::PostProcessTiming) {
-                continue;  // These record lengths, velocities and offsets, not pitches
+                  record.type == TransformStepType::PostProcessDuration) {
+                continue;  // These record lengths and velocities, not pitches
               }
               held.insert(record.input_pitch);
               held.insert(record.output_pitch);

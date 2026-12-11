@@ -14,28 +14,6 @@ namespace midisketch {
 namespace {
 
 // ============================================================================
-// Drive as an independent groove-timing control
-// ============================================================================
-
-TEST(VelocityTest, GrooveTimingAmountIsZeroAtNeutralDrive) {
-  // Neutral drive asks for no push and no lay-back, which is what lets a song
-  // that sets no timing options stay exactly on the grid.
-  EXPECT_FLOAT_EQ(DriveMapping::getGrooveTimingAmount(50), 0.0f);
-}
-
-TEST(VelocityTest, GrooveTimingAmountGrowsTowardBothExtremes) {
-  EXPECT_GT(DriveMapping::getGrooveTimingAmount(70), DriveMapping::getGrooveTimingAmount(60));
-  EXPECT_GT(DriveMapping::getGrooveTimingAmount(30), DriveMapping::getGrooveTimingAmount(40));
-  EXPECT_FLOAT_EQ(DriveMapping::getGrooveTimingAmount(100), 1.0f);
-  EXPECT_FLOAT_EQ(DriveMapping::getGrooveTimingAmount(0), 1.0f);
-  for (int drive = 0; drive <= 100; ++drive) {
-    float amount = DriveMapping::getGrooveTimingAmount(static_cast<uint8_t>(drive));
-    EXPECT_GE(amount, 0.0f);
-    EXPECT_LE(amount, 1.0f);
-  }
-}
-
-// ============================================================================
 // Phrase End Duration Stretch Tests
 // ============================================================================
 
@@ -216,20 +194,6 @@ TEST(VelocityTest, GetSyncopationWeight_ClampedRange) {
 // ============================================================================
 // Drive Mapping Tests
 // ============================================================================
-
-TEST(VelocityTest, DriveMapping_TimingMultiplier) {
-  // Laid-back (0) should have low multiplier
-  float laid_back = DriveMapping::getTimingMultiplier(0);
-  EXPECT_FLOAT_EQ(laid_back, 0.5f);
-
-  // Neutral (50) should have 1.0 multiplier
-  float neutral = DriveMapping::getTimingMultiplier(50);
-  EXPECT_FLOAT_EQ(neutral, 1.0f);
-
-  // Aggressive (100) should have high multiplier
-  float aggressive = DriveMapping::getTimingMultiplier(100);
-  EXPECT_FLOAT_EQ(aggressive, 1.5f);
-}
 
 TEST(VelocityTest, DriveMapping_SyncopationBoost) {
   // Laid-back (0) should reduce syncopation

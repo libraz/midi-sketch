@@ -24,20 +24,6 @@
 
 namespace midisketch {
 
-namespace {
-
-DrumStyle resolveDrumStyle(Mood mood, const ProductionBlueprint* blueprint) {
-  if (blueprint != nullptr && blueprint->constraints.drum_style_hint > 0) {
-    uint8_t style_index = blueprint->constraints.drum_style_hint - 1;
-    if (style_index <= static_cast<uint8_t>(DrumStyle::Latin)) {
-      return static_cast<DrumStyle>(style_index);
-    }
-  }
-  return getMoodDrumStyle(mood);
-}
-
-}  // namespace
-
 // ============================================================================
 // Pipeline Entry Point
 // ============================================================================
@@ -48,20 +34,6 @@ void PostProcessingPipeline::run(const Context& ctx) {
 
   // Apply post-processing pipeline to melodic tracks
   applyPostProcessingPipeline(ctx);
-
-  // Micro-timing is not gated on humanize: it is the pocket the drum style and
-  // drive_feel describe, and drive is a control of its own. Gating it on humanize made
-  // --drive silently do nothing to the kit unless --humanize came with it.
-  // The amount is whatever the caller actually asked for, and asking for
-  // neither leaves every note on the grid, so a song that sets no timing
-  // options is unchanged. Exactly one call either way: the humanize path
-  // supplies its own amount instead of adding a second pass.
-  const float groove_timing = ctx.params.humanize
-                                  ? ctx.params.humanize_timing
-                                  : DriveMapping::getGrooveTimingAmount(ctx.params.drive_feel);
-  if (groove_timing > 0.0f) {
-    applyGrooveTiming(ctx, groove_timing);
-  }
 }
 
 // ============================================================================
@@ -185,28 +157,6 @@ void PostProcessingPipeline::applyFinalAdjustments(const Context& ctx) {
   PostProcessor::applyTrackPanning(ctx.song.vocal(), ctx.song.chord(), ctx.song.bass(),
                                    ctx.song.motif(), ctx.song.arpeggio(), ctx.song.aux(),
                                    ctx.song.guitar());
-}
-
-// ============================================================================
-// Groove Timing
-// ============================================================================
-
-void PostProcessingPipeline::applyGrooveTiming(const Context& ctx, float timing_amount) {
-  // Apply per-instrument micro-timing offsets for groove pocket
-  // Pass sections for phrase-aware vocal timing (Start: +8, Middle: +4, End: 0)
-  // drive_feel scales timing offsets: laid-back = reduced, aggressive = increased
-  // vocal_style affects human timing physics (UltraVocaloid=mechanical, Human=natural)
-  // timing_amount globally scales all timing offsets (0.0 = grid, 1.0 = full variation)
-  const auto& sections = ctx.song.arrangement().sections();
-  DrumStyle drum_style = resolveDrumStyle(ctx.params.mood, ctx.blueprint);
-  PostProcessor::applyMicroTimingOffsets(ctx.song.vocal(), ctx.song.bass(), ctx.song.drums(),
-                                         &sections, ctx.params.drive_feel, ctx.params.vocal_style,
-                                         drum_style, timing_amount, ctx.params.paradigm);
-
-  // Synchronize bass-kick timing for tighter groove pocket. It repairs the
-  // alignment the offsets above just disturbed, so it belongs to the same pass.
-  PostProcessor::synchronizeBassKick(ctx.song.bass(), ctx.song.drums(),
-                                     ctx.song.arrangement().totalTicks(), drum_style);
 }
 
 // ============================================================================

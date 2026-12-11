@@ -49,7 +49,6 @@ set(MIDISKETCH_CORE_SOURCES
   core/note_creator.cpp
   core/post_processing_pipeline.cpp
   core/note_timeline_utils.cpp
-  core/timing_offset_calculator.cpp
   analysis/dissonance.cpp
   midi/midi_writer.cpp
   track/track.cpp

@@ -73,7 +73,6 @@ set(TEST_SOURCES
   core/music_theory_test.cpp
   core/velocity_test.cpp
   core/track_velocity_test.cpp
-  core/section_dynamics_test.cpp
   core/post_processor_test.cpp
   core/motif_duck_test.cpp
   core/motif_relocation_palette_test.cpp
@@ -85,6 +84,7 @@ set(TEST_SOURCES
   core/json_helpers_test.cpp
   core/production_blueprint_test.cpp
   core/blueprint_flow_invariant_test.cpp
+  core/rhythm_grid_invariant_test.cpp
   core/euclidean_rhythm_test.cpp
   core/staggered_entry_test.cpp
   core/layer_schedule_test.cpp

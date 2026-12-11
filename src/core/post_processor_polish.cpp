@@ -3,8 +3,7 @@
  * @brief PostProcessor polish and finalization methods.
  *
  * Contains: fixMotifVocalClashes, fixTrackVocalClashes, fixInterTrackClashes,
- * synchronizeBassKick, applyTrackPanning,
- * smoothLargeLeaps.
+ * applyTrackPanning, smoothLargeLeaps.
  */
 
 #include <algorithm>
@@ -16,7 +15,6 @@
 #include "core/i_harmony_context.h"
 #include "core/note_creator.h"
 #include "core/note_source.h"
-#include "core/note_timeline_utils.h"
 #include "core/overlap_note_filter.h"
 #include "core/pitch_utils.h"
 #include "core/post_processor.h"
@@ -661,100 +659,6 @@ void PostProcessor::fixInterTrackClashes(MidiTrack& chord, const MidiTrack& bass
                                       chord_lookup);
   removeClashingNotesAgainstReference(chord, motif, DissonanceCheckOptions::closeVoicing(),
                                       chord_lookup);
-}
-
-void PostProcessor::synchronizeBassKick(MidiTrack& bass, const MidiTrack& drums,
-                                        Tick arrangement_end, DrumStyle drum_style) {
-  const auto& drum_notes = drums.notes();
-  if (drum_notes.empty()) return;
-
-  // Extract kick (note 36) onset ticks
-  std::vector<Tick> kick_ticks;
-  kick_ticks.reserve(256);
-  for (const auto& note : drum_notes) {
-    if (note.note == 36) {
-      kick_ticks.push_back(note.start_tick);
-    }
-  }
-  if (kick_ticks.empty()) return;
-
-  // Sort kick ticks for binary search
-  std::sort(kick_ticks.begin(), kick_ticks.end());
-
-  // Tolerance based on DrumStyle
-  Tick tolerance;
-  switch (drum_style) {
-    case DrumStyle::Sparse:
-      tolerance = 72;  // Ballad: loose sync
-      break;
-    case DrumStyle::FourOnFloor:
-    case DrumStyle::Synth:
-    case DrumStyle::Trap:
-      tolerance = 24;  // Dance/electronic: tight sync
-      break;
-    default:
-      tolerance = 48;  // Standard: moderate sync
-      break;
-  }
-
-  // Snap bass notes to nearest kick within tolerance.
-  auto& bass_notes = bass.notes();
-  for (size_t note_index = 0; note_index < bass_notes.size(); ++note_index) {
-    auto& note = bass_notes[note_index];
-    // Binary search for nearest kick
-    auto iter = std::lower_bound(kick_ticks.begin(), kick_ticks.end(), note.start_tick);
-
-    Tick best_kick = 0;
-    Tick best_diff = tolerance + 1;  // Start beyond tolerance
-
-    // Check the kick at or after the bass note
-    if (iter != kick_ticks.end()) {
-      Tick diff = *iter - note.start_tick;
-      if (diff < best_diff) {
-        best_diff = diff;
-        best_kick = *iter;
-      }
-    }
-    // Check the kick before the bass note
-    if (iter != kick_ticks.begin()) {
-      --iter;
-      // Safe unsigned subtraction: note.start_tick >= *iter because lower_bound
-      // returned an element after iter, so *iter <= note.start_tick
-      Tick diff = note.start_tick - *iter;
-      if (diff < best_diff) {
-        best_diff = diff;
-        best_kick = *iter;
-      }
-    }
-
-    // Snap if within tolerance and not already aligned. Do not move a note
-    // into an adjacent bass note; timing alignment must not create a MIDI
-    // overlap where the original articulation was gap-safe.
-    if (best_diff <= tolerance && best_diff > 0) {
-      Tick proposed_end = best_kick + note.duration;
-      bool overlaps_neighbor = false;
-      for (size_t other_index = 0; other_index < bass_notes.size(); ++other_index) {
-        if (other_index == note_index) continue;
-        const auto& other = bass_notes[other_index];
-        Tick other_end = other.start_tick + other.duration;
-        if (best_kick < other_end && other.start_tick < proposed_end) {
-          overlaps_neighbor = true;
-          break;
-        }
-      }
-      if (overlaps_neighbor) continue;
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-      {
-        int sync_offset = static_cast<int>(best_kick) - static_cast<int>(note.start_tick);
-        note.addTransformStep(TransformStepType::PostProcessTiming, 0, 0,
-                              static_cast<int8_t>(std::clamp(sync_offset, -128, 127)), 5);
-      }
-#endif
-      note.start_tick = best_kick;
-      // Moved onto a later kick the note is shortened, not left off the kick.
-      NoteTimeline::endByArrangementEnd(note, arrangement_end);
-    }
-  }
 }
 
 void PostProcessor::applyTrackPanning(MidiTrack& vocal, MidiTrack& chord, MidiTrack& bass,

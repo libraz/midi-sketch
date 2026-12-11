@@ -79,17 +79,6 @@ class PostProcessingPipeline {
   /** @brief Final adjustments (chord boundary clipping, panning, expression). */
   void applyFinalAdjustments(const Context& ctx);
 
-  /**
-   * @brief Apply the drum-style groove pocket and the bass-kick alignment.
-   *
-   * Deterministic micro-timing, shaped by drum_style and drive_feel. It is a
-   * groove decision, and it is reached whenever the caller asked for timing at all.
-   *
-   * @param ctx Context with all required dependencies
-   * @param timing_amount How much of the pocket to apply (0.0-1.0)
-   */
-  void applyGrooveTiming(const Context& ctx, float timing_amount);
-
   /// @}
 };
 

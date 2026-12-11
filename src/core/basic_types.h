@@ -98,7 +98,6 @@ enum class TransformStepType : uint8_t {
   ArticulationGate,     ///< Duration modified by articulation gate (bass staccato/legato)
   PostProcessVelocity,  ///< PostProcessor velocity modification (input=old, output=new)
   PostProcessDuration,  ///< PostProcessor duration modification (param1=reason)
-  PostProcessTiming,    ///< PostProcessor timing modification (param1=offset, param2=reason)
   RegisterLift,         ///< A restated hook head lifted to a higher scale tone
   LastNoteShift,        ///< A phrase ending moved by scale degrees (param1=degrees)
   SequenceTranspose,    ///< A B-section phrase transposed as a sequence (param1=semitones)
@@ -174,8 +173,6 @@ inline const char* transformStepTypeToString(TransformStepType type) {
       return "post_process_velocity";
     case TransformStepType::PostProcessDuration:
       return "post_process_duration";
-    case TransformStepType::PostProcessTiming:
-      return "post_process_timing";
     case TransformStepType::RegisterLift:
       return "register_lift";
     case TransformStepType::LastNoteShift:
