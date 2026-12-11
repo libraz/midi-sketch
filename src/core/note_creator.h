@@ -160,9 +160,9 @@ NoteEvent createNoteWithoutHarmonyAndAdd(MidiTrack& track, Tick start, Tick dura
  * note entering halfway through doubles it just as audibly.
  *
  * This is a question about the bass note's role, so it is asked of the note
- * that owns the vocal entry: one the groove feel pushed ahead of the next bass
- * onset belongs to that note. Whether two notes clash is a different question
- * and stays the collision detector's, which counts any overlap.
+ * that owns the vocal entry: one at or after the next bass onset belongs to
+ * that note. Whether two notes clash is a different question and stays the
+ * collision detector's, which counts any overlap.
  *
  * Exposed because the rule has to hold at two points that cannot see each
  * other: the bass writers clear it on the pitch they ask for, and the candidate

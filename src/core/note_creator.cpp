@@ -13,7 +13,6 @@
 #include "core/midi_track.h"
 #include "core/pitch_utils.h"
 #include "core/track_velocity.h"
-#include "track/vocal/vocal_helpers.h"
 
 namespace midisketch {
 
@@ -330,10 +329,7 @@ void finalizeResult(CreateNoteResult& result, NoteEvent event, uint8_t final_pit
 
 bool doublesVocalPitchClass(const ICollisionDetector& harmony, uint8_t pitch, Tick start,
                             Tick duration, Tick next_onset) {
-  Tick end = start + duration;
-  if (next_onset > start + kMaxEarlyVocalGrooveShift) {
-    end = std::min(end, next_onset - kMaxEarlyVocalGrooveShift);
-  }
+  Tick end = std::min(start + duration, next_onset);
   // The note's own onset is always its question, however short the note.
   end = std::max(end, start + 1);
   uint8_t vocal_low = harmony.getLowestPitchForTrackInRange(start, end, TrackRole::Vocal);

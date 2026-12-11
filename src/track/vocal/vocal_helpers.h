@@ -254,10 +254,6 @@ void addRefrainReturnPickup(std::vector<NoteEvent>& notes, Tick section_start,
                             const IHarmonyContext& harmony, uint8_t low, uint8_t high,
                             int max_interval);
 
-/// The furthest the vocal groove feels used to move an onset ahead of its written slot; the bass
-/// doubling window still reserves it.
-constexpr Tick kMaxEarlyVocalGrooveShift = TICK_SIXTEENTH / 2;
-
 /**
  * @brief Apply collision avoidance with interval constraint.
  *

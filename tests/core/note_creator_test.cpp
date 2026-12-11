@@ -654,15 +654,11 @@ class VocalDoublingSpanTest : public ::testing::Test {
   HarmonyContext harmony_;
 };
 
-TEST_F(VocalDoublingSpanTest, AnEntryTheFeelPushedAheadOfTheNextBeatBelongsToTheNextNote) {
-  EXPECT_FALSE(doubles(kBassStart + TICK_QUARTER - kMaxEarlyVocalGrooveShift));
+TEST_F(VocalDoublingSpanTest, AnEntryOnTheNextBeatBelongsToTheNextNote) {
+  EXPECT_FALSE(doubles(kBassStart + TICK_QUARTER));
 }
 
-TEST_F(VocalDoublingSpanTest, TheSmallerEarlyShiftIsHandedOnAsWell) {
-  EXPECT_FALSE(doubles(kBassStart + TICK_QUARTER - kMaxEarlyVocalGrooveShift / 2));
-}
-
-TEST_F(VocalDoublingSpanTest, AnEntryTheFeelPushedLateOnThisBeatIsStillThisNotes) {
+TEST_F(VocalDoublingSpanTest, AnEntryInsideThisBeatIsThisNotes) {
   EXPECT_TRUE(doubles(kBassStart + TICK_SIXTEENTH / 2));
 }
 
