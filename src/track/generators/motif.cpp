@@ -884,8 +884,7 @@ struct LockedNoteCache {
 
 /// @brief Shared state for motif generation across sections.
 struct MotifGenerationState {
-  uint8_t motif_prev_pitch = 0;
-  int motif_consecutive_same = 0;
+  motif_detail::MotifRepetition repetition;
   PitchMonotonyTracker monotony_tracker;
   std::map<SectionType, LockedNoteCache> locked_note_cache;
   std::map<SectionType, LockedNoteCache> coord_axis_note_cache;
@@ -994,16 +993,15 @@ bool chordAcceptsMotifPitch(uint8_t pitch, const IHarmonyCoordinator& harmony, T
 
 std::optional<MotifResolution> resolveClashOffAvoidNotes(const IHarmonyCoordinator& harmony,
                                                          uint8_t pitch, Tick tick, Tick duration,
-                                                         Tick sounding, uint8_t range_low,
-                                                         uint8_t range_high, uint8_t prev_pitch,
-                                                         int consecutive_same) {
+                                                         uint8_t range_low, uint8_t range_high,
+                                                         uint8_t prev_pitch, int consecutive_same) {
   if (harmony.isConsonantWithOtherTracks(pitch, tick, duration, TrackRole::Motif)) {
     return MotifResolution{pitch, duration};
   }
   const Tick change = harmony.getNextChordChangeTick(tick);
   const bool crosses = change > tick && change < tick + duration;
   const Tick held = crosses ? change - tick : duration;
-  const Tick beyond = crosses && tick + sounding > change ? tick + sounding - change : 0;
+  const Tick beyond = crosses ? tick + duration - change : 0;
   if (crosses && held >= beyond &&
       harmony.isConsonantWithOtherTracks(pitch, tick, held, TrackRole::Motif)) {
     return MotifResolution{pitch, held};
@@ -1126,8 +1124,8 @@ void replayCachedNotesLocked(MidiTrack& track, const Section& section, const Loc
       Tick duration = entry.duration;
       if (!cached_pitch_safe) {
         const auto resolved = motif_detail::resolveClashOffAvoidNotes(
-            *harmony, desired, absolute_tick, entry.duration, entry.duration, motif_range_low,
-            eff_range_high, state.motif_prev_pitch, state.motif_consecutive_same);
+            *harmony, desired, absolute_tick, entry.duration, motif_range_low, eff_range_high,
+            state.repetition.prev_pitch, state.repetition.consecutive_same);
         if (!resolved) continue;
         desired = resolved->pitch;
         duration = resolved->duration;
@@ -1147,18 +1145,18 @@ void replayCachedNotesLocked(MidiTrack& track, const Section& section, const Loc
       opts.range_low = motif_range_low;
       opts.range_high = eff_range_high;
       opts.source = NoteSource::Motif;
-      opts.prev_pitch = state.motif_prev_pitch;
-      opts.consecutive_same_count = state.motif_consecutive_same;
+      opts.prev_pitch = state.repetition.prev_pitch;
+      opts.consecutive_same_count = state.repetition.consecutive_same;
 
       auto result = createNoteAndAdd(track, *harmony, opts);
       if (result) {
         onset_pitches.push_back(result->note);
-        if (result->note == state.motif_prev_pitch) {
-          state.motif_consecutive_same++;
+        if (result->note == state.repetition.prev_pitch) {
+          state.repetition.consecutive_same++;
         } else {
-          state.motif_consecutive_same = 1;
+          state.repetition.consecutive_same = 1;
         }
-        state.motif_prev_pitch = result->note;
+        state.repetition.prev_pitch = result->note;
       }
     }
   }
@@ -1350,16 +1348,16 @@ uint8_t resolveMotifFinalPitch(int adjusted_pitch, bool is_rhythm_lock_global,
     // stuck note. 5 preserves short ostinato repeats while cutting the long
     // monotone runs flagged by the analyzer for BP5/7.
     constexpr int kCoordAxisMonotonyThreshold = 5;
-    if (final_pitch == state.motif_prev_pitch) {
-      state.motif_consecutive_same++;
+    if (final_pitch == state.repetition.prev_pitch) {
+      state.repetition.consecutive_same++;
     } else {
-      state.motif_consecutive_same = 1;
+      state.repetition.consecutive_same = 1;
     }
-    if (state.motif_consecutive_same > kCoordAxisMonotonyThreshold) {
+    if (state.repetition.consecutive_same > kCoordAxisMonotonyThreshold) {
       final_pitch = selectBestAlternative(final_pitch, harmony, absolute_tick, motif_range_low,
                                           motif_range_high);
     }
-    state.motif_prev_pitch = final_pitch;
+    state.repetition.prev_pitch = final_pitch;
     return final_pitch;
   }
 
@@ -1458,19 +1456,17 @@ void emitMotifNoteCoordAxis(MidiTrack& track, IHarmonyCoordinator& harmony, cons
   }
 }
 
-/// @brief Emit a motif note in standard mode with collision avoidance.
-/// Updates monotony state and handles octave doubling.
-/// @return true if note was emitted, false if skipped
+}  // namespace
+
+namespace motif_detail {
+
 bool emitMotifNoteStandard(MidiTrack& track, IHarmonyCoordinator& harmony, const NoteEvent& note,
                            Tick absolute_tick, uint8_t final_pitch, bool add_octave,
                            uint8_t motif_range_low, uint8_t motif_range_high,
-                           MotifGenerationState& state) {
-  constexpr Tick kSwingMargin = 120;
-  Tick check_duration = note.duration + kSwingMargin;
-
+                           MotifRepetition& repetition) {
   NoteOptions opts;
   opts.start = absolute_tick;
-  opts.duration = check_duration;  // Include swing margin for collision check
+  opts.duration = note.duration;
   opts.desired_pitch = final_pitch;
   opts.role = TrackRole::Motif;
   opts.preference = PitchPreference::PreserveContour;  // Prefers octave shifts
@@ -1479,17 +1475,27 @@ bool emitMotifNoteStandard(MidiTrack& track, IHarmonyCoordinator& harmony, const
   opts.source = NoteSource::Motif;
   opts.chord_boundary = MotifGenerator::kChordBoundary;
   opts.original_pitch = note.note;  // Track pre-adjustment pitch
-  opts.prev_pitch = state.motif_prev_pitch;
-  opts.consecutive_same_count = state.motif_consecutive_same;
+  opts.prev_pitch = repetition.prev_pitch;
+  opts.consecutive_same_count = repetition.consecutive_same;
 
   const auto resolved = motif_detail::resolveClashOffAvoidNotes(
-      harmony, final_pitch, absolute_tick, check_duration, note.duration, motif_range_low,
-      motif_range_high, state.motif_prev_pitch, state.motif_consecutive_same);
+      harmony, final_pitch, absolute_tick, note.duration, motif_range_low, motif_range_high,
+      repetition.prev_pitch, repetition.consecutive_same);
   if (!resolved) {
     return false;
   }
   opts.desired_pitch = resolved->pitch;
   opts.duration = resolved->duration;
+
+  // A note that is not a tone of the chord it crosses into ends at the change.
+  const ChordBoundaryInfo crossing =
+      harmony.analyzeChordBoundary(opts.desired_pitch, absolute_tick, opts.duration);
+  if (crossing.boundary_tick > 0) {
+    const auto tones = harmony.getChordTonesAt(crossing.boundary_tick);
+    if (std::find(tones.begin(), tones.end(), opts.desired_pitch % 12) == tones.end()) {
+      opts.duration = crossing.safe_duration;
+    }
+  }
 
   auto motif_note = createNoteAndAdd(track, harmony, opts);
 
@@ -1497,24 +1503,13 @@ bool emitMotifNoteStandard(MidiTrack& track, IHarmonyCoordinator& harmony, const
     return false;
   }
 
-  // The swing margin above widens the collision check window only; restore
-  // the pattern's true duration so staccato notes keep their articulation.
-  // Harmony registration keeps the wider window (conservative is safe), and
-  // chord-boundary clips shorter than the true duration are preserved.
-  if (!track.notes().empty()) {
-    NoteEvent& added = track.notes().back();
-    if (added.start_tick == absolute_tick && added.note == motif_note->note) {
-      added.duration = std::min(added.duration, note.duration);
-    }
-  }
-
   // Update monotony tracker
-  if (motif_note->note == state.motif_prev_pitch) {
-    state.motif_consecutive_same++;
+  if (motif_note->note == repetition.prev_pitch) {
+    repetition.consecutive_same++;
   } else {
-    state.motif_consecutive_same = 1;
+    repetition.consecutive_same = 1;
   }
-  state.motif_prev_pitch = motif_note->note;
+  repetition.prev_pitch = motif_note->note;
 
   // L4: Add octave doubling for chorus. The +12 layer must not cross the vocal
   // ceiling, so cap it at motif_range_high (already lowered to the local vocal
@@ -1538,6 +1533,10 @@ bool emitMotifNoteStandard(MidiTrack& track, IHarmonyCoordinator& harmony, const
 
   return true;
 }
+
+}  // namespace motif_detail
+
+namespace {
 
 /// @brief Cache section notes for replay: Locked mode (standard and coordinate axis)
 /// and the first chorus an Evolving final chorus reprises.
@@ -1686,8 +1685,9 @@ void generateMotifForSection(MidiTrack& track, const Section& section, const Ful
                                pitch_result, add_octave, add_stab_voice, motif_range_low,
                                eff_range_high);
       } else {
-        if (!emitMotifNoteStandard(track, *harmony, section_note, absolute_tick, final_pitch,
-                                   add_octave, motif_range_low, eff_range_high, state)) {
+        if (!motif_detail::emitMotifNoteStandard(track, *harmony, section_note, absolute_tick,
+                                                 final_pitch, add_octave, motif_range_low,
+                                                 eff_range_high, state.repetition)) {
           continue;
         }
       }

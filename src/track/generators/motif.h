@@ -96,15 +96,32 @@ struct MotifResolution {
 /// a passing tone; when none is, the onset chord's choice stands and its tail is
 /// left to the chord-boundary clip.
 ///
-/// @param duration Span the clash is asked over
-/// @param sounding Length the note is written to sound, at most @p duration
+/// @param duration Written length of the note, the span the clash is asked over
 /// @return A safe pitch and its length, or nothing when the range holds no pitch
 ///         the onset chord accepts
 std::optional<MotifResolution> resolveClashOffAvoidNotes(const IHarmonyCoordinator& harmony,
                                                          uint8_t pitch, Tick tick, Tick duration,
-                                                         Tick sounding, uint8_t range_low,
-                                                         uint8_t range_high, uint8_t prev_pitch,
-                                                         int consecutive_same);
+                                                         uint8_t range_low, uint8_t range_high,
+                                                         uint8_t prev_pitch, int consecutive_same);
+
+/// @brief The previous motif pitch and how many onsets in a row have sounded it.
+struct MotifRepetition {
+  uint8_t prev_pitch = 0;
+  int consecutive_same = 0;
+};
+
+/// @brief Emit one motif note of the standard (non-locked) path.
+///
+/// The clash question is asked over the note's written length. A note that is not
+/// a tone of the chord it crosses into ends at the change; any other note keeps
+/// the length the resolver gives it. Adds the octave layer when asked and updates
+/// the repetition count.
+///
+/// @return true if the note was emitted, false if it was skipped
+bool emitMotifNoteStandard(MidiTrack& track, IHarmonyCoordinator& harmony, const NoteEvent& note,
+                           Tick absolute_tick, uint8_t final_pitch, bool add_octave,
+                           uint8_t motif_range_low, uint8_t motif_range_high,
+                           MotifRepetition& repetition);
 
 }  // namespace motif_detail
 

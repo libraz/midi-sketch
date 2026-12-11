@@ -3120,7 +3120,7 @@ TEST(MotifChordCrossingTest, ANoteClearUntilTheChangeKeepsItsPitchAndEndsThere) 
     ++checked;
 
     const auto resolved = motif_detail::resolveClashOffAvoidNotes(
-        h, pitch, onset, written, written, kCrossingLow, kCrossingHigh, 0, 0);
+        h, pitch, onset, written, kCrossingLow, kCrossingHigh, 0, 0);
     ASSERT_TRUE(resolved.has_value());
     EXPECT_EQ(resolved->pitch, pitch)
         << "pitch " << int(pitch) << " was re-chosen for a clash only past the chord change";
@@ -3148,7 +3148,7 @@ TEST(MotifChordCrossingTest, ANoteHeldMostlyUnderTheNextChordIsChosenForIt) {
                          TrackRole::Aux);
           if (h.isConsonantWithOtherTracks(pitch, onset, written, TrackRole::Motif)) continue;
           const auto resolved = motif_detail::resolveClashOffAvoidNotes(
-              h, pitch, onset, written, written, kCrossingLow, kCrossingHigh, 0, 0);
+              h, pitch, onset, written, kCrossingLow, kCrossingHigh, 0, 0);
           if (!resolved) continue;
           EXPECT_EQ(resolved->duration, written)
               << "pitch " << int(pitch) << " was cut to its pickup under the first chord";
@@ -3174,6 +3174,57 @@ TEST(MotifChordCrossingTest, ANoteHeldMostlyUnderTheNextChordIsChosenForIt) {
     }
   }
   EXPECT_GT(replaced, 0) << "no note held across a change was replaced";
+}
+
+// The clash is asked over the written length only: a neighbour that starts
+// where the note ends never overlaps it, even on beat 3, where a sixteenth of
+// overlap would already be a clash rather than a passing tone.
+TEST(MotifStandardEmitTest, ANeighbourAfterTheWrittenEndLeavesTheNoteAlone) {
+  Song song;
+  HarmonyCoordinator harmony = crossingHarmony(song, 0, 2);
+  const Tick written = TICKS_PER_BEAT * 2;
+  ASSERT_GT(harmony.getNextChordChangeTick(0), written) << "the note must not reach a change";
+  const uint8_t pitch = 64;  // E over C
+  harmony.registerNote(written, TICKS_PER_BEAT, static_cast<uint8_t>(pitch + 1), TrackRole::Aux);
+
+  MidiTrack track;
+  motif_detail::MotifRepetition repetition;
+  ASSERT_TRUE(motif_detail::emitMotifNoteStandard(
+      track, harmony, NoteEventBuilder::create(0, written, pitch, 90), 0, pitch, false,
+      kCrossingLow, kCrossingHigh, repetition));
+  ASSERT_EQ(track.notes().size(), 1u);
+  EXPECT_EQ(static_cast<int>(track.notes()[0].note), static_cast<int>(pitch));
+  EXPECT_EQ(track.notes()[0].duration, written);
+}
+
+// Held a sixteenth into the next chord: a tone that chord does not hold ends at
+// the change, a tone it holds keeps its written length.
+TEST(MotifStandardEmitTest, ANoteEndsAtTheChangeOnlyWhenTheNextChordDoesNotHoldIt) {
+  const Tick onset = TICKS_PER_BEAT * 3;
+  const Tick written = TICKS_PER_BEAT + TICK_SIXTEENTH;
+  struct Case {
+    uint8_t pitch;
+    bool held_by_next;
+  };
+  for (const Case c : {Case{72, false}, Case{67, true}}) {  // C and G over C -> G
+    Song song;
+    HarmonyCoordinator harmony = crossingHarmony(song, 0, 2);
+    const Tick change = harmony.getNextChordChangeTick(onset);
+    ASSERT_EQ(change, TICKS_PER_BAR) << "the test needs the chord to change on the bar line";
+    const auto tones = harmony.getChordTonesAt(change);
+    ASSERT_EQ(std::find(tones.begin(), tones.end(), c.pitch % 12) != tones.end(), c.held_by_next);
+    const Tick at_change = harmony.analyzeChordBoundary(c.pitch, onset, written).safe_duration;
+
+    MidiTrack track;
+    motif_detail::MotifRepetition repetition;
+    ASSERT_TRUE(motif_detail::emitMotifNoteStandard(
+        track, harmony, NoteEventBuilder::create(0, written, c.pitch, 90), onset, c.pitch, false,
+        kCrossingLow, kCrossingHigh, repetition));
+    ASSERT_EQ(track.notes().size(), 1u);
+    EXPECT_EQ(static_cast<int>(track.notes()[0].note), static_cast<int>(c.pitch));
+    EXPECT_EQ(track.notes()[0].duration, c.held_by_next ? written : at_change)
+        << "pitch " << int(c.pitch);
+  }
 }
 
 // =============================================================================
