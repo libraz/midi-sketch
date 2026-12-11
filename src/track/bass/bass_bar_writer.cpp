@@ -807,7 +807,7 @@ void generateSlapPopCell(MidiTrack& track, IHarmonyContext& harmony, Tick cell_s
 void generateFastRunPattern(const BassBarContext& ctx) {
   // 32nd note diatonic scale run: ascending beats 1-2, descending beats 3-4
   static constexpr int kNotesPerBar = 32;
-  Tick note_dur = static_cast<Tick>(TICK_32ND * 0.55f);  // 33 ticks, staccato
+  constexpr Tick note_dur = TICK_32ND;
 
   uint8_t pitch = ctx.root;
 

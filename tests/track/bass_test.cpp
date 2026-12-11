@@ -1308,6 +1308,20 @@ TEST(BassSlapPopWriterTest, KeepsTheOriginalFullBarCellTimingAndTheTrackVelocity
   }
 }
 
+TEST(BassFastRunWriterTest, WritesEveryNoteAsAFullThirtySecond) {
+  constexpr uint8_t kC3 = 48;
+  test::StubHarmonyContext harmony;
+  MidiTrack track;
+  generateBassBar(track, 0, kC3, kC3, kC3, 0, BassPattern::FastRun, SectionType::Chorus, false,
+                  harmony);
+
+  ASSERT_EQ(track.notes().size(), 32u);
+  for (size_t i = 0; i < track.notes().size(); ++i) {
+    EXPECT_EQ(track.notes()[i].start_tick, i * TICK_32ND) << "note " << i;
+    EXPECT_EQ(track.notes()[i].duration, TICK_32ND) << "note " << i;
+  }
+}
+
 TEST(BassHalfBarWriterTest, SlapPopUsesBothLiveChordCellsAndApproachesTheNextChord) {
   constexpr uint8_t kC3 = 48;
   constexpr uint8_t kG3 = 55;
