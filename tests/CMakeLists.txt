@@ -154,6 +154,7 @@ set(TEST_SOURCES
   analysis/dissonance_test.cpp
   analysis/non_diatonic_detection_test.cpp
   api/c_api_test.cpp
+  api/humanize_fields_test.cpp
   api/events_json_test.cpp
   integration/dissonance_integration_test.cpp
   integration/dissonance_diagnostic_test.cpp

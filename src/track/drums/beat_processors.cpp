@@ -91,12 +91,10 @@ void generateKickForBeat(MidiTrack& track, const BeatContext& beat_ctx,
   }
 
   if (play_kick_on) {
-    addKickWithHumanize(track, beat_ctx.grid.resolve(beat_ctx.beat_tick), EIGHTH, beat_ctx.rng,
-                        KICK_HUMANIZE_AMOUNT, params.humanize_timing);
+    addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick), EIGHTH, BD);
   }
   if (play_kick_and) {
-    addKickWithHumanize(track, beat_ctx.grid.resolve(beat_ctx.beat_tick + EIGHTH), EIGHTH,
-                        beat_ctx.rng, KICK_HUMANIZE_AMOUNT, params.humanize_timing);
+    addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick + EIGHTH), EIGHTH, BD);
   }
 }
 

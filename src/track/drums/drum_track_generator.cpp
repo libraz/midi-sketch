@@ -700,8 +700,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
         // Check intro_kick_enabled from blueprint
         if (!intro_kick_disabled) {
           float kick_prob = getDrumRoleKickProbability(section.getEffectiveDrumRole());
-          KickBeatParams kick_params{kick, kick_prob,
-                                     params.humanize ? params.humanize_timing : 0.0f};
+          KickBeatParams kick_params{kick, kick_prob};
           generateKickForBeat(track, beat_ctx, kick_params);
         }
 

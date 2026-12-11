@@ -59,7 +59,6 @@ struct BeatContext {
 struct KickBeatParams {
   const KickPattern& kick;  ///< Kick pattern flags
   float kick_prob;          ///< DrumRole-based kick probability
-  float humanize_timing;    ///< Global humanization scaling (0.0-1.0)
 };
 
 /// @brief Snare drum-specific beat parameters.

@@ -6,12 +6,8 @@
 #ifndef MIDISKETCH_TRACK_DRUMS_DRUM_CONSTANTS_H
 #define MIDISKETCH_TRACK_DRUMS_DRUM_CONSTANTS_H
 
-#include <algorithm>
-#include <random>
-
 #include "core/midi_track.h"
 #include "core/note_source.h"
-#include "core/rng_util.h"
 #include "core/section_types.h"
 #include "core/timing_constants.h"
 #include "core/track_velocity.h"
@@ -47,13 +43,6 @@ constexpr Tick EIGHTH = TICK_EIGHTH;
 constexpr Tick SIXTEENTH = TICK_SIXTEENTH;
 
 // ============================================================================
-// Humanization Constants
-// ============================================================================
-
-/// Kick humanization: +/-2% timing variation for natural feel
-constexpr float KICK_HUMANIZE_AMOUNT = 0.02f;
-
-// ============================================================================
 // Utility Functions
 // ============================================================================
 
@@ -71,29 +60,6 @@ inline void addDrumNote(MidiTrack& track, Tick start, Tick duration, uint8_t not
   event.prov_original_pitch = note;
 #endif
   track.addNote(event);
-}
-
-/// @brief Add kick with humanization (timing micro-variation).
-/// @param track Target MIDI track
-/// @param tick Note start tick
-/// @param duration Note duration
-/// @param rng Random number generator
-/// @param humanize_amount Base humanization amount (default ±2%)
-/// @param humanize_timing Global humanization scaling (0.0-1.0, scales the offset)
-inline void addKickWithHumanize(MidiTrack& track, Tick tick, Tick duration, std::mt19937& rng,
-                                float humanize_amount = KICK_HUMANIZE_AMOUNT,
-                                float humanize_timing = 1.0f) {
-  // Scale humanize_amount by humanize_timing for unified control
-  float effective_amount = humanize_amount * std::clamp(humanize_timing, 0.0f, 1.0f);
-  int max_offset = static_cast<int>(SIXTEENTH * effective_amount);
-
-  Tick humanized_tick = tick;
-  if (max_offset > 0) {
-    int offset = rng_util::rollRange(rng, -max_offset, max_offset);
-    humanized_tick = static_cast<Tick>(std::max(0, static_cast<int>(tick) + offset));
-  }
-
-  addDrumNote(track, humanized_tick, duration, BD);
 }
 
 // ============================================================================

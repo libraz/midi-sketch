@@ -521,44 +521,6 @@ TEST_F(VocalTest, DifferentSeedsProduceSimilarNoteCounts) {
   }
 }
 
-// === Humanization Tests ===
-
-TEST_F(VocalTest, HumanizeDoesNotBreakOverlapPrevention) {
-  // Humanize with various settings should still prevent overlaps
-  params_.humanize = true;
-  params_.humanize_timing = 0.5f;
-  params_.humanize_velocity = 0.5f;
-  params_.seed = 12345;
-
-  Generator gen;
-  gen.generate(params_);
-  const auto& notes = gen.getSong().vocal().notes();
-
-  // Check no overlaps exist
-  for (size_t i = 0; i + 1 < notes.size(); ++i) {
-    Tick end_tick = notes[i].start_tick + notes[i].duration;
-    Tick next_start = notes[i + 1].start_tick;
-    EXPECT_LE(end_tick, next_start) << "Overlap with humanize at note " << i;
-  }
-}
-
-TEST_F(VocalTest, HumanizeProducesValidNotes) {
-  params_.humanize = true;
-  params_.seed = 54321;
-
-  Generator gen;
-  gen.generate(params_);
-  const auto& notes = gen.getSong().vocal().notes();
-
-  // All notes should still be valid
-  for (const auto& note : notes) {
-    EXPECT_LE(note.note, 127);
-    EXPECT_GT(note.velocity, 0);
-    EXPECT_LE(note.velocity, 127);
-    EXPECT_GT(note.duration, 0u);
-  }
-}
-
 // === VocalStylePreset Tests ===
 
 TEST_F(VocalTest, VocaloidStylesGenerateValidNoOverlapOutput) {
@@ -1810,8 +1772,6 @@ TEST_F(VocalTest, DurationTicksNeverUnderflows) {
   // Test multiple seeds to ensure duration is never underflowed
   for (uint32_t seed : {1u, 12345u, 54321u, 99999u, 1030586850u}) {
     params_.seed = seed;
-    params_.humanize = true;  // Humanization can trigger overlap scenarios
-    params_.humanize_timing = 1.0f;
 
     Generator gen;
     gen.generate(params_);

@@ -621,42 +621,10 @@ TEST_F(DrumsTest, FillsAtSectionBoundaries) {
 }
 
 // ============================================================================
-// Kick Humanization Tests
+// Kick Placement Tests
 // ============================================================================
 
-TEST_F(DrumsTest, KickTimingVariation) {
-  // Test that kicks don't all land on exact grid positions
-  // This is tested indirectly by running multiple seeds and checking for variation
-  params_.mood = Mood::ElectroPop;
-  // Enable humanize master switch and use full timing to ensure variation
-  // (default humanize_timing=0.4 results in very small offsets)
-  params_.humanize = true;
-  params_.humanize_timing = 1.0f;
-
-  std::set<Tick> kick_offsets;
-  for (int seed = 1; seed <= 5; ++seed) {
-    params_.seed = seed;
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& track = gen.getSong().drums();
-    for (const auto& note : track.notes()) {
-      if (note.note == KICK) {
-        // Get offset within beat (should have micro-variations)
-        Tick beat_offset = note.start_tick % TICKS_PER_BEAT;
-        kick_offsets.insert(beat_offset);
-      }
-    }
-  }
-
-  // With humanization, we should see kicks at slightly varied positions
-  // Not just at 0 and TICKS_PER_BEAT/2
-  EXPECT_GT(kick_offsets.size(), 2u)
-      << "Kick timing should have micro-variations from humanization";
-}
-
 TEST_F(DrumsTest, KickPositionsNonNegative) {
-  // Humanized kicks should never have negative start_tick
   params_.seed = 999;
 
   Generator gen;

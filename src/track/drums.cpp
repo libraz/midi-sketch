@@ -119,8 +119,6 @@ void generateDrumsTrack(MidiTrack& track, const Song& song, const GeneratorParam
                               : getProductionBlueprint(params.blueprint_id);
   drum_params.blueprint = &blueprint;
   drum_params.drum_style_hint = blueprint.constraints.drum_style_hint;
-  drum_params.humanize = params.humanize;
-  drum_params.humanize_timing = params.humanize_timing;
 
   drums::generateDrumsTrackImpl(track, song, drum_params, rng, nullptr);
 }
@@ -140,8 +138,6 @@ void generateDrumsTrackWithVocal(MidiTrack& track, const Song& song, const Gener
                               : getProductionBlueprint(params.blueprint_id);
   drum_params.blueprint = &blueprint;
   drum_params.drum_style_hint = blueprint.constraints.drum_style_hint;
-  drum_params.humanize = params.humanize;
-  drum_params.humanize_timing = params.humanize_timing;
 
   drums::generateDrumsTrackImpl(track, song, drum_params, rng,
                                 drums::createVocalSyncCallback(vocal_analysis, params.bpm));
@@ -163,8 +159,6 @@ void generateDrumsTrackMelodyDriven(MidiTrack& track, const Song& song,
                               : getProductionBlueprint(params.blueprint_id);
   drum_params.blueprint = &blueprint;
   drum_params.drum_style_hint = blueprint.constraints.drum_style_hint;
-  drum_params.humanize = params.humanize;
-  drum_params.humanize_timing = params.humanize_timing;
 
   drums::generateDrumsTrackImpl(track, song, drum_params, rng,
                                 drums::createMelodyDrivenCallback(vocal_analysis));

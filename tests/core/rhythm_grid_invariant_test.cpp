@@ -60,8 +60,7 @@ void expectOnNamedGrid(const MidiTrack& track, bool is_kit, const Generator& gen
 }
 
 // drive_feel 100 asked for the strongest pocket the old micro-timing applied, and an unset
-// drive is raised on the RhythmSync lead path, so both ends are generated. humanize stays off:
-// its kick jitter is a separate control.
+// drive is raised on the RhythmSync lead path, so both ends are generated.
 TEST(RhythmGridInvariantTest, KitAndBassOnsetsSitOnANamedGrid) {
   for (uint8_t blueprint = 0; blueprint < getProductionBlueprintCount(); ++blueprint) {
     for (uint32_t seed : {1u, 2u}) {

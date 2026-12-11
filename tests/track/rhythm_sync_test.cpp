@@ -529,37 +529,6 @@ TEST_F(RhythmSyncTest, MotifPatternCarriesTheMotifVelocity) {
   }
 }
 
-// Test: RhythmSync with humanize=true adds timing variation compared to humanize=false
-TEST_F(RhythmSyncTest, RhythmSyncHumanizeKeepsVocalTimingStable) {
-  // Vocal timing is intentionally not humanized (reference track).
-  // The published humanize fields change neither timing nor velocity.
-  params_.humanize = false;
-  Generator gen_no_humanize;
-  gen_no_humanize.generate(params_);
-
-  const auto& vocal_no_h = gen_no_humanize.getSong().vocal().notes();
-
-  params_.humanize = true;
-  params_.humanize_timing = 1.0f;
-  params_.humanize_velocity = 0.5f;
-  Generator gen_humanize;
-  gen_humanize.generate(params_);
-
-  const auto& vocal_h = gen_humanize.getSong().vocal().notes();
-
-  ASSERT_FALSE(vocal_no_h.empty()) << "Baseline RhythmSync generation must produce Vocal notes";
-  ASSERT_FALSE(vocal_h.empty()) << "Humanized RhythmSync generation must produce Vocal notes";
-
-  // Vocal timing should be identical (no timing humanization)
-  size_t compare_count = std::min(vocal_no_h.size(), vocal_h.size());
-  for (size_t i = 0; i < compare_count; ++i) {
-    EXPECT_EQ(vocal_no_h[i].start_tick, vocal_h[i].start_tick)
-        << "Vocal timing should not change with humanization (note " << i << ")";
-    EXPECT_EQ(vocal_no_h[i].velocity, vocal_h[i].velocity)
-        << "Humanization must not change the vocal's fixed velocity (note " << i << ")";
-  }
-}
-
 // Test: RhythmSync motif should maintain density consistent with its template
 TEST_F(RhythmSyncTest, MotifMinimumDensity) {
   Generator gen;
