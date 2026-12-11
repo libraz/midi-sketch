@@ -156,15 +156,19 @@ void PostProcessor::applyExitSustain(std::vector<NoteEvent>& notes, Tick section
     }
   }
 
-  // Extend each note, capping at the start of the next different start_tick
+  // Extend each note, capping at the next onset that is not a later voice of
+  // this note's own strum: voices raked kStringRakeTicks apart are one attack.
   for (auto* note : last_bar_notes) {
     Tick max_end = section_end;
-    // Find the next different start_tick after this note's start
+    Tick attack = note->start_tick;
     for (Tick start : unique_starts) {
-      if (start > note->start_tick) {
-        max_end = start;
-        break;
+      if (start <= note->start_tick) continue;
+      if (start == attack + kStringRakeTicks) {
+        attack = start;
+        continue;
       }
+      max_end = start;
+      break;
     }
     if (max_end > note->start_tick) {
       Tick new_duration = max_end - note->start_tick;

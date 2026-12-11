@@ -6,12 +6,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <iterator>
 #include <vector>
 
 #include "core/midi_track.h"
 #include "core/post_processor.h"
 #include "core/section_types.h"
 #include "core/structure.h"
+#include "core/timing_constants.h"
 #include "test_support/stub_harmony_context.h"
 
 namespace midisketch {
@@ -256,6 +258,32 @@ TEST(ExitPatternTest, SustainExtendsNotesInLastBar) {
   EXPECT_EQ(track.notes()[0].duration, second_note_start - last_bar_start);
   // Second (last) note should extend to section end
   EXPECT_EQ(track.notes()[1].duration, section_end - second_note_start);
+}
+
+// A strummed chord rakes its voices a few ticks apart and is one attack: each
+// voice is held to the next chord, not cut at the next voice of its own strum.
+TEST(ExitPatternTest, SustainHoldsAStrumAsOneAttack) {
+  MidiTrack track;
+  constexpr uint8_t kBars = 4;
+  Section section = makeSection(SectionType::B, kBars, 0, ExitPattern::Sustain);
+  const Tick last_bar_start = kBars * TICKS_PER_BAR - TICKS_PER_BAR;
+  const Tick next_chord = last_bar_start + TICKS_PER_BAR / 2;
+  const uint8_t voices[] = {52, 55, 60, 64};
+  for (Tick at : {last_bar_start, next_chord}) {
+    for (size_t idx = 0; idx < std::size(voices); ++idx) {
+      track.addNote(NoteEventBuilder::create(at + idx * kStringRakeTicks, TICKS_PER_BEAT / 2,
+                                             voices[idx], 80));
+    }
+  }
+
+  PostProcessor::applyExitPattern(track, section);
+
+  ASSERT_EQ(track.notes().size(), 2 * std::size(voices));
+  for (const auto& note : track.notes()) {
+    const Tick end = note.start_tick + note.duration;
+    EXPECT_EQ(end, note.start_tick < next_chord ? next_chord : kBars * TICKS_PER_BAR)
+        << "voice at tick " << note.start_tick;
+  }
 }
 
 TEST(ExitPatternTest, SustainStopsShortOfTheVocalsOwnPitch) {
