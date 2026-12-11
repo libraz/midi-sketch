@@ -7,7 +7,6 @@
 #define MIDISKETCH_CORE_SECTION_TYPES_H
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -257,50 +256,6 @@ struct DrumGrid {
       return tick - remainder + grid_resolution;
     }
   }
-};
-
-/// @brief Pre-computed kick drum pattern for Bass-Kick synchronization.
-///
-/// Used to synchronize bass notes with kick drum hits for tighter groove.
-/// Bass notes can optionally align to kick positions for a locked-in feel.
-struct KickPatternCache {
-  static constexpr size_t MAX_KICKS = 512;   ///< Max kicks per song (~2 min at 16 per bar)
-  std::array<Tick, MAX_KICKS> kick_ticks{};  ///< Tick positions of kicks
-  size_t kick_count = 0;                     ///< Number of kicks in array
-  float kicks_per_bar = 4.0f;                ///< Average kicks per bar
-  Tick dominant_interval = 0;                ///< Most common kick interval
-
-  /// @brief Check if a tick is near a kick position.
-  /// @param t Tick to check
-  /// @param tolerance Maximum distance in ticks (default: 16th note)
-  /// @return true if within tolerance of any kick
-  bool isNearKick(Tick t, Tick tolerance = 120) const {
-    for (size_t i = 0; i < kick_count; ++i) {
-      Tick diff = (t > kick_ticks[i]) ? (t - kick_ticks[i]) : (kick_ticks[i] - t);
-      if (diff <= tolerance) return true;
-    }
-    return false;
-  }
-
-  /// @brief Get the nearest kick position to a given tick.
-  /// @param t Target tick
-  /// @return Tick of nearest kick, or t if no kicks
-  Tick nearestKick(Tick t) const {
-    if (kick_count == 0) return t;
-    Tick best = kick_ticks[0];
-    Tick best_diff = (t > best) ? (t - best) : (best - t);
-    for (size_t i = 1; i < kick_count; ++i) {
-      Tick diff = (t > kick_ticks[i]) ? (t - kick_ticks[i]) : (kick_ticks[i] - t);
-      if (diff < best_diff) {
-        best = kick_ticks[i];
-        best_diff = diff;
-      }
-    }
-    return best;
-  }
-
-  /// @brief Check if cache is empty (no pre-computed kicks).
-  bool isEmpty() const { return kick_count == 0; }
 };
 
 // ============================================================================

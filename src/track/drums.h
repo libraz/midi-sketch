@@ -98,26 +98,6 @@ float calculateSwingAmount(SectionType section, int bar_in_section, int total_ba
 Tick getSwingOffsetContinuous(DrumGrooveFeel groove, Tick subdivision, SectionType section,
                               int bar_in_section, int total_bars, float swing_override = -1.0f);
 
-// ============================================================================
-// Kick Pattern Pre-computation (for Bass-Kick sync)
-// ============================================================================
-
-/**
- * @brief Compute predicted kick positions for a section.
- *
- * Returns a KickPatternCache containing the tick positions where kicks would
- * likely be placed based on section type, mood, and style. This can be used
- * by bass generation to align notes with kick hits for tighter groove.
- *
- * Note: This is a simplified prediction. Actual kick positions may differ
- * due to fills, humanization, and other variations.
- *
- * @param sections Song sections
- * @param mood Current mood (affects drum style)
- * @return KickPatternCache with predicted kick positions
- */
-KickPatternCache computeKickPattern(const std::vector<Section>& sections, Mood mood);
-
 }  // namespace midisketch
 
 #endif  // MIDISKETCH_TRACK_DRUMS_H

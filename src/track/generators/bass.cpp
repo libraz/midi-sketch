@@ -168,40 +168,6 @@ class BassPlayabilityChecker {
   std::unique_ptr<FrettedNoteFactory> factory_;
 };
 
-// ============================================================================
-// Bass-Kick Sync Tolerance by Genre
-// ============================================================================
-// Different genres require different tightness of bass-kick sync:
-// - Dance/Electronic/Trap: Very tight sync for punchy grooves
-// - Jazz/RnB: Looser sync for more laid-back feel
-// - Ballad: Loose sync for rubato-like flexibility
-// - Standard: Normal sync
-
-/// Get bass-kick sync tolerance multiplier for a given bass genre.
-/// Returns multiplier for the base tolerance (1.0 = normal, <1.0 = tighter, >1.0 = looser).
-float getBassKickSyncToleranceMultiplier(BassGenre genre) {
-  switch (genre) {
-    case BassGenre::Dance:
-    case BassGenre::Electronic:
-    case BassGenre::Trap808:
-      return 0.6f;  // Tight sync for punchy grooves
-    case BassGenre::Ballad:
-      return 1.5f;  // Loose sync for expressive feel
-    case BassGenre::Jazz:
-    case BassGenre::RnB:
-    case BassGenre::Lofi:
-      return 1.3f;  // Moderately loose for laid-back grooves
-    case BassGenre::Latin:
-      return 0.8f;  // Slightly tight for rhythmic precision
-    case BassGenre::Rock:
-      return 0.9f;  // Slightly tight for driving feel
-    case BassGenre::Standard:
-    case BassGenre::Idol:
-    default:
-      return 1.0f;  // Normal sync
-  }
-}
-
 }  // namespace
 
 BassAnalysis BassAnalysis::analyzeBar(const MidiTrack& track, Tick bar_start,
@@ -274,7 +240,6 @@ struct BassTrackContext {
   const GeneratorParams& params;
   std::mt19937& rng;
   IHarmonyContext& harmony;
-  const KickPatternCache* kick_cache;
   const VocalAnalysis* vocal_analysis;
   TrackMask generated_tracks;
 
@@ -287,14 +252,13 @@ struct BassTrackContext {
   std::vector<BassSectionPattern> section_patterns;
 
   BassTrackContext(MidiTrack& track, const Song& song, const GeneratorParams& params,
-                   std::mt19937& rng, IHarmonyContext& harmony, const KickPatternCache* kick_cache,
-                   const VocalAnalysis* vocal_analysis, TrackMask generated_tracks)
+                   std::mt19937& rng, IHarmonyContext& harmony, const VocalAnalysis* vocal_analysis,
+                   TrackMask generated_tracks)
       : track(track),
         song(song),
         params(params),
         rng(rng),
         harmony(harmony),
-        kick_cache(kick_cache),
         vocal_analysis(vocal_analysis),
         generated_tracks(generated_tracks),
         has_vocal(vocal_analysis != nullptr),
@@ -514,62 +478,10 @@ void applyArticulationPostProcess(BassTrackContext& ctx) {
                                  ctx.params.mood);
 }
 
-// Post-processing: Sync bass notes with kick positions for tighter groove.
-// Tolerance and max adjustment scale with kick density and genre.
-void applyKickSyncPostProcess(BassTrackContext& ctx) {
-  if (ctx.kick_cache == nullptr || ctx.kick_cache->isEmpty()) {
-    return;
-  }
-  // Get genre-specific tolerance multiplier
-  BassGenre genre = getMoodBassGenre(ctx.params.mood);
-  float genre_multiplier = getBassKickSyncToleranceMultiplier(genre);
-
-  // Scale sync_tolerance inversely with kicks_per_bar, then by genre
-  Tick base_tolerance =
-      static_cast<Tick>(TICK_EIGHTH / std::max(ctx.kick_cache->kicks_per_bar, 1.0f));
-  Tick sync_tolerance = static_cast<Tick>(base_tolerance * genre_multiplier);
-  sync_tolerance = std::clamp(sync_tolerance, static_cast<Tick>(TICK_SIXTEENTH / 3),
-                              static_cast<Tick>(TICK_EIGHTH));
-
-  // Scale max_adjust based on dominant_interval and genre
-  // (tighter genres allow smaller adjustments for precision)
-  Tick max_adjust =
-      std::min(static_cast<Tick>(ctx.kick_cache->dominant_interval / 16 * genre_multiplier),
-               static_cast<Tick>(TICK_SIXTEENTH / 2));
-
-  // Kicks sit on the 8th grid and most bass onsets on the 16th grid, so only
-  // off-grid onsets (32nd runs) are within reach. A move keeps the note's end and
-  // is dropped when it would stack onto, or inside, another bass note.
-  auto& notes = ctx.track.notes();
-  for (size_t i = 0; i < notes.size(); ++i) {
-    NoteEvent& note = notes[i];
-    // Check if this note is close to a kick but not exactly on it
-    Tick nearest = ctx.kick_cache->nearestKick(note.start_tick);
-    Tick diff =
-        (note.start_tick > nearest) ? (note.start_tick - nearest) : (nearest - note.start_tick);
-
-    // If within tolerance but not already aligned, adjust timing
-    if (diff == 0 || diff > sync_tolerance || diff > max_adjust) continue;
-    Tick end = note.start_tick + note.duration;
-    if (nearest >= end) continue;
-    bool blocked = false;
-    for (size_t j = 0; j < notes.size() && !blocked; ++j) {
-      if (j == i) continue;
-      Tick other_end = notes[j].start_tick + notes[j].duration;
-      blocked = notes[j].start_tick <= nearest && nearest < other_end;
-    }
-    if (blocked) continue;
-    note.start_tick = nearest;
-    note.duration = end - nearest;
-  }
-}
-
 void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams& params,
                        std::mt19937& rng, IHarmonyContext& harmony,
-                       const KickPatternCache* kick_cache, const VocalAnalysis* vocal_analysis,
-                       TrackMask generated_tracks) {
-  BassTrackContext ctx(track, song, params, rng, harmony, kick_cache, vocal_analysis,
-                       generated_tracks);
+                       const VocalAnalysis* vocal_analysis, TrackMask generated_tracks) {
+  BassTrackContext ctx(track, song, params, rng, harmony, vocal_analysis, generated_tracks);
   // The last bar's anchor, which vocal motion is measured from; 0 after silence.
   uint8_t previous_root = 0;
   const std::vector<uint32_t> section_seeds = rng_util::drawSectionSeeds(rng, ctx.sections.size());
@@ -674,7 +586,6 @@ void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams
   for (const auto& section : ctx.sections) {
     applyDensityAdjustmentWithHarmony(track, section, ctx.section_patterns, &harmony);
   }
-  applyKickSyncPostProcess(ctx);
 }
 
 // ============================================================================
@@ -682,16 +593,16 @@ void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams
 // ============================================================================
 
 void BassGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContext& ctx) {
-  // Unified bass generation: pass both kick_cache and vocal_analysis (either/both may be nullptr)
-  generateBassTrack(track, *ctx.song, *ctx.params, *ctx.rng, *ctx.harmony, ctx.kick_cache,
-                    ctx.vocal_analysis, ctx.generated_tracks);
+  // vocal_analysis may be nullptr.
+  generateBassTrack(track, *ctx.song, *ctx.params, *ctx.rng, *ctx.harmony, ctx.vocal_analysis,
+                    ctx.generated_tracks);
 }
 
 void BassGenerator::generateWithVocal(MidiTrack& track, const Song& song,
                                       const GeneratorParams& params, std::mt19937& rng,
                                       const VocalAnalysis& vocal_analysis,
                                       IHarmonyContext& harmony) {
-  generateBassTrack(track, song, params, rng, harmony, nullptr, &vocal_analysis);
+  generateBassTrack(track, song, params, rng, harmony, &vocal_analysis);
 }
 
 }  // namespace midisketch

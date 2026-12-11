@@ -268,7 +268,6 @@ class Coordinator {
   std::vector<std::string> warnings_;              ///< Accumulated warnings
   std::map<TrackRole, TrackPriority> priorities_;  ///< Track priorities
   DrumGrid drum_grid_;                             ///< Drum grid for RhythmSync paradigm
-  std::optional<KickPatternCache> kick_cache_;     ///< Predicted kick positions (Bass-Kick sync)
   std::unique_ptr<VocalAnalysis> vocal_analysis_;  ///< Cached vocal analysis (Bass/Chord/Drums)
   std::optional<MotifContext>
       motif_vocal_ctx_;  ///< Vocal-derived Motif context (outside RhythmSync)
@@ -318,10 +317,10 @@ class Coordinator {
 
   /// @brief Build a complete FullTrackContext for a track role.
   ///
-  /// Centralizes all context-construction logic (drum grid, kick cache, vocal
-  /// analysis, motif reference, motif/SE-specific options) so that both
+  /// Centralizes all context-construction logic (drum grid, vocal analysis,
+  /// motif reference, motif/SE-specific options) so that both
   /// generateAllTracks() and regenerateTrack() produce identical, complete
-  /// contexts. Caches (kick_cache_, vocal_analysis_) are computed lazily.
+  /// contexts. The vocal_analysis_ cache is computed lazily.
   ///
   /// @param role Track role being generated
   /// @param song Song under generation (used for motif/vocal lookups)

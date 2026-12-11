@@ -1115,7 +1115,7 @@ TEST_F(DrumsTest, BalladUsesHalfTimeGroove) {
 }
 
 // ============================================================================
-// C5: computeKickPattern - Standard style kick density
+// Standard style kick density
 // ============================================================================
 
 TEST_F(DrumsTest, StandardStyleKickDensity) {
@@ -1161,48 +1161,6 @@ TEST_F(DrumsTest, StandardStyleKickDensity) {
         << "(got " << kicks_per_bar << ")";
     EXPECT_GT(kicks_per_bar, 0.2) << "Standard style should still have some kicks on quarter beats "
                                   << "(got " << kicks_per_bar << ")";
-  }
-}
-
-TEST_F(DrumsTest, TrapKickPatternCacheUsesSyncopatedAnchors) {
-  Section chorus(SectionType::Chorus);
-  chorus.start_tick = 0;
-  chorus.bars = 2;
-  chorus.name = "Chorus";
-
-  KickPatternCache cache = computeKickPattern({chorus}, Mood::Trap);
-
-  EXPECT_FALSE(cache.isEmpty());
-  EXPECT_EQ(cache.kick_count, 6u);
-  EXPECT_FLOAT_EQ(cache.kicks_per_bar, 2.5f);
-  EXPECT_EQ(cache.dominant_interval, TICKS_PER_BEAT * 2);
-
-  std::set<Tick> ticks(cache.kick_ticks.begin(), cache.kick_ticks.begin() + cache.kick_count);
-  for (Tick bar_start : {Tick{0}, TICKS_PER_BAR}) {
-    EXPECT_TRUE(ticks.count(bar_start));
-    EXPECT_TRUE(ticks.count(bar_start + TICKS_PER_BEAT + TICK_EIGHTH));
-    EXPECT_TRUE(ticks.count(bar_start + 3 * TICKS_PER_BEAT));
-  }
-}
-
-TEST_F(DrumsTest, LatinPopKickPatternCacheUsesDembowAnchors) {
-  Section chorus(SectionType::Chorus);
-  chorus.start_tick = 0;
-  chorus.bars = 2;
-  chorus.name = "Chorus";
-
-  KickPatternCache cache = computeKickPattern({chorus}, Mood::LatinPop);
-
-  EXPECT_FALSE(cache.isEmpty());
-  EXPECT_EQ(cache.kick_count, 6u);
-  EXPECT_FLOAT_EQ(cache.kicks_per_bar, 3.0f);
-  EXPECT_EQ(cache.dominant_interval, TICKS_PER_BEAT * 2);
-
-  std::set<Tick> ticks(cache.kick_ticks.begin(), cache.kick_ticks.begin() + cache.kick_count);
-  for (Tick bar_start : {Tick{0}, TICKS_PER_BAR}) {
-    EXPECT_TRUE(ticks.count(bar_start));
-    EXPECT_TRUE(ticks.count(bar_start + TICKS_PER_BEAT + TICK_EIGHTH));
-    EXPECT_TRUE(ticks.count(bar_start + 2 * TICKS_PER_BEAT));
   }
 }
 

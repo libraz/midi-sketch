@@ -26,7 +26,6 @@
 #include "track/accompaniment_ceiling.h"
 #include "track/chord/chord_voicing_choice.h"
 #include "track/chord/voice_leading.h"
-#include "track/drums.h"
 #include "track/generators/arpeggio.h"
 #include "track/generators/aux.h"
 #include "track/generators/bass.h"
@@ -327,14 +326,8 @@ FullTrackContext Coordinator::buildFullTrackContext(TrackRole role, Song& song, 
     ctx.vocal_analysis = vocal_analysis_.get();
   }
 
-  // Kick pattern cache for Bass-Kick groove sync. Computed lazily on first
-  // Bass request (matches Generator::generateBass() behavior).
   if (role == TrackRole::Bass) {
     ctx.generated_tracks = generatedTracks(song);
-    if (!kick_cache_) {
-      kick_cache_ = computeKickPattern(arrangement_.sections(), params_.mood);
-    }
-    ctx.kick_cache = &kick_cache_.value();
   }
 
   // SE/Call context.
@@ -392,9 +385,8 @@ void Coordinator::generateAllTracks(Song& song) {
 
   // Reset per-run caches (this Coordinator instance may be reused across runs).
   // vocal_analysis_ caches the vocal contour for Bass/Chord/Drums register
-  // avoidance; kick_cache_ caches predicted kick positions for Bass-Kick sync.
+  // avoidance.
   vocal_analysis_.reset();
-  kick_cache_.reset();
 
   // If vocal is pre-generated (vocal-first workflow), register and cache analysis
   if (params_.skip_vocal && !song.vocal().notes().empty()) {

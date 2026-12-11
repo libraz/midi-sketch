@@ -11,7 +11,6 @@
 #include <gtest/gtest.h>
 
 #include <random>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -61,7 +60,7 @@ TEST_F(BassWithVocalTest, GeneratesBassTrack) {
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, &va);
 
   EXPECT_FALSE(bass_track.empty()) << "Bass track should be generated";
   EXPECT_GT(bass_track.noteCount(), 0u) << "Bass track should have notes";
@@ -76,7 +75,7 @@ TEST_F(BassWithVocalTest, BassNotesInValidRange) {
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, &va);
 
   for (const auto& note : bass_track.notes()) {
     EXPECT_GE(note.note, 24) << "Bass note too low: " << static_cast<int>(note.note);
@@ -93,12 +92,12 @@ TEST_F(BassWithVocalTest, DeterministicGeneration) {
   MidiTrack bass1;
   std::mt19937 rng1(params_.seed);
   HarmonyContext harmony1;
-  generateBassTrack(bass1, gen.getSong(), params_, rng1, harmony1, nullptr, &va);
+  generateBassTrack(bass1, gen.getSong(), params_, rng1, harmony1, &va);
 
   MidiTrack bass2;
   std::mt19937 rng2(params_.seed);
   HarmonyContext harmony2;
-  generateBassTrack(bass2, gen.getSong(), params_, rng2, harmony2, nullptr, &va);
+  generateBassTrack(bass2, gen.getSong(), params_, rng2, harmony2, &va);
 
   ASSERT_EQ(bass1.noteCount(), bass2.noteCount());
   for (size_t idx = 0; idx < bass1.noteCount(); ++idx) {
@@ -162,7 +161,7 @@ void generateBassAgainstVocal(const Song& song, const GeneratorParams& params, u
   std::mt19937 rng(seed);
   HarmonyContext harmony;
   harmony.registerTrack(song.vocal(), TrackRole::Vocal);
-  generateBassTrack(bass_track, song, params, rng, harmony, nullptr, &va);
+  generateBassTrack(bass_track, song, params, rng, harmony, &va);
 }
 
 TEST_F(BassWithVocalTest, MaintainsOctaveSeparation) {
@@ -213,7 +212,7 @@ TEST_F(BassWithVocalTest, VoicesTheChordOnTheTimelineRatherThanTheDegreesTriad) 
 
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
-  generateBassTrack(bass_track, song, params_, rng, harmony, nullptr, &va);
+  generateBassTrack(bass_track, song, params_, rng, harmony, &va);
   ASSERT_FALSE(bass_track.empty());
 
   size_t raised_spans_checked = 0;
@@ -248,7 +247,7 @@ TEST_F(BassWithVocalTest, AdaptsToDenseVocal) {
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, &va);
 
   EXPECT_FALSE(bass_track.empty());
 }
@@ -265,7 +264,7 @@ TEST_F(BassWithVocalTest, AdaptsToSparseVocal) {
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, &va);
 
   EXPECT_FALSE(bass_track.empty());
 }
@@ -288,7 +287,7 @@ TEST_F(BassWithVocalTest, WorksWithDifferentMoods) {
     MidiTrack bass_track;
     std::mt19937 rng(params_.seed);
     HarmonyContext harmony;
-    generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, nullptr, &va);
+    generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, &va);
 
     EXPECT_FALSE(bass_track.empty())
         << "Bass should be generated for mood " << static_cast<int>(mood);
@@ -314,7 +313,7 @@ TEST_F(BassWithVocalTest, WorksWithDifferentStructures) {
     MidiTrack bass_track;
     std::mt19937 rng(params_.seed);
     HarmonyContext harmony;
-    generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, nullptr, &va);
+    generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, &va);
 
     EXPECT_FALSE(bass_track.empty())
         << "Bass should be generated for structure " << static_cast<int>(structure);
@@ -336,7 +335,7 @@ TEST_F(BassWithVocalTest, HandlesEmptyVocalAnalysis) {
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, nullptr, &empty_va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, &empty_va);
 
   EXPECT_FALSE(bass_track.empty());
 }
@@ -472,7 +471,7 @@ TEST_F(BassWithVocalTest, DominantPreparationPreservesSelectedDensePattern) {
 
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
-  generateBassTrack(bass_track, song, params_, rng, harmony, nullptr, nullptr);
+  generateBassTrack(bass_track, song, params_, rng, harmony, nullptr);
 
   Tick prep_second_half = TICKS_PER_BAR + TICK_HALF;
   size_t notes_in_dominant_half = 0;
@@ -517,7 +516,7 @@ TEST_F(BassWithVocalTest, BoundarySecondaryDominantUsesTimelineRoot) {
 
   MidiTrack bass_track;
   std::mt19937 bass_rng(params_.seed);
-  generateBassTrack(bass_track, song, params_, bass_rng, harmony, nullptr, nullptr);
+  generateBassTrack(bass_track, song, params_, bass_rng, harmony, nullptr);
 
   bool found_root = false;
   for (const auto& note : bass_track.notes()) {
@@ -548,7 +547,7 @@ TEST_F(BassWithVocalTest, RootFifthUsesFifthWhenOnlyBeatOnePrecheckWouldClash) {
 
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
-  generateBassTrack(bass_track, song, params_, rng, harmony, nullptr, nullptr);
+  generateBassTrack(bass_track, song, params_, rng, harmony, nullptr);
 
   bool found_beat3_fifth = false;
   for (const auto& note : bass_track.notes()) {
@@ -560,73 +559,6 @@ TEST_F(BassWithVocalTest, RootFifthUsesFifthWhenOnlyBeatOnePrecheckWouldClash) {
 
   EXPECT_TRUE(found_beat3_fifth)
       << "RootFifth should keep the beat-3 fifth when only beat 1 would have clashed";
-}
-
-TEST_F(BassWithVocalTest, KickSyncDoesNotCreateOffGridPartialAdjustment) {
-  Song song;
-  Section verse(SectionType::A);
-  verse.start_tick = 0;
-  verse.bars = 2;
-  verse.track_mask = TrackMask::Bass;
-  verse.bass_style_hint = static_cast<uint8_t>(BassPattern::RootFifth) + 1;
-  song.setArrangement(Arrangement({verse}));
-
-  params_.mood = Mood::StraightPop;
-  params_.chord_id = 0;
-  params_.paradigm = GenerationParadigm::Traditional;
-
-  KickPatternCache kick_cache;
-  kick_cache.kick_ticks[0] = 2 * TICKS_PER_BEAT + TICK_SIXTEENTH;  // 1080, one 16th after beat 3.
-  kick_cache.kick_count = 1;
-  kick_cache.kicks_per_bar = 1.0f;
-  kick_cache.dominant_interval = TICKS_PER_BEAT;
-
-  HarmonyContext harmony;
-  harmony.initialize(song.arrangement(), getChordProgression(params_.chord_id), params_.mood);
-
-  MidiTrack bass_track;
-  std::mt19937 rng(params_.seed);
-  generateBassTrack(bass_track, song, params_, rng, harmony, &kick_cache, nullptr);
-
-  for (const auto& note : bass_track.notes()) {
-    EXPECT_EQ(note.start_tick % TICK_SIXTEENTH, 0)
-        << "Kick sync should snap fully to a kick or leave the original grid position";
-  }
-}
-
-TEST_F(BassWithVocalTest, KickSyncNeverStacksTwoBassNotesOnOneOnset) {
-  Song song;
-  Section chorus(SectionType::Chorus);
-  chorus.start_tick = 0;
-  chorus.bars = 2;
-  chorus.track_mask = TrackMask::Bass;
-  chorus.bass_style_hint = static_cast<uint8_t>(BassPattern::FastRun) + 1;
-  song.setArrangement(Arrangement({chorus}));
-
-  params_.mood = Mood::StraightPop;
-  params_.chord_id = 0;
-  params_.paradigm = GenerationParadigm::Traditional;
-
-  // A sparse kick on every beat reaches the 32nd-note runs sitting just off the beat.
-  KickPatternCache kick_cache;
-  for (size_t i = 0; i < 8; ++i) kick_cache.kick_ticks[i] = static_cast<Tick>(i) * TICKS_PER_BEAT;
-  kick_cache.kick_count = 8;
-  kick_cache.kicks_per_bar = 1.0f;
-  kick_cache.dominant_interval = TICKS_PER_BAR;
-
-  HarmonyContext harmony;
-  harmony.initialize(song.arrangement(), getChordProgression(params_.chord_id), params_.mood);
-
-  MidiTrack bass_track;
-  std::mt19937 rng(params_.seed);
-  generateBassTrack(bass_track, song, params_, rng, harmony, &kick_cache, nullptr);
-
-  ASSERT_FALSE(bass_track.notes().empty());
-  std::set<Tick> starts;
-  for (const auto& note : bass_track.notes()) {
-    EXPECT_TRUE(starts.insert(note.start_tick).second)
-        << "Two bass notes start together at tick " << note.start_tick;
-  }
 }
 
 TEST_F(BassWithVocalTest, SameRootSectionEndDoesNotEmitApproachEighth) {
@@ -647,7 +579,7 @@ TEST_F(BassWithVocalTest, SameRootSectionEndDoesNotEmitApproachEighth) {
 
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
-  generateBassTrack(bass_track, song, params_, rng, harmony, nullptr, nullptr);
+  generateBassTrack(bass_track, song, params_, rng, harmony, nullptr);
 
   Tick approach_slot = 3 * TICK_QUARTER + TICK_EIGHTH;
   for (const auto& note : bass_track.notes()) {
@@ -676,7 +608,7 @@ TEST_F(BassWithVocalTest, SameRootMicrovariationDoesNotCreateApproachTone) {
 
     MidiTrack bass_track;
     std::mt19937 rng(seed);
-    generateBassTrack(bass_track, song, params_, rng, harmony, nullptr, nullptr);
+    generateBassTrack(bass_track, song, params_, rng, harmony, nullptr);
 
     Tick final_bar_start = 3 * TICKS_PER_BAR;
     for (const auto& note : bass_track.notes()) {
@@ -717,7 +649,7 @@ TEST_F(BassWithVocalTest, FinishedVocalNoteDoesNotSteerBassMotion) {
     harmony.initialize(song.arrangement(), one_chord, params_.mood);
     MidiTrack bass_track;
     std::mt19937 rng(seed);
-    generateBassTrack(bass_track, song, params_, rng, harmony, nullptr, &analysis);
+    generateBassTrack(bass_track, song, params_, rng, harmony, &analysis);
     std::vector<std::pair<Tick, uint8_t>> notes;
     for (const auto& note : bass_track.notes()) notes.emplace_back(note.start_tick, note.note);
     return notes;
@@ -761,7 +693,7 @@ TEST_F(BassWithVocalTest, ArticulationUsesPatternForEachSection) {
 
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
-  generateBassTrack(bass_track, song, params_, rng, harmony, nullptr, nullptr);
+  generateBassTrack(bass_track, song, params_, rng, harmony, nullptr);
 
   // Only Walking connects a step of a second to the note after it; any other
   // pattern, the fallback included, releases before the next onset.

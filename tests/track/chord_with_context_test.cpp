@@ -52,7 +52,7 @@ TEST_F(ChordWithContextTest, GeneratesChordTrack) {
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, &va);
 
   // Generate chord with context
   MidiTrack chord_track;
@@ -76,7 +76,7 @@ TEST_F(ChordWithContextTest, ChordNotesInValidRange) {
   MidiTrack bass_track;
   std::mt19937 rng(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng, harmony, &va);
 
   MidiTrack chord_track;
   std::mt19937 rng2(params_.seed + 1);
@@ -101,7 +101,7 @@ TEST_F(ChordWithContextTest, DeterministicGeneration) {
   MidiTrack bass_track;
   std::mt19937 rng_bass(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng_bass, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng_bass, harmony, &va);
 
   // First generation
   MidiTrack chord1;
@@ -139,7 +139,7 @@ TEST_F(ChordWithContextTest, AvoidsVocalDoublingWhenPossible) {
   MidiTrack bass_track;
   std::mt19937 rng_bass(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng_bass, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng_bass, harmony, &va);
 
   MidiTrack chord_track;
   std::mt19937 rng(params_.seed + 1);
@@ -196,7 +196,7 @@ TEST_F(ChordWithContextTest, GeneratesWithAuxTrack) {
   MidiTrack bass_track;
   std::mt19937 rng_bass(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng_bass, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng_bass, harmony, &va);
 
   // Create a simple aux track
   MidiTrack aux_track;
@@ -225,7 +225,7 @@ TEST_F(ChordWithContextTest, ReducesMinor2ndClashesWithAux) {
   MidiTrack bass_track;
   std::mt19937 rng_bass(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng_bass, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng_bass, harmony, &va);
 
   // Create aux track with specific notes to test clash avoidance
   MidiTrack aux_track;
@@ -293,7 +293,7 @@ TEST_F(ChordWithContextTest, FallbackWhenAllVoicingsFiltered) {
   MidiTrack bass_track;
   std::mt19937 rng_bass(params_.seed);
   HarmonyContext harmony;
-  generateBassTrack(bass_track, gen.getSong(), params_, rng_bass, harmony, nullptr, &va);
+  generateBassTrack(bass_track, gen.getSong(), params_, rng_bass, harmony, &va);
 
   // Create aux track that covers many pitch classes
   MidiTrack aux_track;

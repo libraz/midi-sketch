@@ -101,7 +101,6 @@ class Song;
 struct GeneratorParams;
 struct ChordProgression;
 struct DrumGrid;
-struct KickPatternCache;
 struct MotifContext;
 struct VocalAnalysis;
 
@@ -118,7 +117,6 @@ struct FullTrackContext {
 
   // Track-specific options (set by Coordinator based on paradigm)
   const DrumGrid* drum_grid = nullptr;            ///< DrumGrid for RhythmSync
-  const KickPatternCache* kick_cache = nullptr;   ///< KickPatternCache for bass-kick sync
   const MotifContext* vocal_ctx = nullptr;        ///< MotifContext for motif generation
   const VocalAnalysis* vocal_analysis = nullptr;  ///< VocalAnalysis for adapting to vocal
   const MidiTrack* motif_track = nullptr;         ///< MidiTrack for RhythmSync motif reference
