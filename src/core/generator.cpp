@@ -667,8 +667,7 @@ void Generator::applyPostProcessingEffects() {
                                        {&song_.motif(), TrackRole::Motif},
                                        {&song_.arpeggio(), TrackRole::Arpeggio}});
 
-  // Run the post-processing pipeline (staggered entry, phrase-end stretch,
-  // transitions, final adjustments, groove timing)
+  // Run the post-processing pipeline (staggered entry, transitions, final adjustments)
   PostProcessingPipeline::Context pp_ctx{song_, params_, *harmony_context_, blueprint_};
   post_pipeline_.run(pp_ctx);
 

@@ -977,7 +977,7 @@ constexpr BassGenrePatterns BASS_GENRE_PATTERNS[static_cast<int>(BassGenre::COUN
         {BP::PedalTone, BP::SubBass808, BP::WholeNote},   // Outro (808 fadeout)
         {BP::SubBass808, BP::Aggressive, BP::Driving},    // Mix (808 energy)
     }},
-    // Lofi (Lo-fi - simple patterns, pedal tone preference, low velocity)
+    // Lofi (Lo-fi - simple patterns, pedal tone preference)
     {{
         {BP::PedalTone, BP::WholeNote, BP::RootFifth},  // Intro (tonic pedal)
         {BP::RootFifth, BP::WholeNote, BP::Walking},    // A (simple walking)

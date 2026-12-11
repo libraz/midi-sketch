@@ -60,7 +60,7 @@ enum class BassGenre : uint8_t {
   RnB,         // R&B/Neo-Soul (Groove, chromatic approach, rootless voicing)
   Latin,       // Latin (Tresillo 3+3+2 pattern)
   Trap808,     // Trap (long sustained 808 sub-bass)
-  Lofi,        // Lo-fi (simple patterns, low velocity)
+  Lofi,        // Lo-fi (simple patterns, pedal tone preference)
   COUNT
 };
 

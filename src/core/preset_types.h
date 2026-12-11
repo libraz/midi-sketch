@@ -270,9 +270,9 @@ struct SongConfig {
   ArrangementGrowth arrangement_growth = ArrangementGrowth::LayerAdd;
 
   /// Humanization
-  bool humanize = false;
-  float humanize_timing = kDefaultHumanizeTiming;
-  float humanize_velocity = kDefaultHumanizeVelocity;
+  bool humanize = false;                               ///< Accepted, has no effect
+  float humanize_timing = kDefaultHumanizeTiming;      ///< Accepted (0.0-1.0), has no effect
+  float humanize_velocity = kDefaultHumanizeVelocity;  ///< Accepted (0.0-1.0), has no effect
 
   /// Modulation options (extended)
   ModulationTiming modulation_timing = ModulationTiming::None;
@@ -850,9 +850,9 @@ struct AccompanimentConfig {
   float chord_ext_tritone_sub_prob = kDefaultChordExtensionTritoneSubProbability;
 
   /// Humanization
-  bool humanize = false;
-  float humanize_timing = kDefaultHumanizeTiming;      ///< Timing variation (0.0-1.0)
-  float humanize_velocity = kDefaultHumanizeVelocity;  ///< Velocity variation (0.0-1.0)
+  bool humanize = false;                               ///< Accepted, has no effect
+  float humanize_timing = kDefaultHumanizeTiming;      ///< Accepted (0.0-1.0), has no effect
+  float humanize_velocity = kDefaultHumanizeVelocity;  ///< Accepted (0.0-1.0), has no effect
 
   /// SE
   bool se_enabled = true;

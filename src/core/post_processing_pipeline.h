@@ -1,12 +1,11 @@
 /**
  * @file post_processing_pipeline.h
- * @brief Post-processing pipeline for section transitions and expression.
+ * @brief Post-processing pipeline for section transitions.
  *
  * Extracted from Generator to encapsulate post-processing phases:
- * 1. Phrase-end stretch
+ * 1. Staggered entry for intro sections
  * 2. Transition effects (exit patterns, chorus drop, final hit)
- * 3. Final adjustments (chord boundary clipping, panning, expression)
- * 4. Groove timing
+ * 3. Final adjustments (vocal chord-boundary clipping, panning)
  */
 
 #ifndef MIDISKETCH_CORE_POST_PROCESSING_PIPELINE_H
@@ -26,8 +25,7 @@ namespace midisketch {
 /**
  * @brief Orchestrates post-processing phases for generated tracks.
  *
- * Handles phrase-end stretch, transition effects, final adjustments,
- * groove timing, and staggered entry.
+ * Handles staggered entry, transition effects and final adjustments.
  */
 class PostProcessingPipeline {
  public:
@@ -48,8 +46,7 @@ class PostProcessingPipeline {
    *
    * Executes in order:
    * 1. Staggered entry for intro sections
-   * 2. Post-processing pipeline (phrase-end stretch, transitions, final adjustments)
-   * 3. Groove timing (if requested)
+   * 2. Post-processing pipeline (transitions, final adjustments)
    *
    * Note: applyLayerSchedule() and planTempoMap() are NOT included here;
    * they remain in Generator as they are structural.
@@ -76,7 +73,7 @@ class PostProcessingPipeline {
   void applyTransitionEffects(const Context& ctx, std::vector<MidiTrack*>& tracks,
                               const std::vector<TrackRole>& track_roles);
 
-  /** @brief Final adjustments (chord boundary clipping, panning, expression). */
+  /** @brief Final adjustments (vocal chord-boundary clipping, panning). */
   void applyFinalAdjustments(const Context& ctx);
 
   /// @}
