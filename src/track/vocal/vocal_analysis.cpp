@@ -14,6 +14,7 @@
 
 #include "core/note_timeline_utils.h"
 #include "core/rng_util.h"
+#include "core/timing_constants.h"
 
 namespace midisketch {
 
@@ -169,8 +170,9 @@ std::vector<VocalPhraseInfo> extractPhrases(const std::vector<NoteEvent>& notes,
   return phrases;
 }
 
-/// Find rest positions (gaps between notes) for bass fills, drum fills, and
-/// call-response opportunities. Includes initial rest if first note starts late.
+/// Find rest positions (gaps of an eighth or more between notes), where the aux
+/// places its call-response accents. Includes an initial rest if the first note
+/// starts an eighth or later.
 std::vector<Tick> findRestPositions(const std::vector<NoteEvent>& notes, Tick /*track_end*/) {
   std::vector<Tick> rests;
   if (notes.empty()) {
@@ -181,8 +183,12 @@ std::vector<Tick> findRestPositions(const std::vector<NoteEvent>& notes, Tick /*
   std::vector<NoteEvent> sorted_notes = notes;
   NoteTimeline::sortByStartTick(sorted_notes);
 
+  // A rest is a written one: a gap of an eighth or more. Anything shorter is a
+  // gap between articulated notes, not a place the singer stops.
+  constexpr Tick kMinRest = TICK_EIGHTH;
+
   // Check for initial rest (silence before first note)
-  if (sorted_notes[0].start_tick > 0) {
+  if (sorted_notes[0].start_tick >= kMinRest) {
     rests.push_back(0);
   }
 
@@ -190,7 +196,7 @@ std::vector<Tick> findRestPositions(const std::vector<NoteEvent>& notes, Tick /*
   Tick coverage_end = sorted_notes[0].start_tick + sorted_notes[0].duration;
   for (size_t i = 1; i < sorted_notes.size(); ++i) {
     const auto& note = sorted_notes[i];
-    if (note.start_tick > coverage_end) {
+    if (note.start_tick >= coverage_end + kMinRest) {
       // Gap found - record rest start position
       rests.push_back(coverage_end);
     }
