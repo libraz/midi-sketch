@@ -193,6 +193,52 @@ describe('pop review on a hand-written control song', () => {
   });
 });
 
+describe('inferred chorus', () => {
+  /**
+   * The chorus sits an octave higher but sings half as many notes, so register
+   * and density cancel and only how loudly each section plays could separate them.
+   */
+  function songWithLoud(loud: 'A' | 'Chorus') {
+    const song = buildSong();
+    for (const n of song.melody) {
+      const s = song.sections.find((x) => n.startBeat >= x.startBeat && n.startBeat < x.endBeat);
+      if (s?.type === 'A') {
+        n.pitch -= 12;
+      }
+    }
+    song.melody.splice(0, song.melody.length, ...song.melody.filter((n) => n.startBeat % 1 === 0));
+    for (const n of song.melody) {
+      n.durationBeat = 1;
+    }
+    for (const s of song.sections.filter((x) => x.type === 'A')) {
+      for (let beat = s.startBeat; beat < s.endBeat; beat += 1) {
+        const tone = song.melody.find((n) => n.startBeat === beat);
+        if (tone) {
+          tone.durationBeat = 0.5;
+          song.melody.push(note(tone.pitch, beat + 0.5, 0.5));
+        }
+      }
+    }
+    song.melody.sort((a, b) => a.startBeat - b.startBeat);
+    song.parts[0].notes = song.melody;
+    for (const part of song.parts) {
+      for (const n of part.notes) {
+        const s = song.sections.find((x) => n.startBeat >= x.startBeat && n.startBeat < x.endBeat);
+        n.velocity = s?.type === loud ? 110 : 50;
+      }
+    }
+    return song;
+  }
+
+  it('does not follow velocity', () => {
+    const chorusLoud = readSong(songWithLoud('Chorus'));
+    const verseLoud = readSong(songWithLoud('A'));
+    expect(chorusLoud.families.count).toBeGreaterThan(1);
+    expect(chorusLoud.inferredRuns.length).toBeGreaterThan(0);
+    expect(verseLoud.inferredRuns).toEqual(chorusLoud.inferredRuns);
+  });
+});
+
 describe('chorus velocity split', () => {
   /** Every part at one level throughout, plus a quieter part that plays only the choruses. */
   function songWithChorusOnlyPad() {

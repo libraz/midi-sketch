@@ -148,7 +148,6 @@ export function cutBlocks(song, harmony) {
       vocalMean: vocal.length ? mean(vocal.map((n) => n.pitch)) : null,
       vocalPeak: vocal.length ? Math.max(...vocal.map((n) => n.pitch)) : null,
       onsetsPerBar: within(allNotes, start, end).length / bars,
-      velocity: mean(within(allNotes, start, end).map((n) => n.velocity ?? 0)),
     };
   });
 }
@@ -204,7 +203,8 @@ const zscores = (values) => {
 
 /**
  * The chorus family: among sung families heard at least twice, the one that
- * sits highest, plays densest and loudest, weighted by how often it recurs.
+ * sits highest and plays densest, weighted by how often it recurs. Velocity is
+ * not read, so the choice does not depend on performance dynamics.
  * Recurring families that only ever directly follow a chorus block join it, so a chorus
  * whose two halves differ is read as one section. Returns null when no sung
  * family recurs.
@@ -215,13 +215,9 @@ export function chorusFamily(blocks, families) {
     return null;
   }
   const energy = new Map();
-  const zs = [
-    zscores(sung.map((x) => x.vocalMean)),
-    zscores(sung.map((x) => x.onsetsPerBar)),
-    zscores(sung.map((x) => x.velocity)),
-  ];
+  const zs = [zscores(sung.map((x) => x.vocalMean)), zscores(sung.map((x) => x.onsetsPerBar))];
   sung.forEach((b, i) => {
-    energy.set(b.index, zs[0][i] + zs[1][i] + zs[2][i]);
+    energy.set(b.index, zs[0][i] + zs[1][i]);
   });
   let best = null;
   for (let f = 0; f < families.count; f += 1) {
