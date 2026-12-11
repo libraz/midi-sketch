@@ -254,34 +254,9 @@ void addRefrainReturnPickup(std::vector<NoteEvent>& notes, Tick section_start,
                             const IHarmonyContext& harmony, uint8_t low, uint8_t high,
                             int max_interval);
 
-/// Onset displacement each vocal groove feel applies, in ticks (negative is early).
-constexpr int32_t kOffBeatGrooveShift = static_cast<int32_t>(TICK_SIXTEENTH) / 2;
-constexpr int32_t kSwingGrooveShift = static_cast<int32_t>(TICK_SIXTEENTH) / 2;
-constexpr int32_t kSyncopatedGrooveShift = -static_cast<int32_t>(TICK_SIXTEENTH) / 2;
-constexpr int32_t kDriving16thGrooveShift = -static_cast<int32_t>(TICK_SIXTEENTH) / 4;
-constexpr int32_t kBouncy8thGrooveShift = static_cast<int32_t>(TICK_SIXTEENTH) / 3;
-
-/// The furthest a vocal groove feel moves an onset ahead of its written slot.
-constexpr Tick kMaxEarlyVocalGrooveShift =
-    static_cast<Tick>(std::max(-kSyncopatedGrooveShift, -kDriving16thGrooveShift));
-
-/**
- * @brief Apply groove timing adjustments.
- *
- * Applies timing feel: OffBeat (laid-back), Swing (shuffle),
- * Syncopated (funk), Driving16th (energetic), Bouncy8th (playful).
- * Syllabic rearticulations keep their onsets: they were spaced to a singable
- * floor, and a per-position shift closes some of those gaps to a 32nd.
- *
- * A phrase starts where its first note sounds, so a start moves with the note
- * that owns it.
- *
- * @param notes Notes to modify (in-place)
- * @param groove Groove feel to apply
- * @param phrase_starts Planned phrase starts in tick order, moved with their first notes
- */
-void applyGrooveFeel(std::vector<NoteEvent>& notes, VocalGrooveFeel groove,
-                     std::vector<PhraseStart>& phrase_starts);
+/// The furthest the vocal groove feels used to move an onset ahead of its written slot; the bass
+/// doubling window still reserves it.
+constexpr Tick kMaxEarlyVocalGrooveShift = TICK_SIXTEENTH / 2;
 
 /**
  * @brief Apply collision avoidance with interval constraint.

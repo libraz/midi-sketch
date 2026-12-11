@@ -462,8 +462,8 @@ void printUsage(const char* program) {
   std::cout << "  --drive N              Drive feel (0=laid-back, 50=neutral, 100=aggressive)\n";
   std::cout << "  --no-drums             Disable drums track\n";
   std::cout << "  --no-guitar            Disable guitar track\n";
-  std::cout << "  --vocal-groove N       Vocal groove feel (0=Straight, 1=OffBeat, 2=Swing, "
-               "3=Syncopated, 4=Driving16th, 5=Bouncy8th)\n";
+  std::cout << "  --vocal-groove N       Vocal rhythm feel: syncopation and anticipation rests "
+               "(0=Straight, 1=OffBeat, 2=Swing, 3=Syncopated, 4=Driving16th, 5=Bouncy8th)\n";
   std::cout << "  --melodic-complexity N Melodic complexity (0=Simple, 1=Standard, 2=Complex)\n";
   std::cout << "  --hook-intensity N     Hook intensity (0=Off, 1=Light, 2=Normal, "
                "3=Strong, 4=Maximum)\n";

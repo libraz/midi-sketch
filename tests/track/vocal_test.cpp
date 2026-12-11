@@ -1101,37 +1101,6 @@ TEST_F(VocalTest, LastChorusHasHigherIntensity) {
 // VocalGrooveFeel Tests
 // ============================================================================
 
-TEST_F(VocalTest, SwingGrooveShiftsWeakBeatTiming) {
-  // Test that Swing groove shifts weak beat (upbeat) timing
-  params_.structure = StructurePattern::ShortForm;
-  params_.vocal_groove = VocalGrooveFeel::Swing;
-  params_.seed = 66666;
-
-  Generator gen_swing;
-  gen_swing.generate(params_);
-
-  // Generate straight version for comparison
-  params_.vocal_groove = VocalGrooveFeel::Straight;
-  Generator gen_straight;
-  gen_straight.generate(params_);
-
-  const auto& swing_notes = gen_swing.getSong().vocal().notes();
-  const auto& straight_notes = gen_straight.getSong().vocal().notes();
-
-  EXPECT_FALSE(swing_notes.empty()) << "Swing groove should generate notes";
-  EXPECT_FALSE(straight_notes.empty()) << "Straight groove should generate notes";
-
-  // Both should generate similar number of notes (groove affects timing, not count)
-  size_t swing_count = swing_notes.size();
-  size_t straight_count = straight_notes.size();
-  EXPECT_GT(swing_count, 0);
-  EXPECT_GT(straight_count, 0);
-
-  // Swing should generate a reasonable number of notes
-  // Note: swing timing is probabilistic, so we verify generation works correctly
-  EXPECT_GT(swing_notes.size(), 10u) << "Swing groove should generate reasonable number of notes";
-}
-
 TEST_F(VocalTest, OffBeatGrooveGeneratesValidOutput) {
   // Test that OffBeat groove generates valid output
   params_.structure = StructurePattern::FullPop;
@@ -2851,8 +2820,7 @@ TEST_F(VocalTest, VocalNoteIsShorterThanA16thOnlyToMakeRoomForTheNextOnset) {
   // Stating this as a constant floor on the finished line does not work, and a
   // constant is what this test used to assert. Nothing downstream holds one:
   // NoteTimeline::fixOverlaps truncates a note to the distance to its
-  // successor and has no minimum of its own, and applyGrooveFeel moves onsets
-  // off the 16th grid by a fraction of a 16th, so how short the shortest note
+  // successor and has no minimum of its own, so how short the shortest note
   // gets is a statement about the onset the seed happened to produce. Measured
   // across the blueprints, that shortest note lands anywhere from a 32nd to a
   // 16th depending only on which seed is asked, so a constant either has to be

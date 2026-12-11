@@ -325,9 +325,6 @@ void VocalGenerator::postProcessVocalNotes(std::vector<NoteEvent>& all_notes, Mi
   // Apply section-end sustain - extend final notes of each section
   applySectionEndSustain(all_notes, song.arrangement().sections(), harmony);
 
-  // Apply groove feel timing adjustments
-  applyGrooveFeel(all_notes, params.vocal_groove, phrase_starts);
-
   // Remove overlapping notes
   // UltraVocaloid allows 32nd notes (60 ticks), standard vocals need 16th notes (120 ticks)
   Tick min_note_duration =

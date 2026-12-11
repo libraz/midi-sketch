@@ -216,11 +216,12 @@ enum class HookTechnique : uint8_t {
   DescendingPhrase = 5  ///< Descending phrase
 };
 
-/// @brief Vocal groove feel - controls timing nuances and rhythmic character.
+/// @brief Vocal groove feel: the rhythmic character of the written line (syncopation weight and
+/// anticipation rests). Onsets stay on the written grid whatever the feel.
 enum class VocalGrooveFeel : uint8_t {
-  Straight = 0,     ///< On-beat, straight timing
-  OffBeat = 1,      ///< Off-beat emphasis, phrases start on upbeats
-  Swing = 2,        ///< Swing feel, triplet-based timing
+  Straight = 0,     ///< Plain syncopation weight
+  OffBeat = 1,      ///< Off-beat emphasis
+  Swing = 2,        ///< Swing character in the syncopation weight
   Syncopated = 3,   ///< Heavy syncopation emphasis
   Driving16th = 4,  ///< 16th note driven, energetic
   Bouncy8th = 5     ///< Bouncy 8th notes with slight swing

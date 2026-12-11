@@ -172,7 +172,7 @@ export interface SongConfig {
   hookIntensity: number;
   /** True if hookIntensity was explicitly set by user (blueprint and mode defaults keep it) */
   hookIntensityExplicit: boolean;
-  /** Vocal groove feel: 0=Straight, 1=OffBeat, 2=Swing, 3=Syncopated, 4=Driving16th, 5=Bouncy8th */
+  /** Vocal rhythm feel (syncopation and anticipation rests; onsets stay on the grid): 0=Straight, 1=OffBeat, 2=Swing, 3=Syncopated, 4=Driving16th, 5=Bouncy8th */
   vocalGroove: number;
   /** True if vocalGroove was explicitly set by user (blueprint defaults keep it) */
   vocalGrooveExplicit: boolean;

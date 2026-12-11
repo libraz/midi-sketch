@@ -967,40 +967,6 @@ TEST(GeneratorVocalTest, VocalGrooveStraightGeneratesNotes) {
   EXPECT_GT(gen.getSong().vocal().notes().size(), 0u);
 }
 
-TEST(GeneratorVocalTest, VocalGrooveSwingAffectsTiming) {
-  // Swing groove should shift note timings
-  Generator gen1;
-  SongConfig config1{};
-  config1.seed = 12345;
-  config1.vocal_groove = VocalGrooveFeel::Straight;
-
-  gen1.generateFromConfig(config1);
-  const auto& notes_straight = gen1.getSong().vocal().notes();
-
-  Generator gen2;
-  SongConfig config2{};
-  config2.seed = 12345;
-  config2.vocal_groove = VocalGrooveFeel::Swing;
-
-  gen2.generateFromConfig(config2);
-  const auto& notes_swing = gen2.getSong().vocal().notes();
-
-  // Both should generate notes
-  ASSERT_GT(notes_straight.size(), 0u);
-  ASSERT_GT(notes_swing.size(), 0u);
-
-  // Check for timing differences
-  bool has_timing_diff = false;
-  size_t check_count = std::min(notes_straight.size(), notes_swing.size());
-  for (size_t i = 0; i < check_count && !has_timing_diff; ++i) {
-    if (notes_straight[i].start_tick != notes_swing[i].start_tick) {
-      has_timing_diff = true;
-    }
-  }
-
-  EXPECT_TRUE(has_timing_diff) << "Swing groove should produce different note timings";
-}
-
 TEST(GeneratorVocalTest, AllVocalGroovesGenerateNotes) {
   const VocalGrooveFeel grooves[] = {
       VocalGrooveFeel::Straight,   VocalGrooveFeel::OffBeat,     VocalGrooveFeel::Swing,
