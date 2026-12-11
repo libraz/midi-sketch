@@ -81,7 +81,7 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
       case 2:
         return FillType::LinearFill;
       default:
-        return FillType::FlamsAndDrags;
+        return FillType::SnareDottedPickup;
     }
   }
 
@@ -107,7 +107,7 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
         case 4:
           return FillType::BDSnareAlternate;
         case 5:
-          return FillType::FlamsAndDrags;
+          return FillType::SnareDottedPickup;
         case 6:
           return FillType::TomShuffle;
         default:
@@ -164,7 +164,7 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
       case 5:
         return FillType::BDSnareAlternate;
       case 6:
-        return FillType::FlamsAndDrags;
+        return FillType::SnareDottedPickup;
       default:
         return FillType::TomShuffle;
     }
@@ -358,15 +358,11 @@ bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint
       }
       break;
 
-    case FillType::FlamsAndDrags:
+    case FillType::SnareDottedPickup:
       if (beat == 2) {
-        add(beat_tick - SIXTEENTH / 4, SIXTEENTH / 4, SD);
         add(beat_tick, EIGHTH, SD);
-        add(beat_tick + EIGHTH, SIXTEENTH / 2, SD);
-        add(beat_tick + EIGHTH + SIXTEENTH / 2, SIXTEENTH / 2, SD);
         add(beat_tick + EIGHTH + SIXTEENTH, EIGHTH, SD);
       } else if (beat == 3) {
-        add(beat_tick - SIXTEENTH / 4, SIXTEENTH / 4, SD);
         add(beat_tick, TICKS_PER_BEAT, SD);
       }
       break;

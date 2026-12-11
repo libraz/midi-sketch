@@ -4090,7 +4090,7 @@ TEST(FillTypeEnergyTest, PeakEnergyProducesDramaticFills) {
   // Peak energy destination should produce dramatic fill types
   for (auto fill : peak_fills) {
     EXPECT_TRUE(fill == FillType::TomDescend || fill == FillType::SnareRoll ||
-                fill == FillType::LinearFill || fill == FillType::FlamsAndDrags)
+                fill == FillType::LinearFill || fill == FillType::SnareDottedPickup)
         << "Peak energy fill should be dramatic, got: " << static_cast<int>(fill);
   }
 }
@@ -4149,7 +4149,7 @@ const std::vector<FillType>& allFillTypes() {
       FillType::SnareRoll,     FillType::TomDescend,       FillType::TomAscend,
       FillType::SnareTomCombo, FillType::SimpleCrash,      FillType::LinearFill,
       FillType::GhostToAccent, FillType::BDSnareAlternate, FillType::HiHatChoke,
-      FillType::TomShuffle,    FillType::BreakdownFill,    FillType::FlamsAndDrags,
+      FillType::TomShuffle,    FillType::BreakdownFill,    FillType::SnareDottedPickup,
       FillType::HalfTimeFill,
   };
   return kFillTypes;
@@ -4220,6 +4220,28 @@ TEST(FillGeneratorContentTest, ReportedFillMaterialMatchesWhatWasWritten) {
       EXPECT_EQ(reported, !track.notes().empty())
           << "Fill type " << static_cast<int>(fill) << " misreports beat "
           << static_cast<int>(beat + 1);
+    }
+  }
+}
+
+TEST(FillGeneratorContentTest, NoFillWritesAGraceStroke) {
+  // Fills are written figures: every stroke sits inside its own beat and lasts
+  // at least a sixteenth, so no flam or drag grace precedes a stroke.
+  const GrooveGrid grid;
+
+  for (FillType fill : allFillTypes()) {
+    for (uint8_t beat = 0; beat < 4; ++beat) {
+      MidiTrack track;
+      const Tick beat_tick = TICKS_PER_BAR + beat * TICKS_PER_BEAT;
+      generateFill(track, grid, beat_tick, beat, fill, 100);
+      for (const auto& note : track.notes()) {
+        EXPECT_GE(note.start_tick, beat_tick)
+            << "Fill type " << static_cast<int>(fill) << " beat " << static_cast<int>(beat + 1);
+        EXPECT_LT(note.start_tick, beat_tick + TICKS_PER_BEAT)
+            << "Fill type " << static_cast<int>(fill) << " beat " << static_cast<int>(beat + 1);
+        EXPECT_GE(note.duration, TICK_SIXTEENTH)
+            << "Fill type " << static_cast<int>(fill) << " beat " << static_cast<int>(beat + 1);
+      }
     }
   }
 }

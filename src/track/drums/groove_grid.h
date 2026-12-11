@@ -22,9 +22,9 @@ namespace drums {
 /// same tick. The played tick is a function of the nominal grid position and
 /// this grid alone; no voice may derive a timing offset of its own.
 ///
-/// Positions that do not fall on the nominal 16th grid are ornaments (flams,
-/// drags, shuffled pickups). They keep their distance from the subdivision
-/// they decorate and only follow the grid's time feel.
+/// Positions that do not fall on the nominal 16th grid (the shuffled tom
+/// pickups) keep their distance from the subdivision they decorate and only
+/// follow the grid's time feel.
 ///
 /// A note never leaves the bar it belongs to. The bar is the unit every later
 /// pass indexes by - texture thinning, bar-keyed rewrites - so a
