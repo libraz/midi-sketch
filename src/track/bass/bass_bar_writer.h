@@ -51,12 +51,11 @@ void writeBassEndingBar(MidiTrack& track, Tick bar_start, uint8_t root, IHarmony
 /// @param root The bar's bass note: the chord root, or a slash bass
 /// @param chord_root Root of the chord the bar sounds over; the figure's fifth
 ///        and third are the chord's, whichever note the bass stands on
-/// @param rng Optional random generator, drawn from in the Aggressive pattern
 /// @param steady_cell Suppress the per-bar cell variation, for a locked riff
 void generateBassBar(MidiTrack& track, Tick bar_start, uint8_t root, uint8_t chord_root,
                      uint8_t next_root, int8_t next_degree, BassPattern pattern,
                      SectionType section, bool is_last_bar, IHarmonyContext& harmony,
-                     std::mt19937* rng = nullptr, bool steady_cell = false);
+                     bool steady_cell = false);
 
 /// @brief Write half a bar, for bars split by a chord change inside them.
 ///
@@ -70,11 +69,6 @@ void generateBassBar(MidiTrack& track, Tick bar_start, uint8_t root, uint8_t cho
 void generateBassHalfBar(MidiTrack& track, Tick half_start, uint8_t root, uint8_t chord_root,
                          SectionType section, bool is_first_half, IHarmonyContext& harmony,
                          BassPattern pattern = BassPattern::RootFifth, bool steady_cell = false);
-
-/// @brief Make the random draws the removed bass ghost-note layer made, writing nothing.
-///
-/// Keeps the bass random stream unchanged; a later step removes it.
-void discardBassGhostDraws(const MidiTrack& track, Tick bar_start, std::mt19937& rng);
 
 /// @brief Apply microvariation to the last note of the bar for rhythm variety.
 ///

@@ -937,18 +937,6 @@ std::vector<NoteEvent> AuxGenerator::generatePulseLoop(const AuxContext& ctx,
     pattern_idx++;
   }
 
-  // Draw kept so the random stream is unchanged; a later step removes it.
-  if (ctx.rest_positions != nullptr && !ctx.rest_positions->empty()) {
-    constexpr float kResponseProbability = 0.72f;
-    for (const Tick& rest_start : *ctx.rest_positions) {
-      Tick snapped = ((rest_start + TICK_EIGHTH / 2) / TICK_EIGHTH) * TICK_EIGHTH;
-      if (snapped < ctx.section_start || snapped >= ctx.section_end) {
-        continue;
-      }
-      (void)rng_util::rollProbability(rng, kResponseProbability);
-    }
-  }
-
   return result;
 }
 

@@ -3180,23 +3180,8 @@ TEST(EmbellishmentOccurrenceScaling, NCTClampsAt50Percent) {
 }
 
 // ============================================================================
-// Tests for new PhraseVariation types: DynamicAccent, LateOnset, EchoRepeat
+// Tests for new PhraseVariation types: LateOnset, EchoRepeat
 // ============================================================================
-
-TEST(PhraseVariationNewTypes, DynamicAccentLeavesTheNotesAsWritten) {
-  std::vector<NoteEvent> notes;
-  notes.push_back(NoteEventTestHelper::create(0, 480, 60, 80));
-  notes.push_back(NoteEventTestHelper::create(480, 480, 64, 90));
-
-  std::mt19937 rng(42);
-  applyPhraseVariation(notes, PhraseVariation::DynamicAccent, rng);
-
-  ASSERT_EQ(notes.size(), 2u);
-  EXPECT_EQ(notes.front().velocity, 80);
-  EXPECT_EQ(notes.back().velocity, 90);
-  EXPECT_EQ(notes.back().start_tick, 480u);
-  EXPECT_EQ(notes.back().duration, 480u);
-}
 
 TEST(PhraseVariationNewTypes, LateOnsetShiftsFirstNote) {
   std::vector<NoteEvent> notes;
@@ -3272,8 +3257,6 @@ TEST(PhraseVariationNewTypes, NewVariationsAppearInSelection) {
     selected_types.insert(var);
   }
 
-  EXPECT_TRUE(selected_types.count(PhraseVariation::DynamicAccent) > 0)
-      << "DynamicAccent should be selectable";
   EXPECT_TRUE(selected_types.count(PhraseVariation::LateOnset) > 0)
       << "LateOnset should be selectable";
   EXPECT_TRUE(selected_types.count(PhraseVariation::EchoRepeat) > 0)
@@ -3282,7 +3265,7 @@ TEST(PhraseVariationNewTypes, NewVariationsAppearInSelection) {
 
 TEST(PhraseVariationNewTypes, VariationTypeCountMatchesEnum) {
   // Verify kVariationTypeCount matches the actual number of non-Exact values
-  EXPECT_EQ(kVariationTypeCount, 11);
+  EXPECT_EQ(kVariationTypeCount, 10);
 }
 
 // ============================================================================

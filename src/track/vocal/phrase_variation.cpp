@@ -38,7 +38,6 @@ PhraseVariation selectPhraseVariation(int reuse_index, int exact_run, bool opens
       PhraseVariation::LastNoteShift,     // Subtle ending variation
       PhraseVariation::LastNoteLong,      // Dramatic ending extension
       PhraseVariation::BreathRestInsert,  // Natural breathing room
-      PhraseVariation::DynamicAccent,     // Keeps the pick unchanged; alters no note
       PhraseVariation::LateOnset,         // Anticipation rest at start
       PhraseVariation::EchoRepeat         // Echo effect at ending
   };
@@ -47,8 +46,7 @@ PhraseVariation selectPhraseVariation(int reuse_index, int exact_run, bool opens
   if (opens_on_hook) {
     constexpr PhraseVariation kHookSafeVariations[] = {
         PhraseVariation::LastNoteShift, PhraseVariation::LastNoteLong,
-        PhraseVariation::BreathRestInsert, PhraseVariation::DynamicAccent,
-        PhraseVariation::EchoRepeat};
+        PhraseVariation::BreathRestInsert, PhraseVariation::EchoRepeat};
     constexpr size_t kHookSafeCount = sizeof(kHookSafeVariations) / sizeof(kHookSafeVariations[0]);
     return kHookSafeVariations[rng() % kHookSafeCount];
   }
@@ -126,10 +124,6 @@ void applyPhraseVariation(std::vector<NoteEvent>& notes, PhraseVariation variati
       }
       break;
     }
-
-    case PhraseVariation::DynamicAccent:
-      // Stays in the variation pick so the pick is unchanged; it alters no note.
-      break;
 
     case PhraseVariation::LateOnset: {
       // Insert 16th note rest at phrase start by shifting first note later.

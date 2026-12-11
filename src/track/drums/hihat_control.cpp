@@ -153,8 +153,6 @@ HiHatLevel getHiHatLevel(SectionType section, DrumStyle style, BackingDensity ba
   return base_level;
 }
 
-void drawHiHatVelocityJitter(std::mt19937& rng) { (void)rng_util::rollFloat(rng, 0.95f, 1.05f); }
-
 int getOpenHiHatBarInterval(SectionType section, DrumStyle style) {
   if (style == DrumStyle::Sparse) {
     return (section == SectionType::Chorus) ? 4 : 0;
@@ -248,10 +246,6 @@ bool shouldAddOpenHHAccent(SectionType section, int beat, int bar, std::mt19937&
   }
 
   return false;
-}
-
-void drawFootHiHatVelocity(std::mt19937& rng) {
-  (void)rng_util::rollRange(rng, FHH_VEL_MIN, FHH_VEL_MAX);
 }
 
 bool hasCrashAtTick(const MidiTrack& track, Tick tick) {

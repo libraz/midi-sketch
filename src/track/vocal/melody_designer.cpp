@@ -214,8 +214,6 @@ std::vector<NoteEvent> subdivideSyllabic(const std::vector<NoteEvent>& notes, fl
         sub_note.duration = split_dur;
         sub_note.phrase_close = PhraseClose::None;  // The last piece closes the phrase
       }
-      // Draw kept so the random stream is unchanged; a later step removes it.
-      (void)rng_util::rollRange(rng, -4, 4);
       sub_note.is_syllabic_subdivision = true;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       sub_note.prov_source = static_cast<uint8_t>(NoteSource::SyllabicSub);

@@ -8,7 +8,6 @@
 #include <algorithm>
 
 #include "core/production_blueprint.h"
-#include "core/rng_util.h"
 #include "core/timing_constants.h"
 #include "track/drums/beat_processors.h"
 #include "track/drums/drum_constants.h"
@@ -129,19 +128,15 @@ PercussionConfig getPercussionConfig(Mood mood, SectionType section, PercussionP
 }
 
 void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const PercussionConfig& config,
-                                 DrumRole drum_role, std::mt19937& rng, uint16_t bpm,
-                                 const GrooveGrid& grid) {
+                                 DrumRole drum_role, uint16_t bpm, const GrooveGrid& grid) {
   if (drum_role == DrumRole::Minimal || drum_role == DrumRole::FXOnly) {
     return;
   }
-
-  // The draws below are kept so the random stream is unchanged; a later step removes them.
 
   // Tambourine: backbeat on beats 2 and 4
   if (config.tambourine) {
     for (int beat = 1; beat <= 3; beat += 2) {
       Tick beat_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT);
-      (void)rng_util::rollFloat(rng, 0.90f, 1.10f);
       addDrumNote(track, beat_tick, EIGHTH, TAMBOURINE);
     }
   }
@@ -157,7 +152,6 @@ void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const Percuss
       for (int beat = 0; beat < 4; ++beat) {
         for (int sub = 0; sub < 4; ++sub) {
           Tick sub_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT + sub * SIXTEENTH);
-          (void)rng_util::rollFloat(rng, 0.90f, 1.10f);
           addDrumNote(track, sub_tick, SIXTEENTH, SHAKER);
         }
       }
@@ -166,7 +160,6 @@ void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const Percuss
       for (int beat = 0; beat < 4; ++beat) {
         for (int sub = 0; sub < 2; ++sub) {
           Tick sub_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT + sub * TICK_EIGHTH);
-          (void)rng_util::rollFloat(rng, 0.90f, 1.10f);
           addDrumNote(track, sub_tick, TICK_EIGHTH, SHAKER);
         }
       }
@@ -177,7 +170,6 @@ void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const Percuss
   if (config.handclap) {
     for (int beat = 1; beat <= 3; beat += 2) {
       Tick beat_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT);
-      (void)rng_util::rollFloat(rng, 0.90f, 1.10f);
       addDrumNote(track, beat_tick, EIGHTH, HANDCLAP);
     }
   }

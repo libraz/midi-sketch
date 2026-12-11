@@ -139,7 +139,6 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
   (void)beat_ctx.section_bars;
   if (!shouldPlayHiHat(params.role)) {
     if (ctx.use_foot_hh && (beat_ctx.beat == 0 || beat_ctx.beat == 2)) {
-      drawFootHiHatVelocity(beat_ctx.rng);
       addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick), EIGHTH, FHH);
     }
     return;
@@ -161,7 +160,6 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
           addDrumNote(track, hh_tick, EIGHTH, hh_instrument);
         }
       } else if (ctx.use_foot_hh) {
-        drawFootHiHatVelocity(beat_ctx.rng);
         addDrumNote(track, hh_tick, EIGHTH, FHH);
       }
       break;
@@ -173,7 +171,6 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
 
         if (beat_ctx.section_type == SectionType::Intro && eighth == 1) {
           if (ctx.use_foot_hh && beat_ctx.beat % 2 == 0) {
-            drawFootHiHatVelocity(beat_ctx.rng);
             addDrumNote(track, hh_tick, EIGHTH, FHH);
           }
           continue;
@@ -212,8 +209,6 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
     case HiHatLevel::Sixteenth:
       for (int sixteenth = 0; sixteenth < 4; ++sixteenth) {
         Tick hh_tick = beat_ctx.grid.resolve(beat_ctx.beat_tick + sixteenth * SIXTEENTH);
-
-        drawHiHatVelocityJitter(beat_ctx.rng);
 
         if (is_dynamic_open_hh_beat && sixteenth == 0) {
           addDrumNote(track, hh_tick, SIXTEENTH, OHH);

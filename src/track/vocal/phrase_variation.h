@@ -21,7 +21,7 @@ namespace midisketch {
 /// Phrase variation types for repeated phrase interest.
 ///
 /// @note Only safe variations are selected by selectPhraseVariation():
-/// - LastNoteShift, LastNoteLong, BreathRestInsert, DynamicAccent,
+/// - LastNoteShift, LastNoteLong, BreathRestInsert,
 ///   LateOnset, EchoRepeat (preserves melody identity)
 ///
 /// Deprecated variations (not selected, kept for compatibility):
@@ -40,7 +40,6 @@ enum class PhraseVariation : uint8_t {
   BreathRestInsert,    ///< Short rest before phrase end (breathing room)
   SlurMerge,           ///< [Deprecated] Merge short notes into longer
   RepeatNoteSimplify,  ///< [Deprecated] Reduce repeated notes
-  DynamicAccent,       ///< Picked like the others but alters no note
   LateOnset,           ///< Insert 16th note rest at phrase start (tame effect)
   EchoRepeat           ///< Echo last note at half duration
 };
@@ -48,7 +47,7 @@ enum class PhraseVariation : uint8_t {
 /// Maximum number of variation types (excluding Exact).
 /// @note This count is for backward compatibility. selectPhraseVariation()
 /// now uses a fixed safe subset (3 types) instead of all 8.
-constexpr int kVariationTypeCount = 11;
+constexpr int kVariationTypeCount = 10;
 
 /// Most consecutive identical statements of a phrase, the original included.
 /// The statement after such a run is always varied.

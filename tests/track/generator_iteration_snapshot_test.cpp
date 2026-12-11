@@ -345,16 +345,16 @@ TEST_F(GeneratorIterationSnapshotTest, NoteCountsAreStable) {
 // captured from it records that stale output as the expectation.
 TEST(GeneratorMidiGoldenTest, FixedBlueprintsMatchNormalizedMidiSha256) {
   constexpr std::array<const char*, 10> kExpectedHashes = {
-      "83dc2f0a10175aa99ba56d8e35a6d8c2fee38944a57c73940d6c60d029ba84ca",
-      "6cee11d32249fc461db83baca451a715dff139039bd6caee6eb26489a1aaf569",
-      "b638fcf8cbc611aa34ac407b0d9a524afb91c99b29ae52103bd3fed90658d42c",
-      "28d24bb6301766aab4a5ae6d74c2adb6ba96cddbbf6097097b9b2315d731df25",
-      "7f9e7d1bffd0e5d33d6dacf50509cf62b08472c54539b4b76120d8dbdb783eb8",
-      "54e740d29a8e3a9f25f8ca06f9a6adb00e59268205b29afcb2b22f4758c43159",
-      "99892be8df5de36b3a4a257185fbf524de54acbd45f2297e29830c28dcd914c0",
-      "f49c8225f94dcc8d01327d22783eff14fbd2e7cef32da6fc672bea29e6c6cc09",
-      "530fe8842ae23eb442e6061eb076b5a91bf27ef9513defe064f257560fa8e89f",
-      "f0862f7c4a08934edef4e4a156e5a08bedea8319361bc3f4a25de99200f5da8e",
+      "2128f5cad2cb8d00f696c4c682316a7281d7e295fa6f3c53f85ccddcb58412db",
+      "86ebe3e3ef705296c82e4aaa56915d3bf0ec3e5242cd630f1d78d6991b433409",
+      "08d3bcceed34577a364ce7e58514d2c7750cb953d7e76be37ca63b68d9a8e57e",
+      "7c37de31058ac0dcaf0b81726c46ab885722ceabb8c683027f626d58b9c6a24d",
+      "941a901f24815ea09ecc17b8ff70bef48f0842badd234b773a927824f8376d0a",
+      "13351ec00f175cacaf429ae32fb9dd9fc41e5a1bb7b5d8a786c626d20bbc917e",
+      "df08f64fc33112a35fbeca55a8ad519a5eb579d9f609960918ae5d9b403bc59f",
+      "21f35036a3bc7ab81d8941ed709a62405e58894b615f2c288f2fe9c459e556b3",
+      "6049e16203734e4a2e45aa3c656abc2bc20baadded87ae3c60da4cf454ea5c16",
+      "e7d7cde59f40934a6d97fc51a633bcda0715e196a5d6d891aeb8b5f35684cf9d",
   };
 
   for (uint8_t blueprint = 0; blueprint < kExpectedHashes.size(); ++blueprint) {

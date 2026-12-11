@@ -652,13 +652,8 @@ void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams
 
       // Standard bar generation
       generateBassBar(track, bar_start, effective_root, bar_chord_root, next_root, next_degree,
-                      pattern, section.type, is_last_bar, harmony, &rng,
+                      pattern, section.type, is_last_bar, harmony,
                       params.paradigm == GenerationParadigm::RhythmSync);
-
-      // Draws of the removed ghost layer, kept so the random stream is unchanged.
-      if (pattern == BassPattern::Groove) {
-        discardBassGhostDraws(track, bar_start, rng);
-      }
 
       // 4-bar microvariation: on every 4th bar, apply subtle variation to last note
       if (bar % 4 == 3) {

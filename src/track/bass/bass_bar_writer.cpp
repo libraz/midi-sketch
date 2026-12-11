@@ -358,27 +358,6 @@ uint8_t getBassRoot(int8_t degree, Key key) {
   return clampBass(root);
 }
 
-// Draws of the removed ghost-note layer, kept so the random stream is unchanged; a later step
-// removes them. The overlap test stays because it decides whether the velocity draw happens.
-void discardBassGhostDraws(const MidiTrack& track, Tick bar_start, std::mt19937& rng) {
-  for (int pos = 1; pos < 16; pos += 2) {
-    Tick tick = bar_start + pos * TICK_SIXTEENTH;
-
-    if (rng_util::rollRange(rng, 0, 99) >= 40) continue;
-
-    bool overlaps = false;
-    for (const auto& existing : track.notes()) {
-      if (existing.start_tick <= tick && existing.start_tick + existing.duration > tick) {
-        overlaps = true;
-        break;
-      }
-    }
-    if (overlaps) continue;
-
-    (void)rng_util::rollRange(rng, 25, 35);
-  }
-}
-
 namespace {
 
 // ============================================================================
@@ -397,7 +376,6 @@ struct BassBarContext {
   bool is_last_bar;
   uint8_t fifth;
   uint8_t octave;
-  std::mt19937* rng;
   bool steady_cell = false;  ///< RhythmSync: keep near-constant 8th cells
 };
 
@@ -628,8 +606,6 @@ void generateAggressivePattern(const BassBarContext& ctx) {
   constexpr Tick SIXTEENTH_NOTE = TICK_SIXTEENTH;
   for (int sixteenth = 0; sixteenth < 16; ++sixteenth) {
     Tick tick = ctx.bar_start + sixteenth * SIXTEENTH_NOTE;
-    // Draw kept so the random stream is unchanged; a later step removes it.
-    if (ctx.rng) (void)rng_util::rollRange(*ctx.rng, -5, 5);
     uint8_t pitch = ctx.root;
     if (sixteenth == 4 || sixteenth == 12) {
       pitch = ctx.octave;
@@ -898,18 +874,17 @@ void writeBassEndingBar(MidiTrack& track, Tick bar_start, uint8_t root, IHarmony
 
 // Generate one bar of bass based on pattern
 // Uses HarmonyContext for all notes to ensure vocal priority
-// @param rng Optional random generator, drawn from in the Aggressive pattern
 void generateBassBar(MidiTrack& track, Tick bar_start, uint8_t root, uint8_t chord_root,
                      uint8_t next_root, int8_t next_degree, BassPattern pattern,
                      SectionType section, bool is_last_bar, IHarmonyContext& harmony,
-                     std::mt19937* rng, bool steady_cell) {
+                     bool steady_cell) {
   // Keep the intended fifth here; actual safety is checked at each emitted note's tick.
   uint8_t fifth = getChordFifthAbove(chord_root, root, timelineChordAt(harmony, bar_start));
   uint8_t octave = getOctave(root);
 
   // Build context for pattern functions
-  BassBarContext ctx{track,   harmony,     bar_start, root,   chord_root, next_root,  next_degree,
-                     section, is_last_bar, fifth,     octave, rng,        steady_cell};
+  BassBarContext ctx{track,       harmony, bar_start,   root,  chord_root, next_root,
+                     next_degree, section, is_last_bar, fifth, octave,     steady_cell};
 
   // Table-driven dispatch: O(1) lookup instead of switch
   size_t pattern_idx = static_cast<size_t>(pattern);

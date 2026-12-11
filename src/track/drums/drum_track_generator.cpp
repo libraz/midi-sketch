@@ -739,14 +739,13 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
           if (hasDrumAtTick(track, fhh_tick, FHH)) {
             continue;
           }
-          drawFootHiHatVelocity(rng);
           addDrumNote(track, fhh_tick, EIGHTH, FHH);
         }
       }
 
       // Auxiliary percussion
       generateAuxPercussionForBar(track, bar_start, ctx.percussion, section.getEffectiveDrumRole(),
-                                  rng, params.bpm, grid);
+                                  params.bpm, grid);
     }
   }
 

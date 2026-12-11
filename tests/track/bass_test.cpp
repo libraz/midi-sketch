@@ -1198,10 +1198,10 @@ TEST(BassBarWriterTest, NoPatternWritesANoteThatRingsIntoTheNextOne) {
             MidiTrack track;
             const uint8_t next_root = getBassRoot(next_degree);
             generateBassBar(track, 0, root, root, next_root, next_degree, pattern, section,
-                            is_last_bar, harmony, nullptr, steady_cell);
+                            is_last_bar, harmony, steady_cell);
             harmony.setChordDegree(next_degree);
             generateBassBar(track, TICKS_PER_BAR, next_root, next_root, root, kTonic, pattern,
-                            section, false, harmony, nullptr, steady_cell);
+                            section, false, harmony, steady_cell);
 
             std::vector<NoteEvent> notes(track.notes().begin(), track.notes().end());
             std::sort(notes.begin(), notes.end(), [](const NoteEvent& a, const NoteEvent& b) {
@@ -1248,7 +1248,7 @@ TEST(BassBarWriterTest, NoPatternLeavesBeatOneEmptyForMoreThanTwoBars) {
           harmony.setChordDegree(kDegrees[bar]);
           const uint8_t root = getBassRoot(kDegrees[bar]);
           generateBassBar(track, bar * TICKS_PER_BAR, root, root, getBassRoot(kDegrees[bar + 1]),
-                          kDegrees[bar + 1], pattern, section, bar == kBars - 1, harmony, nullptr,
+                          kDegrees[bar + 1], pattern, section, bar == kBars - 1, harmony,
                           steady_cell);
         }
 

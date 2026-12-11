@@ -35,10 +35,6 @@ enum class HiHatType : uint8_t {
 // BPM threshold for 16th note hi-hat playability
 constexpr uint16_t HH_16TH_BPM_THRESHOLD = 150;
 
-// Range of the discarded foot hi-hat draw (see drawFootHiHatVelocity)
-constexpr uint8_t FHH_VEL_MIN = 45;
-constexpr uint8_t FHH_VEL_MAX = 60;
-
 /// @brief Adjust hi-hat level one step sparser.
 HiHatLevel adjustHiHatSparser(HiHatLevel level);
 
@@ -49,11 +45,6 @@ HiHatLevel adjustHiHatDenser(HiHatLevel level);
 HiHatLevel getHiHatLevel(SectionType section, DrumStyle style, BackingDensity backing_density,
                          uint16_t bpm, std::mt19937& rng,
                          GenerationParadigm paradigm = GenerationParadigm::Traditional);
-
-/// @brief Consume the per-16th hi-hat random draw; the value is discarded.
-///
-/// Kept so the random stream is unchanged; a later step removes it.
-void drawHiHatVelocityJitter(std::mt19937& rng);
 
 /// @brief Determine the open hi-hat interval for a section.
 int getOpenHiHatBarInterval(SectionType section, DrumStyle style);
@@ -69,11 +60,6 @@ uint8_t getHiHatNote(HiHatType type);
 
 /// @brief Check if open HH accent should be added at this beat.
 bool shouldAddOpenHHAccent(SectionType section, int beat, int bar, std::mt19937& rng);
-
-/// @brief Consume the foot hi-hat random draw; the value is discarded.
-///
-/// Kept so the random stream is unchanged; a later step removes it.
-void drawFootHiHatVelocity(std::mt19937& rng);
 
 /// @brief Check if a crash cymbal exists at the given tick.
 bool hasCrashAtTick(const MidiTrack& track, Tick tick);
