@@ -11,3 +11,7 @@ reject:
   # getExePath and version), and tests/wasm/package-surface.test.ts walks the
   # published .d.ts through ts.createProgram, so the suite dies on ts.ScriptTarget.
   - typescript
+  # @libraz/libcantus: 1.4 reads downbeats differently enough to move two pop_review
+  # medians (bass root on the downbeat, vocal syncopation) on unchanged songs. The
+  # reference baseline was computed under 1.3, so raise it together with a rebuild.
+  - "@libraz/libcantus"
