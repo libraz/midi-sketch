@@ -240,13 +240,6 @@ TEST(AuxTest, RhythmicPatternsFollowHarmonyAtEachOnset) {
   }
 }
 
-TEST(AuxTest, HarmonyModeEnumValues) {
-  EXPECT_EQ(static_cast<uint8_t>(HarmonyMode::UnisonOnly), 0);
-  EXPECT_EQ(static_cast<uint8_t>(HarmonyMode::ThirdAbove), 1);
-  EXPECT_EQ(static_cast<uint8_t>(HarmonyMode::ThirdBelow), 2);
-  EXPECT_EQ(static_cast<uint8_t>(HarmonyMode::Alternating), 3);
-}
-
 TEST(AuxTest, TrackRoleAuxValue) { EXPECT_EQ(static_cast<uint8_t>(TrackRole::Aux), 7); }
 
 // ============================================================================
@@ -648,7 +641,7 @@ TEST(AuxTest, UnisonProducesNotes) {
   EXPECT_LE(notes.size(), main_melody.size());
 }
 
-TEST(AuxTest, UnisonMatchesMelodyPitches) {
+TEST(AuxTest, UnisonDoublesEachMelodyNoteOnItsOnset) {
   AuxGenerator generator;
   auto ctx = createTestContext();
   auto main_melody = createTestMainMelody();
@@ -660,15 +653,13 @@ TEST(AuxTest, UnisonMatchesMelodyPitches) {
   config.function = AuxFunction::Unison;
   auto notes = generator.generateUnison(ctx, config, harmony, rng);
 
+  ASSERT_FALSE(notes.empty());
   for (const auto& unison : notes) {
-    bool found_match = false;
-    for (const auto& main : main_melody) {
-      if (unison.note == main.note) {
-        found_match = true;
-        break;
-      }
-    }
-    EXPECT_TRUE(found_match) << "Unison pitch should match main melody";
+    const bool doubled = std::any_of(main_melody.begin(), main_melody.end(), [&](const auto& main) {
+      return main.start_tick == unison.start_tick && main.note == unison.note &&
+             main.duration == unison.duration;
+    });
+    EXPECT_TRUE(doubled) << "unison note at " << unison.start_tick << " doubles no melody note";
   }
 }
 
@@ -702,44 +693,6 @@ TEST(AuxTest, UnisonEmptyWithNoMainMelody) {
   auto notes = generator.generateUnison(ctx, config, harmony, rng);
 
   EXPECT_EQ(notes.size(), 0u) << "Unison should produce no notes without main melody";
-}
-
-// ============================================================================
-// Part 10: Harmony Function Tests
-// ============================================================================
-
-TEST(AuxTest, HarmonyProducesNotes) {
-  AuxGenerator generator;
-  auto ctx = createTestContext();
-  auto main_melody = createTestMainMelody();
-  ctx.main_melody = &main_melody;
-  HarmonyContext harmony;
-  std::mt19937 rng(42);
-
-  AuxConfig config;
-  config.function = AuxFunction::Unison;
-  auto notes = generator.generateHarmony(ctx, config, harmony, HarmonyMode::ThirdAbove, rng);
-
-  EXPECT_GT(notes.size(), 0u);
-}
-
-TEST(AuxTest, HarmonyThirdAboveIsHigher) {
-  AuxGenerator generator;
-  auto ctx = createTestContext();
-  auto main_melody = createTestMainMelody();
-  ctx.main_melody = &main_melody;
-  HarmonyContext harmony;
-  std::mt19937 rng(42);
-
-  AuxConfig config;
-  auto notes = generator.generateHarmony(ctx, config, harmony, HarmonyMode::ThirdAbove, rng);
-
-  int higher_count = 0;
-  for (size_t idx = 0; idx < std::min(notes.size(), main_melody.size()); ++idx) {
-    if (notes[idx].note >= main_melody[idx].note) ++higher_count;
-  }
-  EXPECT_GT(higher_count, static_cast<int>(notes.size() / 2))
-      << "Third above should produce higher pitches";
 }
 
 // ============================================================================

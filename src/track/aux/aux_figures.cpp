@@ -309,7 +309,7 @@ std::vector<NoteEvent> AuxGenerator::generateEmotionalPad(const AuxContext& ctx,
 std::vector<NoteEvent> AuxGenerator::generateUnison(const AuxContext& ctx,
                                                     const AuxConfig& /*config*/,
                                                     [[maybe_unused]] const IHarmonyContext& harmony,
-                                                    std::mt19937& rng) {
+                                                    std::mt19937& /*rng*/) {
   std::vector<NoteEvent> result;
   if (!ctx.main_melody || ctx.main_melody->empty()) return result;
 
@@ -326,81 +326,9 @@ std::vector<NoteEvent> AuxGenerator::generateUnison(const AuxContext& ctx,
     if (note.start_tick < ctx.section_start || note.start_tick >= ctx.section_end) continue;
 
     NoteEvent unison = note;
-
-    // Add slight timing offset for natural doubling feel (+-5-10 ticks)
-    int offset = rng_util::rollRange(rng, 5, 10) * (rng_util::rollRange(rng, 0, 1) ? 1 : -1);
-    unison.start_tick = static_cast<Tick>(
-        std::max(static_cast<int>(ctx.section_start), static_cast<int>(note.start_tick) + offset));
-
     unison.velocity = kAuxVelocity;
 
     result.push_back(unison);
-  }
-
-  return result;
-}
-
-// ============================================================================
-// F+: Harmony - Creates harmony line based on main melody
-// ============================================================================
-
-std::vector<NoteEvent> AuxGenerator::generateHarmony(const AuxContext& ctx,
-                                                     const AuxConfig& /*config*/,
-                                                     const IHarmonyContext& harmony,
-                                                     HarmonyMode mode, std::mt19937& rng) {
-  std::vector<NoteEvent> result;
-  if (!ctx.main_melody || ctx.main_melody->empty()) return result;
-
-  // Check derivability: harmony benefits from stable rhythm and reasonable contour
-  DerivabilityScore score = analyzeDerivability(*ctx.main_melody);
-  // Harmony needs rhythm stability and pitch simplicity (contour is nice-to-have)
-  if (score.rhythm_stability < 0.5f || score.pitch_simplicity < 0.4f) {
-    // Melody too complex for parallel harmony
-    return result;
-  }
-
-  int note_count = 0;
-  for (const auto& note : *ctx.main_melody) {
-    // Only process notes within section range
-    if (note.start_tick < ctx.section_start || note.start_tick >= ctx.section_end) continue;
-
-    NoteEvent harm = note;
-
-    // Determine harmony interval based on mode
-    int interval = 0;
-    switch (mode) {
-      case HarmonyMode::UnisonOnly:
-        interval = 0;
-        break;
-      case HarmonyMode::ThirdAbove:
-        interval = 3;  // Minor 3rd (could be 4 for major 3rd)
-        break;
-      case HarmonyMode::ThirdBelow:
-        interval = -3;
-        break;
-      case HarmonyMode::Alternating:
-        // Alternate between unison and third above
-        interval = (note_count % 2 == 0) ? 0 : 3;
-        break;
-    }
-
-    // Add slight timing offset FIRST
-    int offset = rng_util::rollRange(rng, 3, 8) * (rng_util::rollRange(rng, 0, 1) ? 1 : -1);
-    harm.start_tick = static_cast<Tick>(
-        std::max(static_cast<int>(ctx.section_start), static_cast<int>(note.start_tick) + offset));
-
-    // Apply interval and snap to chord tone at the ACTUAL placement tick
-    int new_pitch = note.note + interval;
-    new_pitch = harmony.snapToNearestChordTone(new_pitch, harm.start_tick);
-
-    // Clamp to reasonable range
-    harm.note = static_cast<uint8_t>(
-        std::clamp(new_pitch, static_cast<int>(AUX_LOW), static_cast<int>(AUX_HIGH)));
-
-    harm.velocity = kAuxVelocity;
-
-    result.push_back(harm);
-    ++note_count;
   }
 
   return result;

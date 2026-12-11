@@ -32,14 +32,6 @@ struct ProductionBlueprint;
 // Aux Enums and Types
 // ============================================================================
 
-/// Harmony mode: UnisonOnly, ThirdAbove (classic pop style), ThirdBelow (R&B), Alternating.
-enum class HarmonyMode : uint8_t {
-  UnisonOnly,  ///< Same pitch as melody
-  ThirdAbove,  ///< 3rd above melody
-  ThirdBelow,  ///< 3rd below melody
-  Alternating  ///< Alternate unison/harmony
-};
-
 /// Meta information for AuxFunction.
 struct AuxFunctionMeta {
   float base_density;          ///< Default density when ratio = 1.0
@@ -185,11 +177,6 @@ class AuxGenerator : public TrackBase {
   /// F: Unison - doubles melody for power (use sparingly).
   std::vector<NoteEvent> generateUnison(const AuxContext& ctx, const AuxConfig& config,
                                         const IHarmonyContext& harmony, std::mt19937& rng);
-
-  /// F+: Harmony - parallel 3rds/6ths above/below melody (classic pop style).
-  std::vector<NoteEvent> generateHarmony(const AuxContext& ctx, const AuxConfig& config,
-                                         const IHarmonyContext& harmony, HarmonyMode mode,
-                                         std::mt19937& rng);
 
   /// G: Melodic Hook - iconic intro riff (idol dance style).
   std::vector<NoteEvent> generateMelodicHook(const AuxContext& ctx, const AuxConfig& config,
