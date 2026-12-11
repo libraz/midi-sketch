@@ -96,9 +96,11 @@ describe('Struct Roundtrip Tests', () => {
     });
 
     it('should apply motifRepeatScope parameter (offset 46)', () => {
+      // A per-section riff is drawn only when the exact-repeat roll fails, so the
+      // seed has to be one where it does.
       expectConfigChangesNotes(
-        { seed: 12345, blueprintId: 0, compositionStyle: 1, motifRepeatScope: 0 },
-        { seed: 12345, blueprintId: 0, compositionStyle: 1, motifRepeatScope: 1 }, // Section
+        { seed: 4, blueprintId: 0, compositionStyle: 1, motifRepeatScope: 0 },
+        { seed: 4, blueprintId: 0, compositionStyle: 1, motifRepeatScope: 1 }, // Section
       );
     });
 
