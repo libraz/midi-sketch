@@ -6,7 +6,8 @@
  * music and not about the detector.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -987,5 +988,36 @@ describe('vocal pulse fit', () => {
     ).toBe(1);
     expect(vocalPulseFit(pulse, pulse.slice(1))).toBeNull();
     expect(vocalPulseFit([], pulse)).toBeNull();
+  });
+});
+
+describe('baseline.mjs', () => {
+  const script = join(__dirname, '../../scripts/pop_review/baseline.mjs');
+
+  it('refuses to run without --out and writes nothing into the reference directory', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pop-baseline-'));
+    try {
+      writeFileSync(join(dir, 'track_roles.json'), '{}');
+      const run = spawnSync(process.execPath, [script, dir], { encoding: 'utf8' });
+      expect(run.status).toBe(2);
+      expect(run.stderr).toContain('--out');
+      expect(readdirSync(dir)).toEqual(['track_roles.json']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('writes only the --out path', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pop-baseline-'));
+    try {
+      writeFileSync(join(dir, 'track_roles.json'), '{}');
+      const out = join(dir, 'bands.json');
+      const run = spawnSync(process.execPath, [script, dir, '--out', out], { encoding: 'utf8' });
+      expect(run.status).toBe(0);
+      expect(existsSync(out)).toBe(true);
+      expect(readdirSync(dir).sort()).toEqual(['bands.json', 'track_roles.json']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

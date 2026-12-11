@@ -141,10 +141,10 @@ notes and none of the generator's intent. It takes a generated `output.json` or 
 node scripts/pop_review/baseline.mjs <corpus> [<melody-corpus>...] --out baseline.json
 
 # One song, placed against the bands
-node scripts/pop_review/review.mjs output.json --baseline <corpus>/pop_baseline.json
+node scripts/pop_review/review.mjs output.json --baseline baseline.json
 
 # Many generated songs: which metrics leave the band, and on how many songs
-node scripts/pop_review/corpus.mjs --baseline <corpus>/pop_baseline.json songs/*/output.json
+node scripts/pop_review/corpus.mjs --baseline baseline.json songs/*/output.json
 
 # Candidates aimed at a target song, ranked; the best are kept in --out
 node scripts/pop_review/search.mjs --target <corpus>/song.mid --blueprints 0,2,4 --seeds 8 --out picks

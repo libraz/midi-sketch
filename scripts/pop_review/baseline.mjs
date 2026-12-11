@@ -28,8 +28,9 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { out: { type: 'string' } },
 });
-if (!positionals.length || (positionals.length > 1 && !values.out)) {
-  console.error('usage: baseline.mjs <reference-dir>... [--out baseline.json]');
+// No default output path: a reference directory is a corpus, never a place to write.
+if (!positionals.length || !values.out) {
+  console.error('usage: baseline.mjs <reference-dir>... --out baseline.json');
   process.exit(2);
 }
 
@@ -67,6 +68,5 @@ for (const dir of positionals) {
   }
 }
 const baseline = { songs, vocalUnaligned, metrics: bandsOf(records), perSong };
-const out = values.out ?? join(positionals[0], 'pop_baseline.json');
-writeFileSync(out, `${JSON.stringify(baseline, null, 2)}\n`);
-console.error(`wrote ${out} (${songs.length} songs)`);
+writeFileSync(values.out, `${JSON.stringify(baseline, null, 2)}\n`);
+console.error(`wrote ${values.out} (${songs.length} songs)`);
