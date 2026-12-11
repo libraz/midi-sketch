@@ -185,7 +185,7 @@ class Song {
   const std::vector<PhraseBoundary>& phraseBoundaries() const { return phrase_boundaries_; }
   void clearPhraseBoundaries() { phrase_boundaries_.clear(); }
 
-  /// Tempo map (for ritardando etc.)
+  /// Tempo changes written to the output; generation writes none.
   void setTempoMap(const std::vector<TempoEvent>& map) { tempo_map_ = map; }
   const std::vector<TempoEvent>& tempoMap() const { return tempo_map_; }
   /// @}

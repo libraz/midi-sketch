@@ -48,8 +48,8 @@ class PostProcessingPipeline {
    * 1. Staggered entry for intro sections
    * 2. Post-processing pipeline (transitions, final adjustments)
    *
-   * Note: applyLayerSchedule() and planTempoMap() are NOT included here;
-   * they remain in Generator as they are structural.
+   * Note: applyLayerSchedule() is NOT included here; it remains in
+   * Generator as it is structural.
    *
    * @param ctx Context with all required dependencies
    */

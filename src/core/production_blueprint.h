@@ -76,9 +76,6 @@ struct BlueprintConstraints {
   /// When true, guitar notes are capped at vocal_low - 2 semitones.
   bool guitar_below_vocal = false;
 
-  /// Ritardando intensity for outro (0.0=none, 0.3=default, 0.5=dramatic).
-  float ritardando_amount = 0.3f;
-
   /// Motif onsets per cycle override (0 = use MotifParams default).
   /// Idol references run busy synth riffs (4.8-9 notes/bar); the default
   /// 6 onsets / 2 bars reads sparse for those blueprints.
@@ -307,7 +304,7 @@ enum class BlueprintFieldRole : uint8_t {
 template <typename Constraints, typename Visitor>
 void visitBlueprintConstraintFields(Constraints& constraints, Visitor&& visit) {
   auto& [max_pitch, max_leap_semitones, prefer_stepwise, bass_skill, keys_skill, instrument_mode,
-         guitar_below_vocal, ritardando_amount, motif_note_count, drum_style_hint] = constraints;
+         guitar_below_vocal, motif_note_count, drum_style_hint] = constraints;
   visit(BlueprintFieldRole::TrackGeneration, "constraints.max_pitch", max_pitch);
   visit(BlueprintFieldRole::TrackGeneration, "constraints.max_leap_semitones", max_leap_semitones);
   visit(BlueprintFieldRole::TrackGeneration, "constraints.prefer_stepwise", prefer_stepwise);
@@ -315,7 +312,6 @@ void visitBlueprintConstraintFields(Constraints& constraints, Visitor&& visit) {
   visit(BlueprintFieldRole::TrackGeneration, "constraints.keys_skill", keys_skill);
   visit(BlueprintFieldRole::TrackGeneration, "constraints.instrument_mode", instrument_mode);
   visit(BlueprintFieldRole::TrackGeneration, "constraints.guitar_below_vocal", guitar_below_vocal);
-  visit(BlueprintFieldRole::SongAssembly, "constraints.ritardando_amount", ritardando_amount);
   visit(BlueprintFieldRole::SongAssembly, "constraints.motif_note_count", motif_note_count);
   visit(BlueprintFieldRole::TrackGeneration, "constraints.drum_style_hint", drum_style_hint);
 }

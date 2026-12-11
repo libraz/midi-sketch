@@ -2122,7 +2122,6 @@ const char* const kAssemblyCheckedFields[] = {
     "tempo_max",
     "vocal_styles",
     "vocal_style_count",
-    "constraints.ritardando_amount",
     "constraints.motif_note_count",
     "aux_profile.program_override",
 };
@@ -2723,30 +2722,6 @@ TEST_F(ProductionBlueprintTest, MotifNoteCountOverridesTheDefaultRiffDensity) {
   gen.generate(params);
 
   EXPECT_EQ(gen.getParams().motif.note_count, bp.constraints.motif_note_count);
-}
-
-TEST_F(ProductionBlueprintTest, RitardandoAmountSetsTheOutroSlowdown) {
-  const auto& bp = getProductionBlueprint(3);  // Ballad: the deepest slowdown
-  ASSERT_GT(bp.constraints.ritardando_amount, 0.0f);
-
-  GeneratorParams params;
-  params.seed = 20240903;
-  params.blueprint_id = 3;
-
-  Generator gen;
-  gen.generate(params);
-
-  const auto& tempo_map = gen.getSong().tempoMap();
-  ASSERT_FALSE(tempo_map.empty()) << "Ballad should end on a ritardando";
-
-  const uint16_t bpm = gen.getParams().bpm;
-  float amount = bp.constraints.ritardando_amount;
-  if (bpm > 120) amount *= 120.0f / static_cast<float>(bpm);
-  const auto expected_final = static_cast<uint16_t>(static_cast<float>(bpm) / (1.0f + amount));
-
-  uint16_t slowest = tempo_map.front().bpm;
-  for (const auto& event : tempo_map) slowest = std::min(slowest, event.bpm);
-  EXPECT_EQ(slowest, expected_final);
 }
 
 TEST_F(ProductionBlueprintTest, WeightAndMoodMaskGateRandomSelection) {

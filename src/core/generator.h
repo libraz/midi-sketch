@@ -499,9 +499,6 @@ class Generator {
   /** @brief Calculate modulation point and amount from structure/mood. */
   void calculateModulation();
 
-  /// Plan tempo map for ritardando in outro sections.
-  void planTempoMap();
-
   /**
    * @brief Resolve seed value (0 = generate from system clock).
    * @param seed Input seed (0 for auto)

@@ -1,6 +1,6 @@
 /**
  * @file post_processor_test.cpp
- * @brief Tests for post-processing functions (chorus drop, ritardando, final hit).
+ * @brief Tests for post-processing functions (chorus drop, final hit).
  */
 
 #include "core/post_processor.h"

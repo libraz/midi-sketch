@@ -1613,8 +1613,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          InstrumentSkillLevel::Intermediate,    // bass_skill
          InstrumentSkillLevel::Intermediate,    // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
-         false,                                 // guitar_below_vocal
-         0.3f},                                 // ritardando_amount (Traditional: default)
+         false},                                // guitar_below_vocal
         // aux_profile: Mood default program, default scaling, MelodicHook in
         // choruses instead of a pad: pop references carry an active aux line
         // there (1.9-6.7 notes/bar); EmotionalPad measured ~0.7
@@ -1646,8 +1645,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          InstrumentSkillLevel::Advanced,  // bass_skill
          InstrumentSkillLevel::Advanced,  // keys_skill
          InstrumentModelMode::Full,       // instrument_mode
-         true,                            // guitar_below_vocal
-         0.15f},                          // ritardando_amount (RhythmLock: tight rhythm, subtle)
+         true},                           // guitar_below_vocal
         // aux_profile: Square Lead, PulseLoop throughout: RhythmSync references
         // hold ONE aux pulse cell for most of the song (repeat_cell_consistency
         // 0.625-0.742), so the chorus keeps the same loop instead of switching
@@ -1681,8 +1679,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          InstrumentSkillLevel::Intermediate,  // bass_skill
          InstrumentSkillLevel::Intermediate,  // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
-         true,                                  // guitar_below_vocal
-         0.3f},                                 // ritardando_amount (StoryPop: narrative ending)
+         true},                                 // guitar_below_vocal
         // aux_profile: Mood default, PhraseTail for gap-filling, gentle EmotionalPad chorus
         {0xFF, AuxFunction::MelodicHook, AuxFunction::PhraseTail, AuxFunction::EmotionalPad, 0.75f,
          -2},
@@ -1713,8 +1710,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          InstrumentSkillLevel::Beginner,  // bass_skill
          InstrumentSkillLevel::Beginner,  // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
-         true,                                  // guitar_below_vocal
-         0.4f},                                 // ritardando_amount (Ballad: dramatic slowdown)
+         true},                                 // guitar_below_vocal
         // aux_profile: Choir Aahs, SustainPad throughout, very quiet and sparse
         {52, AuxFunction::SustainPad, AuxFunction::SustainPad, AuxFunction::SustainPad, 0.5f, -7},
         82,
@@ -1746,7 +1742,6 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          InstrumentSkillLevel::Intermediate,    // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
          false,                                 // guitar_below_vocal
-         0.25f,                                 // ritardando_amount (IdolStandard)
          10},  // motif_note_count: busy idol synth riff (refs 4.8-9 notes/bar)
         // aux_profile: Mood default, PhraseTail verse, Unison chorus for idol power
         // density 1.0: idol references show aux lines at 2.9-10.3 notes/bar
@@ -1781,8 +1776,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          InstrumentSkillLevel::Advanced,  // bass_skill
          InstrumentSkillLevel::Advanced,  // keys_skill
          InstrumentModelMode::Full,       // instrument_mode
-         true,                            // guitar_below_vocal
-         0.1f},                           // ritardando_amount (IdolHyper: minimal, high-energy)
+         true},                           // guitar_below_vocal
         // aux_profile: Square Lead, PulseLoop/GrooveAccent, high energy punch
         {80, AuxFunction::GrooveAccent, AuxFunction::PulseLoop, AuxFunction::GrooveAccent, 0.9f,
          -4},
@@ -1816,7 +1810,6 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          InstrumentSkillLevel::Beginner,        // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
          true,                                  // guitar_below_vocal
-         0.2f,                                  // ritardando_amount (IdolKawaii: soft ending)
          8},                                    // motif_note_count: bouncy but restrained
         // aux_profile: Music Box, MelodicHook throughout for cute sparkle, low density
         {10, AuxFunction::MelodicHook, AuxFunction::MelodicHook, AuxFunction::MelodicHook, 0.6f,
@@ -1853,7 +1846,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          InstrumentSkillLevel::Advanced,            // keys_skill
          InstrumentModelMode::Full,                 // instrument_mode
          true,                                      // guitar_below_vocal
-         0.15f, 0, DRUM_STYLE_HINT_FOUR_ON_FLOOR},  // drum_style_hint: four-on-floor
+         0, DRUM_STYLE_HINT_FOUR_ON_FLOOR},  // drum_style_hint: four-on-floor
         // aux_profile: Square Lead, PulseLoop/GrooveAccent, cool driving energy
         {80, AuxFunction::PulseLoop, AuxFunction::PulseLoop, AuxFunction::GrooveAccent, 0.85f, -4},
         170,
@@ -1887,7 +1880,6 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          InstrumentSkillLevel::Intermediate,    // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
          true,                                  // guitar_below_vocal
-         0.35f,                                 // ritardando_amount (IdolEmo: emotional slowdown)
          10},  // motif_note_count: busy riff for explosive chorus energy
         // aux_profile: Choir Aahs, SustainPad throughout, very quiet and sparse
         {52, AuxFunction::SustainPad, AuxFunction::SustainPad, AuxFunction::SustainPad, 0.5f, -7},
@@ -1924,8 +1916,7 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
          InstrumentSkillLevel::Intermediate,    // bass_skill
          InstrumentSkillLevel::Intermediate,    // keys_skill
          InstrumentModelMode::ConstraintsOnly,  // instrument_mode
-         false,                                 // guitar_below_vocal
-         0.3f},                                 // ritardando_amount (BehavioralLoop: default)
+         false},                                // guitar_below_vocal
         // aux_profile: Mood default, PulseLoop for addictive loop feel
         {0xFF, AuxFunction::MelodicHook, AuxFunction::PulseLoop, AuxFunction::PulseLoop, 0.9f, -2},
         128,

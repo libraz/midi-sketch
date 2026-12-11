@@ -761,7 +761,7 @@ TEST(OutroLayerScheduleTest, TheEndingBarKeepsTheRhythmSectionAndTheChord) {
 }
 
 // The ending bar as it sounds, after every pass that could put notes back into it:
-// the voice limit's bar copy, the exit fade and the ritardando all run before this reads.
+// the voice limit's bar copy and the exit fade both run before this reads.
 TEST(SongEndingBarTest, TheRhythmSectionAndTheChordStrikeOnceAndThePatternPlayersAreSilent) {
   int strikes = 0;
   for (uint8_t blueprint_id = 0; blueprint_id < getProductionBlueprintCount(); ++blueprint_id) {
