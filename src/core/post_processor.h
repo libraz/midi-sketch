@@ -6,7 +6,6 @@
 #ifndef MIDISKETCH_CORE_POST_PROCESSOR_H
 #define MIDISKETCH_CORE_POST_PROCESSOR_H
 
-#include <functional>
 #include <random>
 #include <vector>
 
@@ -82,8 +81,7 @@ class PostProcessor {
 
   /// @brief Enhanced FinalHit for stronger ending impact.
   ///
-  /// The hit is one tick per track: the written final beat, and for the bass and
-  /// the kit the tick the grid plays it on. A strike later in the beat is a pickup.
+  /// The hit is the final beat's first tick. A strike later in the beat is a pickup.
   /// - Bass root and kick are struck on the hit where the track has none there;
   ///   a crash only where none sounds anywhere in the beat, since a crash rings
   /// - Strikes on the hit are raised to the hit's level; pickups keep their own
@@ -95,12 +93,9 @@ class PostProcessor {
   /// @param section The section with FinalHit exit pattern
   /// @param harmony Harmony context for clash detection and registration of the
   ///        bass note this may create
-  /// @param rhythm_grid Played tick of a written tick on the grid the bass and
-  ///        the kit are on
   static void applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum_track,
                                     MidiTrack* chord_track, const Section& section,
-                                    IHarmonyContext& harmony,
-                                    const std::function<Tick(Tick)>& rhythm_grid);
+                                    IHarmonyContext& harmony);
 
   // ============================================================================
   // Motif-Vocal Clash Resolution

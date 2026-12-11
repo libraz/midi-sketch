@@ -43,11 +43,6 @@ constexpr uint8_t KICK = 36;
 constexpr uint8_t SNARE = 38;
 constexpr uint8_t CRASH = 49;
 
-/// A rhythm section played exactly as written.
-const std::function<Tick(Tick)> kWrittenGrid = [](Tick tick) { return tick; };
-/// A rhythm section played ahead of the written tick.
-const std::function<Tick(Tick)> kEarlyGrid = [](Tick tick) { return tick - 9; };
-
 // ============================================================================
 // applyChorusDrop Tests
 // ============================================================================
@@ -276,8 +271,7 @@ TEST_F(EnhancedFinalHitTest, AddsKickAndCrashOnFinalBeat) {
   drum_track.addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT / 2, KICK, 80));
   drum_track.addNote(NoteEventBuilder::create(TICKS_PER_BEAT, TICKS_PER_BEAT / 2, SNARE, 85));
 
-  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_);
 
   Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
 
@@ -322,8 +316,7 @@ TEST_F(EnhancedFinalHitTest, ChordTrackSustainsFinalChordWhenNothingShortensIt) 
   ASSERT_EQ(harmony_.analyzeChordBoundary(60, final_beat_start, TICKS_PER_BEAT).boundary_tick, 0u)
       << "the fixture must hold one chord through the final beat";
 
-  PostProcessor::applyEnhancedFinalHit(nullptr, nullptr, &chord_track, section_, harmony_,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(nullptr, nullptr, &chord_track, section_, harmony_);
 
   for (const auto& note : chord_track.notes()) {
     if (note.start_tick >= final_beat_start) {
@@ -357,8 +350,7 @@ TEST_F(EnhancedFinalHitTest, TheFinalSustainStopsWhereTheChordItSpellsStops) {
   chord_track.addNote(NoteEventBuilder::create(last_bar_start, TICKS_PER_BEAT, 60, 80));
   harmony.registerTrack(chord_track, TrackRole::Chord);
 
-  PostProcessor::applyEnhancedFinalHit(nullptr, nullptr, &chord_track, section, harmony,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(nullptr, nullptr, &chord_track, section, harmony);
 
   ASSERT_EQ(chord_track.notes().size(), 1u);
   const NoteEvent& note = chord_track.notes()[0];
@@ -387,8 +379,7 @@ TEST_F(EnhancedFinalHitTest, AnExtendedVoiceStopsWhereItsPitchIsStruckAgain) {
   const uint8_t held_pitch = 72;
   chord_track.addNote(NoteEventBuilder::create(last_bar_start, TICKS_PER_BEAT / 2, held_pitch, 80));
 
-  PostProcessor::applyEnhancedFinalHit(nullptr, nullptr, &chord_track, section_, harmony_,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(nullptr, nullptr, &chord_track, section_, harmony_);
 
   for (const auto& note : chord_track.notes()) {
     const Tick end = note.start_tick + note.duration;
@@ -409,64 +400,6 @@ TEST_F(EnhancedFinalHitTest, AnExtendedVoiceStopsWhereItsPitchIsStruckAgain) {
   EXPECT_EQ(strikes, chord_track.notes().size()) << "every strike the bar holds reaches the output";
 }
 
-// A bass note the grid plays ahead of the final beat is the final hit: no
-// second note is struck under it on the written beat.
-TEST_F(EnhancedFinalHitTest, ABassNotePlayedEarlyIsTheFinalHit) {
-  const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
-  MidiTrack bass_track;
-  bass_track.addNote(
-      NoteEventBuilder::create(kEarlyGrid(final_beat_start), TICKS_PER_BEAT, 36, 80));
-
-  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony_,
-                                       kEarlyGrid);
-
-  ASSERT_EQ(bass_track.notes().size(), 1u);
-  EXPECT_EQ(bass_track.notes()[0].start_tick, kEarlyGrid(final_beat_start));
-}
-
-// The kit is on the same grid: a kick and a crash played early are the final
-// hit, and neither is struck again on the written beat.
-TEST_F(EnhancedFinalHitTest, AKickAndCrashPlayedEarlyAreTheFinalHit) {
-  const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
-  MidiTrack drum_track;
-  drum_track.addNote(
-      NoteEventBuilder::create(kEarlyGrid(final_beat_start), TICKS_PER_BEAT / 2, KICK, 80));
-  drum_track.addNote(
-      NoteEventBuilder::create(kEarlyGrid(final_beat_start), TICKS_PER_BEAT, CRASH, 80));
-
-  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_,
-                                       kEarlyGrid);
-
-  ASSERT_EQ(drum_track.notes().size(), 2u);
-  for (const auto& note : drum_track.notes()) {
-    EXPECT_EQ(note.start_tick, kEarlyGrid(final_beat_start)) << "note " << int(note.note);
-  }
-}
-
-// A note the pass strikes goes where the grid plays the final beat, so the
-// added kick, crash and bass root share one tick with the rest of the kit.
-TEST_F(EnhancedFinalHitTest, AddedNotesAreStruckOnThePlayedFinalBeat) {
-  const Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
-  const Tick played = kEarlyGrid(final_beat_start);
-  MidiTrack bass_track;
-  MidiTrack drum_track;
-  drum_track.addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT / 2, KICK, 80));
-
-  PostProcessor::applyEnhancedFinalHit(&bass_track, &drum_track, nullptr, section_, harmony_,
-                                       kEarlyGrid);
-
-  ASSERT_EQ(bass_track.notes().size(), 1u);
-  EXPECT_EQ(bass_track.notes()[0].start_tick, played);
-  EXPECT_EQ(bass_track.notes()[0].start_tick + bass_track.notes()[0].duration, 4 * TICKS_PER_BAR);
-  size_t struck = 0;
-  for (const auto& note : drum_track.notes()) {
-    if (note.start_tick == 0) continue;
-    ++struck;
-    EXPECT_EQ(note.start_tick, played) << "note " << int(note.note);
-  }
-  EXPECT_EQ(struck, 2u);
-}
-
 // The hit is a tick, not a beat. A kick speaks and stops, so one on the last
 // sixteenth is a pickup and the kit is still owed its kick on the beat. A crash
 // rings: one later in the beat stands for the beat, and a second would double
@@ -478,8 +411,7 @@ TEST_F(EnhancedFinalHitTest, AKickLaterInTheBeatIsNotTheHitAndACrashThereIsNotDo
   drum_track.addNote(NoteEventBuilder::create(pickup, TICK_SIXTEENTH, KICK, 80));
   drum_track.addNote(NoteEventBuilder::create(pickup, TICK_SIXTEENTH, CRASH, 80));
 
-  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_);
 
   size_t kicks_on_hit = 0;
   size_t crashes = 0;
@@ -502,8 +434,7 @@ TEST_F(EnhancedFinalHitTest, ACrashIsStruckOnTheHitWhenNoneSoundsInTheBeat) {
   drum_track.addNote(
       NoteEventBuilder::create(final_beat_start + 3 * TICK_SIXTEENTH, TICK_SIXTEENTH, KICK, 80));
 
-  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_);
 
   size_t kicks_on_hit = 0;
   size_t crashes_on_hit = 0;
@@ -527,8 +458,7 @@ TEST_F(EnhancedFinalHitTest, ABassPickupIsNotTheHitAndEndsTheRootStruckBeforeIt)
   MidiTrack bass_track;
   bass_track.addNote(NoteEventBuilder::create(pickup, TICK_EIGHTH, 43, 80));
 
-  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony_,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony_);
 
   ASSERT_EQ(bass_track.notes().size(), 2u);
   for (const auto& note : bass_track.notes()) {
@@ -598,8 +528,7 @@ TEST_F(EnhancedFinalHitTest, StrikesLaterInTheFinalBeatAreKeptAsWritten) {
   chord_track.addNote(NoteEventBuilder::create(final_beat_start, TICK_EIGHTH, 60, 60));
   chord_track.addNote(NoteEventBuilder::create(later, TICK_EIGHTH, 64, 61));
 
-  PostProcessor::applyEnhancedFinalHit(&bass_track, &drum_track, &chord_track, section_, harmony_,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(&bass_track, &drum_track, &chord_track, section_, harmony_);
 
   auto pitchesAt = [later](const MidiTrack& track) {
     std::multiset<uint8_t> pitches;
@@ -624,8 +553,7 @@ TEST_F(EnhancedFinalHitTest, OnlyAppliesWhenExitPatternIsFinalHit) {
   MidiTrack drum_track;
   size_t original_count = drum_track.notes().size();
 
-  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, other_section, harmony_,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, other_section, harmony_);
 
   EXPECT_EQ(drum_track.notes().size(), original_count)
       << "Should not add notes when exit_pattern is not FinalHit";
@@ -639,8 +567,7 @@ TEST_F(EnhancedFinalHitTest, AddsMissingKickOnFinalBeat) {
   drum_track.addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT / 2, KICK, 80));
   drum_track.addNote(NoteEventBuilder::create(TICKS_PER_BAR, TICKS_PER_BEAT / 2, SNARE, 85));
 
-  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(nullptr, &drum_track, nullptr, section_, harmony_);
 
   Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
   Tick section_end = 4 * TICKS_PER_BAR;
@@ -838,8 +765,7 @@ TEST_F(EnhancedFinalHitTest, BassPitchUsesCollisionCheckWhenHarmonyProvided) {
 
   MidiTrack bass_track;  // Empty - no existing bass note on final beat
 
-  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony);
 
   // Bass note should still be added (collision check is best-effort)
   EXPECT_FALSE(bass_track.notes().empty())
@@ -866,8 +792,7 @@ TEST_F(EnhancedFinalHitTest, BassPitchUnchangedWhenSafe) {
 
   MidiTrack bass_track;  // Empty - forces adding a new note
 
-  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony);
 
   Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
   for (const auto& note : bass_track.notes()) {
@@ -887,8 +812,7 @@ TEST_F(EnhancedFinalHitTest, AddedBassNoteIsRegisteredWithHarmony) {
   MidiTrack bass_track;  // Empty - forces a new note
   int before = harmony.getRegisteredNoteCount();
 
-  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony);
 
   ASSERT_FALSE(bass_track.notes().empty());
   EXPECT_GT(harmony.getRegisteredNoteCount(), before)
@@ -905,8 +829,7 @@ TEST_F(EnhancedFinalHitTest, AddedBassNoteIsRegisteredEvenWhenNothingIsSafe) {
   MidiTrack bass_track;
   int before = harmony.getRegisteredNoteCount();
 
-  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony);
 
   ASSERT_FALSE(bass_track.notes().empty());
   EXPECT_GT(harmony.getRegisteredNoteCount(), before)
@@ -923,8 +846,7 @@ TEST_F(EnhancedFinalHitTest, BassFallsBackToTheRootWhenNoPitchIsSafe) {
 
   MidiTrack bass_track;  // Empty
 
-  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony);
 
   Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
   bool has_final_bass = false;
@@ -953,8 +875,7 @@ TEST_F(EnhancedFinalHitTest, AddedNotesHavePostProcessProvenance) {
 
   harmony_.setChordDegree(4);
 
-  PostProcessor::applyEnhancedFinalHit(&bass_track, &drum_track, nullptr, section_, harmony_,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(&bass_track, &drum_track, nullptr, section_, harmony_);
 
   Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
 
@@ -998,8 +919,7 @@ TEST_F(EnhancedFinalHitTest, BassPitchProvenanceTracksOriginalWhenCollisionResol
 
   MidiTrack bass_track;
 
-  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony,
-                                       kWrittenGrid);
+  PostProcessor::applyEnhancedFinalHit(&bass_track, nullptr, nullptr, section_, harmony);
 
   Tick final_beat_start = 4 * TICKS_PER_BAR - TICKS_PER_BEAT;
   for (const auto& note : bass_track.notes()) {

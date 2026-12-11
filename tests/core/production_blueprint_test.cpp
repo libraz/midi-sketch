@@ -436,7 +436,6 @@ TEST_F(ProductionBlueprintTest, IdolHyperBuildsARepriseAndInstrumentalBreak) {
 
   EXPECT_FALSE(hasTrack(sections[2].track_mask, TrackMask::Guitar));
   EXPECT_TRUE(hasTrack(sections[5].track_mask, TrackMask::Guitar));
-  EXPECT_NE(sections[2].swing_amount, sections[5].swing_amount);
 
   const Section& mix_break = sections[8];
   EXPECT_FALSE(hasTrack(mix_break.track_mask, TrackMask::Vocal));
@@ -1814,7 +1813,6 @@ TEST_F(ProductionBlueprintTest, SectionSlotDefaultValues) {
   // Note: Only setting required fields, new fields should use defaults
 
   // Verify default values
-  EXPECT_FLOAT_EQ(slot.swing_amount, -1.0f);
   EXPECT_EQ(slot.modifier, SectionModifier::None);
   EXPECT_EQ(slot.modifier_intensity, 100);
   EXPECT_EQ(slot.exit_pattern, ExitPattern::None);

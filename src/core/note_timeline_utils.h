@@ -60,8 +60,8 @@ void fixOverlapsWithMinDuration(std::vector<NoteEvent>& notes, Tick min_duration
 /**
  * @brief Shorten a note so that it ends by the arrangement's end.
  *
- * A pass that plays an onset later keeps the note's written length, which at
- * the song's last note runs past the arrangement.
+ * A note written near the end keeps its written length, which at the song's
+ * last note can run past the arrangement.
  */
 inline void endByArrangementEnd(NoteEvent& note, Tick arrangement_end) {
   if (note.start_tick < arrangement_end && note.start_tick + note.duration > arrangement_end) {

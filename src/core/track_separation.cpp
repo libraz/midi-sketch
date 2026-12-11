@@ -478,8 +478,7 @@ void separateMotifFromBass(MidiTrack& motif, const MidiTrack& vocal, const MidiT
   }
 }
 
-void separateGuitarFromBass(MidiTrack& guitar, const MidiTrack& bass, IHarmonyContext& harmony,
-                            const std::function<Tick(Tick)>& bass_grid) {
+void separateGuitarFromBass(MidiTrack& guitar, const MidiTrack& bass, IHarmonyContext& harmony) {
   if (guitar.empty() || bass.empty()) {
     return;
   }
@@ -506,11 +505,9 @@ void separateGuitarFromBass(MidiTrack& guitar, const MidiTrack& bass, IHarmonyCo
     if (strum_voices.contains(guitar_note.start_tick)) {
       continue;
     }
-    // The grid plays the bass early or late; the later of the two ticks is where both have entered.
-    const Tick slot = std::max(bass_grid(guitar_note.start_tick), guitar_note.start_tick);
     const Tick guitar_end = guitar_note.start_tick + guitar_note.duration;
     auto after =
-        std::upper_bound(bass_by_onset.begin(), bass_by_onset.end(), slot,
+        std::upper_bound(bass_by_onset.begin(), bass_by_onset.end(), guitar_note.start_tick,
                          [](Tick tick, const NoteEvent* note) { return tick < note->start_tick; });
     if (after == bass_by_onset.begin()) {
       continue;

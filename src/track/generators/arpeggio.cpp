@@ -15,14 +15,12 @@
 #include "core/i_harmony_context.h"
 #include "core/note_creator.h"
 #include "core/pitch_utils.h"
+#include "core/preset_data.h"
 #include "core/production_blueprint.h"
 #include "core/rng_util.h"
 #include "core/section_iteration_helper.h"
 #include "core/song.h"
-#include "core/swing_quantize.h"
 #include "core/timing_constants.h"
-#include "track/drums.h"
-#include "track/drums/beat_processors.h"
 
 namespace midisketch {
 
@@ -44,8 +42,7 @@ ArpeggioStyle getArpeggioStyleForMood(Mood mood) {
     case Mood::CityPop:
       // CityPop: Jazzy triplet feel, high register, electric piano timbre
       style.speed = ArpeggioSpeed::Triplet;
-      style.octave_offset = 0;    // Stay at C5
-      style.swing_amount = 0.5f;  // Shuffle feel
+      style.octave_offset = 0;  // Stay at C5
       style.gm_program = kGmElectricPiano1;
       style.gate = 0.75f;
       style.pattern = ArpeggioPattern::Pinwheel;
@@ -54,9 +51,8 @@ ArpeggioStyle getArpeggioStyleForMood(Mood mood) {
     case Mood::IdolPop:
       // IdolPop: Fast 16ths, slightly higher for sparkle
       style.speed = ArpeggioSpeed::Sixteenth;
-      style.octave_offset = 0;    // Stay at C5
-      style.swing_amount = 0.2f;  // Slight swing
-      style.gm_program = 81;      // Saw Lead
+      style.octave_offset = 0;  // Stay at C5
+      style.gm_program = 81;    // Saw Lead
       style.gate = 0.7f;
       style.pattern = ArpeggioPattern::BrokenChord;
       break;
@@ -65,7 +61,6 @@ ArpeggioStyle getArpeggioStyleForMood(Mood mood) {
       // AnimeHighEnergy reference: straight 16th-grid piano motion with long gates.
       style.speed = ArpeggioSpeed::Sixteenth;
       style.octave_offset = 0;
-      style.swing_amount = 0.0f;
       style.gm_program = 0;  // Acoustic Grand Piano
       style.gate = 0.98f;
       style.pattern = ArpeggioPattern::BrokenChord;
@@ -75,8 +70,7 @@ ArpeggioStyle getArpeggioStyleForMood(Mood mood) {
     case Mood::Sentimental:
       // Ballad: Slow 8ths, warm sound, same register as vocal for intimacy
       style.speed = ArpeggioSpeed::Eighth;
-      style.octave_offset = 0;    // Stay at C5
-      style.swing_amount = 0.0f;  // Straight timing
+      style.octave_offset = 0;  // Stay at C5
       style.gm_program = kGmElectricPiano1;
       style.gate = 0.9f;  // Legato
       style.pattern = ArpeggioPattern::PedalRoot;
@@ -87,8 +81,7 @@ ArpeggioStyle getArpeggioStyleForMood(Mood mood) {
       // Rock/Anthem: Driving 8ths, guitar-like timbre, lower for power
       style.speed = ArpeggioSpeed::Eighth;
       style.octave_offset = -12;  // One octave down for bass-register power chords
-      style.swing_amount = 0.0f;
-      style.gm_program = 30;  // Distortion Guitar
+      style.gm_program = 30;      // Distortion Guitar
       style.gate = 0.85f;
       break;
 
@@ -97,17 +90,15 @@ ArpeggioStyle getArpeggioStyleForMood(Mood mood) {
       // Dance: Fast 16ths, synth lead, high register for brightness
       style.speed = ArpeggioSpeed::Sixteenth;
       style.octave_offset = 0;  // Stay at C5
-      style.swing_amount = 0.0f;
-      style.gm_program = 81;  // Saw Lead
-      style.gate = 0.6f;      // Staccato
+      style.gm_program = 81;    // Saw Lead
+      style.gate = 0.6f;        // Staccato
       break;
 
     case Mood::Synthwave:
       // Synthwave: 16ths, classic synth sound, high register
       style.speed = ArpeggioSpeed::Sixteenth;
       style.octave_offset = 0;  // Stay at C5
-      style.swing_amount = 0.0f;
-      style.gm_program = 81;  // Saw Lead
+      style.gm_program = 81;    // Saw Lead
       style.gate = 0.75f;
       break;
 
@@ -115,8 +106,7 @@ ArpeggioStyle getArpeggioStyleForMood(Mood mood) {
       // Chill: Slow triplets, soft pad-like
       style.speed = ArpeggioSpeed::Triplet;
       style.octave_offset = 0;  // Stay at C5
-      style.swing_amount = 0.3f;
-      style.gm_program = 89;  // Warm Pad
+      style.gm_program = 89;    // Warm Pad
       style.gate = 0.85f;
       break;
 
@@ -124,8 +114,7 @@ ArpeggioStyle getArpeggioStyleForMood(Mood mood) {
       // Default: Standard synth arpeggio at C5
       style.speed = ArpeggioSpeed::Sixteenth;
       style.octave_offset = 0;  // Stay at C5
-      style.swing_amount = 0.3f;
-      style.gm_program = 81;  // Saw Lead
+      style.gm_program = 81;    // Saw Lead
       style.gate = 0.8f;
       break;
   }
@@ -290,7 +279,6 @@ struct ArpeggioSectionParams {
   uint8_t octave_range;       ///< Octave range for chord notes
   int base_octave;            ///< Base octave for arpeggio
   uint8_t effective_density;  ///< Effective density after modifiers
-  float swing_amount;         ///< Swing amount from style
 };
 
 /// @brief Calculate effective arpeggio parameters for a section.
@@ -308,11 +296,6 @@ ArpeggioSectionParams calculateArpeggioSectionParams(const Section& section,
   // Start with style defaults
   result.speed = style.speed;
   result.gate = style.gate;
-  const float section_swing =
-      calculateSwingAmount(section.type, 0, section.bars, section.swing_amount);
-  const DrumGrooveFeel groove =
-      drums::resolveSectionDrumGroove(params.mood, params.paradigm, section_swing);
-  result.swing_amount = drums::getEffectiveDrumSwing(groove, section_swing);
   result.pattern = style.pattern;
 
   // ArpeggioParams overrides style (user configuration takes priority)
@@ -457,7 +440,6 @@ void ArpeggioGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackCon
         if (arp_notes.empty()) return;
 
         Tick pos = bc.bar_start;
-        float arp_swing_amount = sec_params.swing_amount;
 
         // Phrase tail rest: determine gate modifier and cutoff for tail bars
         bool in_phrase_tail =
@@ -495,23 +477,11 @@ void ArpeggioGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackCon
           }
 
           if (add_note) {
-            Tick note_pos = pos;
-            // Swing is defined from the absolute rhythmic grid, never the
-            // pattern index: skipped notes and pattern changes must not flip
-            // which subdivision is delayed. Triplet patterns already occupy
-            // their intended grid and therefore remain unswung.
-            if (arp_swing_amount > 0.0f && sec_params.speed != ArpeggioSpeed::Triplet) {
-              const SwingGridResolution resolution = sec_params.speed == ArpeggioSpeed::Eighth
-                                                         ? SwingGridResolution::Eighth
-                                                         : SwingGridResolution::Sixteenth;
-              note_pos = quantizeToSwingGrid(pos, arp_swing_amount, resolution);
-            }
-
             uint8_t vocal_at_onset = harmony->getHighestPitchForTrackInRange(
-                note_pos, note_pos + section_gated_duration, TrackRole::Vocal);
+                pos, pos + section_gated_duration, TrackRole::Vocal);
             NoteOptions opts;
             Tick effective_gate = static_cast<Tick>(section_gated_duration * tail_gate_mult);
-            opts.start = note_pos;
+            opts.start = pos;
             opts.duration = effective_gate;
             opts.desired_pitch = note;
             opts.role = TrackRole::Arpeggio;

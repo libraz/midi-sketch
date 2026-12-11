@@ -14,7 +14,6 @@
 #include "core/preset_data.h"
 #include "core/section_types.h"
 #include "core/types.h"
-#include "track/drums/groove_grid.h"
 
 namespace midisketch {
 namespace drums {
@@ -76,14 +75,13 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
 /// section's ordinary pattern on that beat instead of leaving it silent.
 ///
 /// @param track Target track
-/// @param grid Beat grid shared by every voice in the bar
-/// @param beat_tick Nominal tick position of beat
+/// @param beat_tick Tick position of beat
 /// @param beat Beat number (0-3)
 /// @param fill_type Type of fill to generate
 /// @param allow_kick Whether the section admits a bass drum
 /// @return true when the fill placed at least one note on this beat
-bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint8_t beat,
-                  FillType fill_type, bool allow_kick = true);
+bool generateFill(MidiTrack& track, Tick beat_tick, uint8_t beat, FillType fill_type,
+                  bool allow_kick = true);
 
 }  // namespace drums
 }  // namespace midisketch

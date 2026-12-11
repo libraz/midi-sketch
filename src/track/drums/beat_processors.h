@@ -16,22 +16,11 @@
 #include "core/section_types.h"
 #include "core/types.h"
 #include "track/drums/drum_track_generator.h"
-#include "track/drums/groove_grid.h"
 #include "track/drums/hihat_control.h"
 #include "track/drums/kick_patterns.h"
 
 namespace midisketch {
 namespace drums {
-
-/// @brief Resolve a section swing amount against the active groove feel.
-float getEffectiveDrumSwing(DrumGrooveFeel groove, float swing_amount);
-
-/// @brief Resolve the groove used by every track for a section.
-DrumGrooveFeel resolveSectionDrumGroove(Mood mood, GenerationParadigm paradigm,
-                                        float section_swing);
-
-/// @brief Quantize a drum-grid tick using the shared effective swing.
-Tick quantizeDrumSwing(Tick tick, DrumGrooveFeel groove, float swing_amount);
 
 // ============================================================================
 // Parameter Structs
@@ -39,19 +28,17 @@ Tick quantizeDrumSwing(Tick tick, DrumGrooveFeel groove, float swing_amount);
 
 /// @brief Common per-beat context shared across all beat processors.
 ///
-/// Contains the beat position, section metadata, beat grid and RNG
-/// reference that every beat processor needs. Constructed once per beat in the
-/// main drum generation loop. The grid is the only source of timing offsets;
-/// a processor that needs a tick asks the grid for it.
+/// Contains the beat position, section metadata and RNG reference that every
+/// beat processor needs. Constructed once per beat in the main drum generation
+/// loop.
 struct BeatContext {
-  Tick beat_tick;            ///< Nominal tick position of the beat
+  Tick beat_tick;            ///< Tick position of the beat
   uint8_t beat;              ///< Beat number within bar (0-3)
   SectionType section_type;  ///< Current section type
   Mood mood;                 ///< Current mood
   uint16_t bpm;              ///< Tempo in BPM
   uint8_t bar;               ///< Current bar number within section
   uint8_t section_bars;      ///< Total bars in section
-  const GrooveGrid& grid;    ///< Beat grid shared by every voice in the bar
   std::mt19937& rng;         ///< Random number generator
 };
 

@@ -8,41 +8,12 @@
 #include <algorithm>
 
 #include "core/rng_util.h"
-#include "core/swing_quantize.h"
 #include "core/timing_constants.h"
 #include "track/drums.h"
 #include "track/drums/drum_constants.h"
 
 namespace midisketch {
 namespace drums {
-
-float getEffectiveDrumSwing(DrumGrooveFeel groove, float swing_amount) {
-  if (groove == DrumGrooveFeel::Straight) {
-    return 0.0f;
-  }
-  if (groove == DrumGrooveFeel::Shuffle) {
-    return std::min(1.0f, swing_amount * 1.5f);
-  }
-  return swing_amount;
-}
-
-DrumGrooveFeel resolveSectionDrumGroove(Mood mood, GenerationParadigm paradigm,
-                                        float section_swing) {
-  DrumGrooveFeel groove = getMoodDrumGrooveFeel(mood);
-  if (paradigm == GenerationParadigm::RhythmSync && groove == DrumGrooveFeel::Straight &&
-      section_swing > 0.0f) {
-    return DrumGrooveFeel::Swing;
-  }
-  return groove;
-}
-
-Tick quantizeDrumSwing(Tick tick, DrumGrooveFeel groove, float swing_amount) {
-  float actual_swing = getEffectiveDrumSwing(groove, swing_amount);
-  if (actual_swing <= 0.0f) {
-    return tick;
-  }
-  return quantizeToSwingGrid(tick, actual_swing, SwingGridResolution::Sixteenth);
-}
 
 namespace {
 
@@ -91,10 +62,10 @@ void generateKickForBeat(MidiTrack& track, const BeatContext& beat_ctx,
   }
 
   if (play_kick_on) {
-    addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick), EIGHTH, BD);
+    addDrumNote(track, beat_ctx.beat_tick, EIGHTH, BD);
   }
   if (play_kick_and) {
-    addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick + EIGHTH), EIGHTH, BD);
+    addDrumNote(track, beat_ctx.beat_tick + EIGHTH, EIGHTH, BD);
   }
 }
 
@@ -116,7 +87,7 @@ void generateSnareForBeat(MidiTrack& track, const BeatContext& beat_ctx,
     if (params.bridge_crossstick_timekeeping) {
       return;
     }
-    const Tick snare_tick = beat_ctx.grid.resolve(beat_ctx.beat_tick);
+    const Tick snare_tick = beat_ctx.beat_tick;
     bool promote_sparse_chorus = params.style == DrumStyle::Sparse &&
                                  beat_ctx.section_type == SectionType::Chorus &&
                                  params.role == DrumRole::Full;
@@ -137,7 +108,7 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
   (void)beat_ctx.section_bars;
   if (!shouldPlayHiHat(params.role)) {
     if (ctx.use_foot_hh && (beat_ctx.beat == 0 || beat_ctx.beat == 2)) {
-      addDrumNote(track, beat_ctx.grid.resolve(beat_ctx.beat_tick), EIGHTH, FHH);
+      addDrumNote(track, beat_ctx.beat_tick, EIGHTH, FHH);
     }
     return;
   }
@@ -150,7 +121,7 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
   switch (ctx.hh_level) {
     case HiHatLevel::Quarter: {
       bool is_intro_rest = (beat_ctx.section_type == SectionType::Intro && beat_ctx.beat != 0);
-      const Tick hh_tick = beat_ctx.grid.resolve(beat_ctx.beat_tick);
+      const Tick hh_tick = beat_ctx.beat_tick;
       if (!is_intro_rest) {
         if (is_dynamic_open_hh_beat) {
           addDrumNote(track, hh_tick, EIGHTH, OHH);
@@ -165,7 +136,7 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
 
     case HiHatLevel::Eighth:
       for (int eighth = 0; eighth < 2; ++eighth) {
-        Tick hh_tick = beat_ctx.grid.resolve(beat_ctx.beat_tick + eighth * EIGHTH);
+        Tick hh_tick = beat_ctx.beat_tick + eighth * EIGHTH;
 
         if (beat_ctx.section_type == SectionType::Intro && eighth == 1) {
           if (ctx.use_foot_hh && beat_ctx.beat % 2 == 0) {
@@ -206,7 +177,7 @@ void generateHiHatForBeat(MidiTrack& track, const BeatContext& beat_ctx,
 
     case HiHatLevel::Sixteenth:
       for (int sixteenth = 0; sixteenth < 4; ++sixteenth) {
-        Tick hh_tick = beat_ctx.grid.resolve(beat_ctx.beat_tick + sixteenth * SIXTEENTH);
+        Tick hh_tick = beat_ctx.beat_tick + sixteenth * SIXTEENTH;
 
         if (is_dynamic_open_hh_beat && sixteenth == 0) {
           addDrumNote(track, hh_tick, SIXTEENTH, OHH);

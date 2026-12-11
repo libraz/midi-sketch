@@ -496,10 +496,6 @@ struct Section {
   /// Range: 50-100, affects note density in all tracks.
   uint8_t density_percent = 100;
 
-  /// @brief Swing amount override for this section (from ProductionBlueprint).
-  /// -1.0 = use section type default, 0.0-0.7 = explicit swing amount.
-  float swing_amount = -1.0f;
-
   /// @brief Harmonic rhythm: bars per chord change.
   /// Controls how often chords change within this section.
   /// - 0.5 = half-bar (2 chords per bar, dense, Chorus)

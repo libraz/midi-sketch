@@ -29,10 +29,6 @@
 
 namespace midisketch {
 
-// Use the public API from drums.h
-float calculateSwingAmount(SectionType section, int bar_in_section, int total_bars,
-                           float swing_override);
-
 namespace drums {
 
 /// Below this section density scale a section drops a layer rather than only
@@ -101,10 +97,6 @@ void addKickAnchorIfAbsent(MidiTrack& track, Tick start, Tick duration) {
 
 bool shouldThinRhythmSyncTexture(const NoteEvent& note) {
   Tick pos = positionInBar(note.start_tick);
-  // Classify by the subdivision the note names, not by the tick it is played
-  // at: swing moves a note away from its nominal position, and a
-  // texture rule that reads the played tick would thin a different slot in a
-  // swung bar than in a straight one.
   int sixteenth = std::min(15, static_cast<int>((pos + SIXTEENTH / 2) / SIXTEENTH));
 
   if (note.note == SHAKER) {
@@ -235,7 +227,6 @@ DrumSectionContext computeSectionContext(const Section& section, const DrumGener
   DrumSectionContext ctx;
   ctx.has_drums = true;
   ctx.style = style;
-  ctx.groove = resolveSectionDrumGroove(params.mood, params.paradigm, section.swing_amount);
   ctx.is_background_motif = params.composition_style == CompositionStyle::BackgroundMotif;
 
   // Section note density is a blueprint control the same way it is for the
@@ -497,8 +488,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
     // Add crash cymbal accent at start of Chorus
     const bool answers_break = (sec_idx > 0) && (sec_idx - 1 == break_section_index);
     if ((ctx.add_crash_accent || answers_break) && sec_idx > 0) {
-      const GrooveGrid entry_grid = makeGrooveGrid(section, 0, ctx.groove);
-      const Tick entry_tick = entry_grid.resolve(section.start_tick);
+      const Tick entry_tick = section.start_tick;
       addCrashIfAbsent(track, entry_tick, TICKS_PER_BEAT / 2);
       entry_accents.push_back(entry_tick);
     }
@@ -515,12 +505,10 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
       Tick bar_start = section.start_tick + bar * TICKS_PER_BAR;
       Tick bar_end = bar_start + TICKS_PER_BAR;
       bool is_section_last_bar = (bar == section.bars - 1);
-      // One grid per bar; every voice below places its onsets through it.
-      const GrooveGrid grid = makeGrooveGrid(section, bar, ctx.groove);
 
       if (isEndingBar(section, bar)) {
         // The kit ends the song on one kick and crash and plays nothing after.
-        const Tick strike = grid.resolve(bar_start);
+        const Tick strike = bar_start;
         addDrumNote(track, strike, EIGHTH, BD);
         addCrashIfAbsent(track, strike, TICKS_PER_BEAT);
         continue;
@@ -528,9 +516,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
 
       const bool is_break_bar = (sec_idx == break_section_index) && is_section_last_bar;
       if (is_break_bar) {
-        // Resolved through the grid so a swung offbeat sitting just before
-        // the last beat still counts as played, not held.
-        const Tick hold_start = grid.resolve(bar_end - kPreChorusBreakBeats * TICKS_PER_BEAT);
+        const Tick hold_start = bar_end - kPreChorusBreakBeats * TICKS_PER_BEAT;
         break_windows.emplace_back(hold_start, bar_end);
       }
 
@@ -544,13 +530,13 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
         }
         if (isOchisabiSection(section)) add_crash = false;
         if (add_crash) {
-          addCrashIfAbsent(track, grid.resolve(bar_start), EIGHTH);
+          addCrashIfAbsent(track, bar_start, EIGHTH);
         }
       }
 
       // PeakLevel::Max enhancements
       if (section.peak_level == PeakLevel::Max && bar > 0 && bar % 4 == 0) {
-        addCrashIfAbsent(track, grid.resolve(bar_start), EIGHTH);
+        addCrashIfAbsent(track, bar_start, EIGHTH);
       }
 
       if (section.peak_level == PeakLevel::Max &&
@@ -560,7 +546,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
         bool minimal_tambourine = (blueprint.percussion_policy == PercussionPolicy::Minimal);
         for (uint8_t beat = 0; beat < 4; ++beat) {
           if (minimal_tambourine && beat % 2 == 0) continue;  // skip beats 1 & 3
-          Tick offbeat_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT + EIGHTH);
+          Tick offbeat_tick = bar_start + beat * TICKS_PER_BEAT + EIGHTH;
           addDrumNote(track, offbeat_tick, EIGHTH, TAMBOURINE);
         }
       }
@@ -572,7 +558,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
       uint8_t open_hh_beat = 3;
       if (ctx.ohh_bar_interval > 0 && (bar % ctx.ohh_bar_interval == (ctx.ohh_bar_interval - 1))) {
         open_hh_beat = getOpenHiHatBeat(section.type, bar, rng);
-        Tick ohh_check_tick = grid.resolve(bar_start + open_hh_beat * TICKS_PER_BEAT);
+        Tick ohh_check_tick = bar_start + open_hh_beat * TICKS_PER_BEAT;
         bar_has_open_hh = !hasCrashAtTick(track, ohh_check_tick);
       }
 
@@ -608,14 +594,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
           (ctx.style == DrumStyle::FourOnFloor || ctx.style == DrumStyle::Sparse);
 
       if (vocal_sync_callback && !intro_kick_disabled && !style_owns_kick_grid) {
-        const size_t first_callback_note = track.notes().size();
         vocal_sync_callback(track, bar_start, bar_end, section, rng);
-        for (size_t note_idx = first_callback_note; note_idx < track.notes().size(); ++note_idx) {
-          NoteEvent& note = track.notes()[note_idx];
-          if (note.note == BD) {
-            note.start_tick = grid.resolve(note.start_tick);
-          }
-        }
       }
 
       const DrumRole drum_role = section.getEffectiveDrumRole();
@@ -628,14 +607,14 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
         const bool play_downbeat_anchor =
             drum_role == DrumRole::Full || rng_util::rollProbability(rng, kick_probability);
         if (play_downbeat_anchor) {
-          addKickAnchorIfAbsent(track, grid.resolve(bar_start), EIGHTH);
+          addKickAnchorIfAbsent(track, bar_start, EIGHTH);
         }
         // Ambient must make exactly one downbeat decision per bar; otherwise
         // the regular pattern can reintroduce a beat-3 kick after the anchor
         // path intentionally omitted it.
         kick.beat1 = false;
         if (drum_role == DrumRole::Full) {
-          addKickAnchorIfAbsent(track, grid.resolve(bar_start + TICKS_PER_BEAT * 2), EIGHTH);
+          addKickAnchorIfAbsent(track, bar_start + TICKS_PER_BEAT * 2, EIGHTH);
         }
         kick.beat3 = false;
       }
@@ -667,14 +646,14 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
                            (next_wants_fill || next_is_full_chorus) && !is_break_bar;
 
         // Common beat context (shared across all beat processors)
-        BeatContext beat_ctx{beat_tick, beat,         section.type, params.mood, params.bpm,
-                             bar,       section.bars, grid,         rng};
+        BeatContext beat_ctx{beat_tick,  beat, section.type, params.mood,
+                             params.bpm, bar,  section.bars, rng};
 
         if (should_fill) {
           if (beat == fill_start_beat) {
             current_fill = selectFillType(section.type, next_section, ctx.style, next_energy, rng);
           }
-          if (generateFill(track, grid, beat_tick, beat, current_fill, !intro_kick_disabled)) {
+          if (generateFill(track, beat_tick, beat, current_fill, !intro_kick_disabled)) {
             continue;
           }
           // The chosen fill has no material on this beat. Fall through to the
@@ -715,7 +694,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
       // Foot hi-hat (independent pedal timekeeping)
       if (ctx.use_foot_hh && shouldPlayHiHat(section.getEffectiveDrumRole())) {
         for (uint8_t fhh_beat = 0; fhh_beat < 4; fhh_beat += 2) {
-          Tick fhh_tick = grid.resolve(bar_start + fhh_beat * TICKS_PER_BEAT);
+          Tick fhh_tick = bar_start + fhh_beat * TICKS_PER_BEAT;
           if (hasDrumAtTick(track, fhh_tick, FHH)) {
             continue;
           }
@@ -725,7 +704,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
 
       // Auxiliary percussion
       generateAuxPercussionForBar(track, bar_start, ctx.percussion, section.getEffectiveDrumRole(),
-                                  params.bpm, grid);
+                                  params.bpm);
     }
   }
 
@@ -782,7 +761,7 @@ void generateDrumsTrackImpl(MidiTrack& track, const Song& song, const DrumGenera
     playability_checker.applyToTrack(track);
   }
 
-  // The grid plays a note late at its written length; none outlasts the arrangement.
+  // No note outlasts the arrangement.
   const Tick arrangement_end = song.arrangement().totalTicks();
   for (auto& note : track.notes()) {
     NoteTimeline::endByArrangementEnd(note, arrangement_end);

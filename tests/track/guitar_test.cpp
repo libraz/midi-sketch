@@ -1700,25 +1700,20 @@ TEST_F(GuitarGenerationTest, RootFifthFiguresStateTheDiminishedFifth) {
 namespace {
 
 /// A guitar E2 on the second beat over two bass notes: one written on the first
-/// beat and held @p first_length, one struck where @p grid plays the second.
-uint8_t guitarPitchOver(uint8_t first_bass, Tick first_length, uint8_t second_bass,
-                        const std::function<Tick(Tick)>& grid) {
+/// beat and held @p first_length, one struck on the second.
+uint8_t guitarPitchOver(uint8_t first_bass, Tick first_length, uint8_t second_bass) {
   constexpr Tick kBeat = TICKS_PER_BAR + TICK_QUARTER;
   MidiTrack bass;
   bass.addNote(NoteEventBuilder::create(TICKS_PER_BAR, first_length, first_bass, 90));
   if (second_bass != 0) {
-    bass.addNote(NoteEventBuilder::create(grid(kBeat), TICK_QUARTER - 10, second_bass, 90));
+    bass.addNote(NoteEventBuilder::create(kBeat, TICK_QUARTER - 10, second_bass, 90));
   }
   MidiTrack guitar;
   guitar.addNote(NoteEventBuilder::create(kBeat, TICK_QUARTER, 40, 80));
   test::StubHarmonyContext harmony;
-  separateGuitarFromBass(guitar, bass, harmony, grid);
+  separateGuitarFromBass(guitar, bass, harmony);
   return guitar.notes()[0].note;
 }
-
-const std::function<Tick(Tick)> kStraight = [](Tick tick) { return tick; };
-const std::function<Tick(Tick)> kLate = [](Tick tick) { return tick + 40; };
-const std::function<Tick(Tick)> kEarly = [](Tick tick) { return tick - 9; };
 
 }  // namespace
 
@@ -1735,7 +1730,7 @@ TEST(SeparateGuitarFromBassTest, LeavesEveryVoiceOfAStrumWhereTheShapePutIt) {
     guitar.addNote(NoteEventBuilder::create(kBeat, TICK_QUARTER, pitch, 80));
   }
   test::StubHarmonyContext harmony;
-  separateGuitarFromBass(guitar, bass, harmony, kStraight);
+  separateGuitarFromBass(guitar, bass, harmony);
 
   std::vector<uint8_t> pitches;
   for (const auto& note : guitar.notes()) pitches.push_back(note.note);
@@ -1745,24 +1740,21 @@ TEST(SeparateGuitarFromBassTest, LeavesEveryVoiceOfAStrumWhereTheShapePutIt) {
 // The tail of the bass note before the beat is not the note the guitar sits on.
 TEST(SeparateGuitarFromBassTest, ATailRunningIntoTheBeatIsNotAskedWhenTheBassStrikesThere) {
   // G1 rings 20 into the beat, where the bass moves to A0: an octave and a fifth below.
-  EXPECT_EQ(guitarPitchOver(43, TICK_QUARTER + 20, 21, kStraight), 40);
-  EXPECT_EQ(guitarPitchOver(43, TICK_QUARTER + 60, 21, kLate), 40);
+  EXPECT_EQ(guitarPitchOver(43, TICK_QUARTER + 20, 21), 40);
 }
 
-TEST(SeparateGuitarFromBassTest, TheBassNoteStruckOnTheBeatIsAskedWhereverTheGridPlaysIt) {
-  for (const auto* grid : {&kStraight, &kLate, &kEarly}) {
-    EXPECT_EQ(guitarPitchOver(31, TICK_QUARTER - 10, 43, *grid), 52);
-  }
+TEST(SeparateGuitarFromBassTest, TheBassNoteStruckOnTheBeatIsAsked) {
+  EXPECT_EQ(guitarPitchOver(31, TICK_QUARTER - 10, 43), 52);
 }
 
 TEST(SeparateGuitarFromBassTest, AHeldBassNoteWithNothingStruckOnTheBeatIsAsked) {
-  EXPECT_EQ(guitarPitchOver(43, TICK_HALF, 0, kStraight), 52);
+  EXPECT_EQ(guitarPitchOver(43, TICK_HALF, 0), 52);
   // Still sounding, however little of it is left.
-  EXPECT_EQ(guitarPitchOver(43, TICK_QUARTER + 20, 0, kStraight), 52);
+  EXPECT_EQ(guitarPitchOver(43, TICK_QUARTER + 20, 0), 52);
 }
 
 TEST(SeparateGuitarFromBassTest, ABassNoteThatEndedBeforeTheGuitarEntersIsNotAsked) {
-  EXPECT_EQ(guitarPitchOver(43, TICK_QUARTER - 10, 0, kStraight), 40);
+  EXPECT_EQ(guitarPitchOver(43, TICK_QUARTER - 10, 0), 40);
 }
 
 // Under a low vocal the guitar sounds only tones of the key or of the chord at

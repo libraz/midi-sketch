@@ -7,7 +7,6 @@
  */
 
 #include <algorithm>
-#include <functional>
 
 #include "core/chord.h"
 #include "core/chord_utils.h"
@@ -385,8 +384,7 @@ void PostProcessor::applyChorusDrop(std::vector<MidiTrack*>& tracks,
 
 void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum_track,
                                           MidiTrack* chord_track, const Section& section,
-                                          IHarmonyContext& harmony,
-                                          const std::function<Tick(Tick)>& rhythm_grid) {
+                                          IHarmonyContext& harmony) {
   if (section.exit_pattern != ExitPattern::FinalHit) {
     return;
   }
@@ -394,16 +392,10 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
   Tick section_start = section.start_tick;
   Tick section_end = section_start + section.bars * TICKS_PER_BAR;
   Tick final_beat_start = section_end - TICKS_PER_BEAT;
-  // Bass and kit are on the grid: their final beat is where it is played. A
-  // note already there is found from the earlier of the two ticks, and a note
-  // this pass strikes goes on the played one.
-  const Tick played_final_beat = rhythm_grid(final_beat_start);
-  const Tick final_hit_start = std::min(played_final_beat, final_beat_start);
   // The hit is that tick and not the beat: a later strike of a part that speaks
   // and stops (bass, kick) is a pickup, neither the hit nor a reason to omit it.
-  const Tick final_hit_last = std::max(played_final_beat, final_beat_start);
-  const auto isHit = [final_hit_start, final_hit_last](const NoteEvent& note) {
-    return note.start_tick >= final_hit_start && note.start_tick <= final_hit_last;
+  const auto isHit = [final_beat_start](const NoteEvent& note) {
+    return note.start_tick == final_beat_start;
   };
 
   constexpr uint8_t BD_NOTE = 36;     // Bass drum
@@ -417,7 +409,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     Tick hit_end = section_end;
 
     for (const auto& note : bass_notes) {
-      if (note.start_tick > final_hit_last && note.start_tick < hit_end) {
+      if (note.start_tick > final_beat_start && note.start_tick < hit_end) {
         hit_end = note.start_tick;
       }
       if (isHit(note)) {
@@ -437,8 +429,8 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
           getPitchClass(degreeToRoot(harmony.getChordDegreeAt(final_beat_start), Key::C)));
 
       NoteOptions opts;
-      opts.start = played_final_beat;
-      opts.duration = hit_end - played_final_beat;
+      opts.start = final_beat_start;
+      opts.duration = hit_end - final_beat_start;
       opts.desired_pitch = final_root;
       opts.role = TrackRole::Bass;
       opts.preference = PitchPreference::PreferRootFifth;
@@ -455,7 +447,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
       // from.
       if (!added) {
         NoteEvent final_bass = createNoteWithoutHarmony(
-            played_final_beat, hit_end - played_final_beat, final_root, kBassVelocity);
+            final_beat_start, hit_end - final_beat_start, final_root, kBassVelocity);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
         final_bass.prov_chord_degree = harmony.getChordDegreeAt(final_beat_start);
         final_bass.prov_lookup_tick = final_beat_start;
@@ -463,7 +455,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
         final_bass.prov_original_pitch = final_root;
 #endif
         bass_track->addNote(final_bass);
-        harmony.registerNote(played_final_beat, hit_end - played_final_beat, final_root,
+        harmony.registerNote(final_beat_start, hit_end - final_beat_start, final_root,
                              TrackRole::Bass);
       }
     }
@@ -479,7 +471,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     for (const auto& note : drum_notes) {
       // A crash rings: one anywhere in the span a crash on the hit would ring
       // over already speaks for it, and a second one there is a double.
-      if (note.note == CRASH_NOTE && note.start_tick >= final_hit_start &&
+      if (note.note == CRASH_NOTE && note.start_tick >= final_beat_start &&
           note.start_tick < section_end) {
         has_final_crash = true;
       }
@@ -489,13 +481,13 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     // Add kick if missing
     if (!has_final_kick) {
       NoteEvent kick;
-      kick.start_tick = played_final_beat;
+      kick.start_tick = final_beat_start;
       kick.duration = TICKS_PER_BEAT / 2;
       kick.note = BD_NOTE;
       kick.velocity = drumVelocity(BD_NOTE);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       kick.prov_chord_degree = -1;
-      kick.prov_lookup_tick = played_final_beat;
+      kick.prov_lookup_tick = final_beat_start;
       kick.prov_source = static_cast<uint8_t>(NoteSource::PostProcess);
       kick.prov_original_pitch = BD_NOTE;
 #endif
@@ -505,13 +497,13 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     // Add crash if missing
     if (!has_final_crash) {
       NoteEvent crash;
-      crash.start_tick = played_final_beat;
+      crash.start_tick = final_beat_start;
       crash.duration = TICKS_PER_BEAT;
       crash.note = CRASH_NOTE;
       crash.velocity = drumVelocity(CRASH_NOTE);
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       crash.prov_chord_degree = -1;
-      crash.prov_lookup_tick = played_final_beat;
+      crash.prov_lookup_tick = final_beat_start;
       crash.prov_source = static_cast<uint8_t>(NoteSource::PostProcess);
       crash.prov_original_pitch = CRASH_NOTE;
 #endif
@@ -523,7 +515,7 @@ void PostProcessor::applyEnhancedFinalHit(MidiTrack* bass_track, MidiTrack* drum
     // tick asks for three hands.
     std::vector<Tick> crash_ticks;
     for (const auto& note : drum_notes) {
-      if (note.note == CRASH_NOTE && note.start_tick >= final_hit_start &&
+      if (note.note == CRASH_NOTE && note.start_tick >= final_beat_start &&
           note.start_tick < section_end) {
         crash_ticks.push_back(note.start_tick);
       }

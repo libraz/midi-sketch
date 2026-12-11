@@ -3,22 +3,19 @@
  * @brief Where the rhythm section may place an onset in a finished song.
  *
  * The kit and the bass play what is written. An onset is accepted only on a named
- * grid: the straight sixteenth, a written triplet subdivision of the beat, the swung
- * position the bar's groove grid gives a sixteenth, and for the kit the thirty-second
- * a fill writes (the tom-shuffle pickup). Anything else is a performance offset the
- * generator no longer applies.
+ * grid: the straight sixteenth, a written triplet subdivision of the beat, and for the
+ * kit the thirty-second a fill writes (the tom-shuffle pickup). Anything else is a
+ * performance offset the generator no longer applies.
  */
 
 #include <gtest/gtest.h>
 
 #include <string>
-#include <vector>
 
 #include "core/generator.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
 #include "core/timing_constants.h"
-#include "track/drums/groove_grid.h"
 
 namespace midisketch {
 namespace {
@@ -33,22 +30,11 @@ bool onWrittenTriplet(Tick tick) { return tick % kTripletStep == 0; }
 /// Drum fills write pickups on the thirty-second (FillType::TomShuffle).
 bool onFillThirtySecond(Tick tick) { return tick % (TICK_SIXTEENTH / 2) == 0; }
 
-/// The tick is the bar's swung placement of the sixteenth it follows. Accepted only while the
-/// arrangement swings; the grid goes when swing does.
-bool onSwungSixteenth(Tick tick, const std::vector<Section>& sections,
-                      const GeneratorParams& params) {
-  const Tick written = tick - tick % TICK_SIXTEENTH;
-  return drums::rhythmSectionTick(sections, params, written) == tick;
-}
-
-void expectOnNamedGrid(const MidiTrack& track, bool is_kit, const Generator& gen,
-                       const std::string& label) {
-  const auto& sections = gen.getSong().arrangement().sections();
+void expectOnNamedGrid(const MidiTrack& track, bool is_kit, const std::string& label) {
   int misplaced = 0;
   for (const auto& note : track.notes()) {
     const Tick tick = note.start_tick;
-    if (onSixteenth(tick) || onWrittenTriplet(tick) || (is_kit && onFillThirtySecond(tick)) ||
-        onSwungSixteenth(tick, sections, gen.getParams())) {
+    if (onSixteenth(tick) || onWrittenTriplet(tick) || (is_kit && onFillThirtySecond(tick))) {
       continue;
     }
     if (++misplaced <= 3) {
@@ -76,14 +62,14 @@ TEST(RhythmGridInvariantTest, KitAndBassOnsetsSitOnANamedGrid) {
         gen.generateFromConfig(config);
         const std::string label = "blueprint " + std::to_string(blueprint) + " seed " +
                                   std::to_string(seed) + (drive_set ? " drive 100" : "");
-        expectOnNamedGrid(gen.getSong().drums(), true, gen, label + " drums");
-        expectOnNamedGrid(gen.getSong().bass(), false, gen, label + " bass");
+        expectOnNamedGrid(gen.getSong().drums(), true, label + " drums");
+        expectOnNamedGrid(gen.getSong().bass(), false, label + " bass");
       }
     }
   }
 }
 
-// The swung grooves come from the moods, so every mood is generated once.
+// Every mood is generated once.
 TEST(RhythmGridInvariantTest, EveryMoodKeepsKitAndBassOnANamedGrid) {
   for (uint8_t mood = 0; mood < MOOD_COUNT; ++mood) {
     SongConfig config = createDefaultSongConfig(0);
@@ -93,8 +79,8 @@ TEST(RhythmGridInvariantTest, EveryMoodKeepsKitAndBassOnANamedGrid) {
     Generator gen;
     gen.generateFromConfig(config);
     const std::string label = "mood " + std::to_string(mood);
-    expectOnNamedGrid(gen.getSong().drums(), true, gen, label + " drums");
-    expectOnNamedGrid(gen.getSong().bass(), false, gen, label + " bass");
+    expectOnNamedGrid(gen.getSong().drums(), true, label + " drums");
+    expectOnNamedGrid(gen.getSong().bass(), false, label + " bass");
   }
 }
 

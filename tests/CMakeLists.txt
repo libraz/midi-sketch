@@ -91,7 +91,6 @@ set(TEST_SOURCES
   core/emotion_curve_test.cpp
   core/harmonic_rhythm_test.cpp
   core/harmonic_rhythm_subdivision_test.cpp
-  core/swing_quantize_test.cpp
   core/exit_pattern_test.cpp
   core/secondary_dominant_test.cpp
   core/slash_chord_test.cpp
@@ -140,7 +139,6 @@ set(TEST_SOURCES
   track/dissonance_fixes_test.cpp
   track/se_test.cpp
   track/vocal_analysis_test.cpp
-  track/swing_control_test.cpp
   track/motif_vocal_coordination_test.cpp
   track/guitar_test.cpp
   track/guitar_collision_test.cpp

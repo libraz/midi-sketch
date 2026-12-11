@@ -7,10 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iterator>
-#include <map>
 
-#include "core/i_harmony_context.h"
 #include "core/midi_track.h"
 #include "core/note_timeline_utils.h"
 #include "core/timing_constants.h"
@@ -164,41 +161,6 @@ void applyBassArticulationBySection(MidiTrack& track,
         return findSectionPattern(tick, section_patterns, fallback_pattern);
       },
       mood);
-}
-
-void placeBassOnGrid(std::vector<NoteEvent>& notes, const std::function<Tick(Tick)>& resolve,
-                     const IHarmonyContext& harmony, Tick arrangement_end) {
-  std::map<Tick, Tick> played;  // written onset -> played onset
-  for (const auto& note : notes) {
-    if (played.find(note.start_tick) == played.end()) {
-      played[note.start_tick] = resolve(note.start_tick);
-    }
-  }
-
-  for (auto& note : notes) {
-    const auto here = played.find(note.start_tick);
-    const auto next = std::next(here);
-    // The last onset has the arrangement's end where the others have the next onset.
-    const Tick written_next = next != played.end() ? next->first : arrangement_end;
-    const Tick played_next = next != played.end() ? next->second : arrangement_end;
-    if (written_next > here->first && played_next > here->second) {
-      const uint64_t written_step = written_next - here->first;
-      const uint64_t played_step = played_next - here->second;
-      const Tick written_end = note.start_tick + note.duration;
-      note.duration =
-          std::max<Tick>(1, static_cast<Tick>(note.duration * played_step / written_step));
-      const Tick played_end = here->second + note.duration;
-      if (played_end > written_end) {
-        const Tick safe_end = std::max(
-            written_end,
-            harmony.getMaxSafeEnd(note.start_tick, note.note, TrackRole::Bass, played_end));
-        if (safe_end < played_end && safe_end > here->second) {
-          note.duration = safe_end - here->second;
-        }
-      }
-    }
-    note.start_tick = here->second;
-  }
 }
 
 }  // namespace midisketch

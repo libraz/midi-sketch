@@ -1484,8 +1484,7 @@ void Coordinator::applyVoiceLimit(Song& song, const std::vector<Section>& sectio
           // one pitch for the whole span only if it is a tone of the chord it
           // starts on, otherwise a split at the change before the vocal ceiling
           // is lifted. A side shorter than a passing tone is an overhang, and
-          // splitting there leaves a sliver for the bass's later grid placement
-          // to land on.
+          // splitting there leaves a sliver.
           const Tick boundary = harmony.getNextChordChangeTick(note.start_tick);
           const Tick note_end = note.start_tick + note.duration;
           const bool spans_change = boundary > note.start_tick && boundary < note_end;

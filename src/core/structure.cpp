@@ -906,7 +906,6 @@ std::vector<Section> flowSections(const ProductionBlueprint& blueprint) {
     section.density_percent = slot.density_percent;
     section.peak_level = slot.peak_level;
     section.drum_role = slot.drum_role;
-    section.swing_amount = slot.swing_amount;
     section.modifier = slot.modifier;
     section.modifier_intensity = slot.modifier_intensity;
 
@@ -1133,9 +1132,6 @@ void applyBlueprintOverlay(std::vector<Section>& sections, const ProductionBluep
     // The slot's exit replaces whatever the section carried; derived exits are
     // marked afterwards, so a chorus that stopped being last keeps no false ending.
     section.exit_pattern = ending->exit_pattern;
-
-    // Apply swing amount from blueprint
-    section.swing_amount = slot.swing_amount;
 
     // Apply modifier from blueprint
     section.modifier = ending->modifier;

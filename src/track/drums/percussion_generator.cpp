@@ -128,7 +128,7 @@ PercussionConfig getPercussionConfig(Mood mood, SectionType section, PercussionP
 }
 
 void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const PercussionConfig& config,
-                                 DrumRole drum_role, uint16_t bpm, const GrooveGrid& grid) {
+                                 DrumRole drum_role, uint16_t bpm) {
   if (drum_role == DrumRole::Minimal || drum_role == DrumRole::FXOnly) {
     return;
   }
@@ -136,7 +136,7 @@ void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const Percuss
   // Tambourine: backbeat on beats 2 and 4
   if (config.tambourine) {
     for (int beat = 1; beat <= 3; beat += 2) {
-      Tick beat_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT);
+      Tick beat_tick = bar_start + beat * TICKS_PER_BEAT;
       addDrumNote(track, beat_tick, EIGHTH, TAMBOURINE);
     }
   }
@@ -151,7 +151,7 @@ void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const Percuss
       // 16th note shaker pattern: 4 subdivisions per beat
       for (int beat = 0; beat < 4; ++beat) {
         for (int sub = 0; sub < 4; ++sub) {
-          Tick sub_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT + sub * SIXTEENTH);
+          Tick sub_tick = bar_start + beat * TICKS_PER_BEAT + sub * SIXTEENTH;
           addDrumNote(track, sub_tick, SIXTEENTH, SHAKER);
         }
       }
@@ -159,7 +159,7 @@ void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const Percuss
       // 8th note shaker pattern: 2 subdivisions per beat (default)
       for (int beat = 0; beat < 4; ++beat) {
         for (int sub = 0; sub < 2; ++sub) {
-          Tick sub_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT + sub * TICK_EIGHTH);
+          Tick sub_tick = bar_start + beat * TICKS_PER_BEAT + sub * TICK_EIGHTH;
           addDrumNote(track, sub_tick, TICK_EIGHTH, SHAKER);
         }
       }
@@ -169,7 +169,7 @@ void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const Percuss
   // Hand Clap: backbeat on beats 2 and 4, layered with snare
   if (config.handclap) {
     for (int beat = 1; beat <= 3; beat += 2) {
-      Tick beat_tick = grid.resolve(bar_start + beat * TICKS_PER_BEAT);
+      Tick beat_tick = bar_start + beat * TICKS_PER_BEAT;
       addDrumNote(track, beat_tick, EIGHTH, HANDCLAP);
     }
   }

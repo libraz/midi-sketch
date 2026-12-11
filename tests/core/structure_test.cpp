@@ -288,7 +288,6 @@ void expectSectionLayoutsEqual(const std::vector<Section>& actual,
     EXPECT_EQ(a.peak_level, e.peak_level);
     EXPECT_EQ(a.drum_role, e.drum_role);
     EXPECT_EQ(a.density_percent, e.density_percent);
-    EXPECT_EQ(a.swing_amount, e.swing_amount);
     EXPECT_EQ(a.harmonic_rhythm, e.harmonic_rhythm);
     EXPECT_EQ(a.modifier, e.modifier);
     EXPECT_EQ(a.modifier_intensity, e.modifier_intensity);

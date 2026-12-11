@@ -44,7 +44,6 @@
 #include "core/secondary_dominant_planner.h"
 #include "core/structure.h"
 #include "core/sustain_trimmer.h"
-#include "core/swing_quantize.h"
 #include "core/timing_constants.h"
 #include "core/track_clash_gates.h"
 #include "core/track_collision_detector.h"
@@ -52,8 +51,6 @@
 #include "core/track_registration_guard.h"
 #include "core/track_separation.h"
 #include "core/track_velocity.h"
-#include "track/bass/bass_articulation.h"
-#include "track/drums/groove_grid.h"
 #include "track/generators/aux.h"
 #include "track/generators/motif.h"
 #include "track/generators/vocal.h"
@@ -653,19 +650,6 @@ void Generator::generateAllTracksViaCoordinator() {
        params_.composition_style == CompositionStyle::SynthDriven)) {
     resolveArpeggioChordClashes();
   }
-
-  // The bass shares the rhythm section's grid. Swing is a property of the
-  // arrangement, so the bass takes it whenever
-  // the kit does, and from the same place: each note asks the grid the drums
-  // used for its bar, at the same amount.
-  // Scaling the amount down for the bass would separate it from the kick,
-  // which this grid places at the full amount, so no role factor is applied.
-  placeBassOnGrid(
-      song_.bass().notes(),
-      [&](Tick written) {
-        return drums::rhythmSectionTick(song_.arrangement().sections(), params_, written);
-      },
-      *harmony_context_, song_.arrangement().totalTicks());
 }
 
 void Generator::applyPostProcessingEffects() {
@@ -876,9 +860,7 @@ void Generator::applyPostProcessingEffects() {
                                             harmony_context_.get());
     PostProcessor::fixTrackReferenceClashes(song_.guitar(), song_.aux(), TrackRole::Guitar,
                                             harmony_context_.get());
-    separateGuitarFromBass(song_.guitar(), song_.bass(), *harmony_context_, [&](Tick written) {
-      return drums::rhythmSectionTick(song_.arrangement().sections(), params_, written);
-    });
+    separateGuitarFromBass(song_.guitar(), song_.bass(), *harmony_context_);
     removeComfortClashesAgainstReference(song_.guitar(), song_.vocal(), *harmony_context_);
     removeComfortClashesAgainstReference(song_.guitar(), song_.motif(), *harmony_context_);
     removeComfortClashesAgainstReference(song_.guitar(), song_.chord(), *harmony_context_);

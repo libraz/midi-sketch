@@ -13,7 +13,6 @@
 #include "core/production_blueprint.h"
 #include "core/section_types.h"
 #include "core/types.h"
-#include "track/drums/groove_grid.h"
 
 namespace midisketch {
 
@@ -53,9 +52,8 @@ PercussionConfig getPercussionConfig(Mood mood, SectionType section,
 /// @param config Percussion configuration
 /// @param drum_role Drum role (affects whether percussion is played)
 /// @param bpm Tempo in BPM (shaker switches to 8th notes at high tempos)
-/// @param grid Beat grid shared by every voice in the bar
 void generateAuxPercussionForBar(MidiTrack& track, Tick bar_start, const PercussionConfig& config,
-                                 DrumRole drum_role, uint16_t bpm, const GrooveGrid& grid);
+                                 DrumRole drum_role, uint16_t bpm);
 
 }  // namespace drums
 }  // namespace midisketch

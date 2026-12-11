@@ -63,7 +63,7 @@ class ArpeggioGenerator : public TrackBase {
  * This is the single source of truth for arpeggio GM program numbers.
  *
  * @param mood Mood preset
- * @return ArpeggioStyle with speed, octave_offset, swing, gm_program, gate
+ * @return ArpeggioStyle with speed, octave_offset, gm_program, gate
  */
 ArpeggioStyle getArpeggioStyleForMood(Mood mood);
 

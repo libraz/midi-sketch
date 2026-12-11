@@ -187,28 +187,27 @@ FillType selectFillType(SectionType from, SectionType to, DrumStyle style,
   }
 }
 
-bool generateFill(MidiTrack& track, const GrooveGrid& grid, Tick beat_tick, uint8_t beat,
-                  FillType fill_type, bool allow_kick) {
+bool generateFill(MidiTrack& track, Tick beat_tick, uint8_t beat, FillType fill_type,
+                  bool allow_kick) {
   bool wrote = false;
-  auto add = [&track, &grid, allow_kick, &wrote](Tick tick, Tick duration, uint8_t note) {
+  auto add = [&track, allow_kick, &wrote](Tick tick, Tick duration, uint8_t note) {
     // A section that silences the kick silences it here too; the rest of the
     // fill still speaks.
     if (note == BD && !allow_kick) {
       return;
     }
     wrote = true;
-    const Tick at = grid.resolve(tick);
     // The fill owns the kick slot it lands on: it replaces the kick already
     // there (in practice a bar's downbeat or beat-3 anchor) instead of doubling it.
     if (note == BD) {
       for (auto& existing : track.notes()) {
-        if (existing.note == BD && existing.start_tick == at) {
+        if (existing.note == BD && existing.start_tick == tick) {
           existing.duration = duration;
           return;
         }
       }
     }
-    addDrumNote(track, at, duration, note);
+    addDrumNote(track, tick, duration, note);
   };
 
   // Subtle fills write only in the last two beats; the groove plays through the

@@ -35,7 +35,7 @@ constexpr uint8_t DRUM_STYLE_HINT_FOUR_ON_FLOOR = static_cast<uint8_t>(DrumStyle
 constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
     // Intro: all tracks with staggered entry, atmospheric drums
     {SectionType::Intro, 4, TrackMask::All, EntryPattern::Stagger, SectionEnergy::Low, 60, 50,
-     PeakLevel::None, DrumRole::Ambient, -1.0f, SectionModifier::None, 100, ExitPattern::None, 1.0f,
+     PeakLevel::None, DrumRole::Ambient, SectionModifier::None, 100, ExitPattern::None, 1.0f,
      ChorusDropStyle::None},
 
     // A melody: full rhythm bed, PedalTone guitar, Ostinato motif, voice limit=2, guide tone 50%
@@ -48,7 +48,6 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      92,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -75,7 +74,6 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      100,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::Sustain,
@@ -102,7 +100,6 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      100,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -123,7 +120,7 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
     // becoming a full-arrangement hole.
     {SectionType::Interlude, 4,
      TrackMask::Drums | TrackMask::Bass | TrackMask::Chord | TrackMask::Motif,
-     EntryPattern::Immediate, SectionEnergy::Low, 65, 60, PeakLevel::None, DrumRole::Ambient, -1.0f,
+     EntryPattern::Immediate, SectionEnergy::Low, 65, 60, PeakLevel::None, DrumRole::Ambient,
      SectionModifier::None, 100, ExitPattern::None, 1.0f, ChorusDropStyle::None},
 
     // 2nd A melody: full rhythm bed, PedalTone, Ostinato, voice limit=2, guide tone 50%
@@ -136,7 +133,6 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      96,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -163,7 +159,6 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      100,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::Sustain,
@@ -190,7 +185,6 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      100,
      PeakLevel::Medium,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -212,7 +206,7 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
     {SectionType::Chorus, 4,
      TrackMask::Vocal | TrackMask::Chord | TrackMask::Drums | TrackMask::Bass | TrackMask::Motif |
          TrackMask::SE,
-     EntryPattern::Immediate, SectionEnergy::High, 85, 70, PeakLevel::None, DrumRole::Full, -1.0f,
+     EntryPattern::Immediate, SectionEnergy::High, 85, 70, PeakLevel::None, DrumRole::Full,
      SectionModifier::None, 100, ExitPattern::CutOff, 0.5f, ChorusDropStyle::DrumHit},
 
     // Last chorus: dense synth rhythm bed, voice limit=4 (relaxed), guide tone 55%
@@ -225,7 +219,6 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
      100,
      PeakLevel::Max,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::Climactic,
      100,
      ExitPattern::FinalHit,
@@ -244,7 +237,7 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
 
     // Outro: the riff fades out over bass and kit (all defaults)
     {SectionType::Outro, 4, TrackMask::Drums | TrackMask::Bass | TrackMask::Motif,
-     EntryPattern::Immediate, SectionEnergy::Low, 60, 50, PeakLevel::None, DrumRole::Ambient, -1.0f,
+     EntryPattern::Immediate, SectionEnergy::Low, 60, 50, PeakLevel::None, DrumRole::Ambient,
      SectionModifier::None, 100, ExitPattern::Fadeout, 2.0f, ChorusDropStyle::None},
 };
 
@@ -253,7 +246,7 @@ constexpr SectionSlot RHYTHMLOCK_FLOW[] = {
 constexpr SectionSlot STORYPOP_FLOW[] = {
     // Intro: full arrangement (all defaults)
     {SectionType::Intro, 4, TrackMask::All, EntryPattern::Immediate, SectionEnergy::Medium, 70, 80,
-     PeakLevel::None, DrumRole::Full, -1.0f, SectionModifier::None, 100, ExitPattern::None, 1.0f,
+     PeakLevel::None, DrumRole::Full, SectionModifier::None, 100, ExitPattern::None, 1.0f,
      ChorusDropStyle::None},
 
     // A melody: PedalTone, Ostinato motif, voice limit=2, guide tone 60%, vocal range 15st
@@ -266,7 +259,6 @@ constexpr SectionSlot STORYPOP_FLOW[] = {
      85,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -293,7 +285,6 @@ constexpr SectionSlot STORYPOP_FLOW[] = {
      90,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::Sustain,
@@ -320,7 +311,6 @@ constexpr SectionSlot STORYPOP_FLOW[] = {
      100,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -347,7 +337,6 @@ constexpr SectionSlot STORYPOP_FLOW[] = {
      85,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -374,7 +363,6 @@ constexpr SectionSlot STORYPOP_FLOW[] = {
      92,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::Sustain,
@@ -401,7 +389,6 @@ constexpr SectionSlot STORYPOP_FLOW[] = {
      100,
      PeakLevel::Medium,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -428,7 +415,6 @@ constexpr SectionSlot STORYPOP_FLOW[] = {
      75,
      PeakLevel::None,
      DrumRole::Minimal,
-     -1.0f,
      SectionModifier::Transitional,
      100,
      ExitPattern::Sustain,
@@ -455,7 +441,6 @@ constexpr SectionSlot STORYPOP_FLOW[] = {
      100,
      PeakLevel::Max,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::Climactic,
      100,
      ExitPattern::FinalHit,
@@ -474,17 +459,16 @@ constexpr SectionSlot STORYPOP_FLOW[] = {
 
     // Outro (all defaults)
     {SectionType::Outro, 4, TrackMask::All, EntryPattern::Immediate, SectionEnergy::Low, 65, 70,
-     PeakLevel::None, DrumRole::Full, -1.0f, SectionModifier::None, 100, ExitPattern::Fadeout, 2.0f,
+     PeakLevel::None, DrumRole::Full, SectionModifier::None, 100, ExitPattern::Fadeout, 2.0f,
      ChorusDropStyle::None},
 };
 
 // Ballad-style section flow: gradual build, sparse intro
-// Light swing (0.15f) throughout for gentle sway feel
 // Sparse harmonic_rhythm (2.0) in intro
 constexpr SectionSlot BALLAD_FLOW[] = {
     // Intro: chord only (all defaults)
     {SectionType::Intro, 4, TrackMask::Chord | TrackMask::SE, EntryPattern::Immediate,
-     SectionEnergy::Low, 60, 60, PeakLevel::None, DrumRole::Full, 0.15f, SectionModifier::None, 100,
+     SectionEnergy::Low, 60, 60, PeakLevel::None, DrumRole::Full, SectionModifier::None, 100,
      ExitPattern::None, 2.0f, ChorusDropStyle::None},
 
     // A melody: Fingerpick, voice limit=2, guide tone 70%, vocal range 15st, phrase tail rest
@@ -497,7 +481,6 @@ constexpr SectionSlot BALLAD_FLOW[] = {
      70,
      PeakLevel::None,
      DrumRole::Full,
-     0.15f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -524,7 +507,6 @@ constexpr SectionSlot BALLAD_FLOW[] = {
      75,
      PeakLevel::None,
      DrumRole::Minimal,
-     0.15f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -552,7 +534,6 @@ constexpr SectionSlot BALLAD_FLOW[] = {
      80,
      PeakLevel::None,
      DrumRole::Full,
-     0.2f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -571,7 +552,7 @@ constexpr SectionSlot BALLAD_FLOW[] = {
 
     // Interlude: the band keeps playing under the keys
     {SectionType::Interlude, 4, TrackMask::Chord | TrackMask::Bass | TrackMask::Drums,
-     EntryPattern::Immediate, SectionEnergy::Low, 60, 55, PeakLevel::None, DrumRole::Minimal, 0.15f,
+     EntryPattern::Immediate, SectionEnergy::Low, 60, 55, PeakLevel::None, DrumRole::Minimal,
      SectionModifier::None, 100, ExitPattern::None, 2.0f, ChorusDropStyle::None},
 
     // 2nd A melody: Fingerpick, voice limit=2, guide tone 70%, vocal range 15st, phrase tail rest
@@ -584,7 +565,6 @@ constexpr SectionSlot BALLAD_FLOW[] = {
      72,
      PeakLevel::None,
      DrumRole::Minimal,
-     0.15f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -611,7 +591,6 @@ constexpr SectionSlot BALLAD_FLOW[] = {
      80,
      PeakLevel::None,
      DrumRole::Full,
-     0.2f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -638,7 +617,6 @@ constexpr SectionSlot BALLAD_FLOW[] = {
      90,
      PeakLevel::Medium,
      DrumRole::Full,
-     0.25f,
      SectionModifier::Ochisabi,
      100,
      ExitPattern::None,
@@ -665,7 +643,6 @@ constexpr SectionSlot BALLAD_FLOW[] = {
      100,
      PeakLevel::Max,
      DrumRole::Full,
-     0.3f,
      SectionModifier::Climactic,
      100,
      ExitPattern::FinalHit,
@@ -684,7 +661,7 @@ constexpr SectionSlot BALLAD_FLOW[] = {
 
     // Outro: fade out (all defaults)
     {SectionType::Outro, 8, TrackMask::Chord, EntryPattern::Immediate, SectionEnergy::Low, 55, 50,
-     PeakLevel::None, DrumRole::Full, 0.1f, SectionModifier::None, 100, ExitPattern::Fadeout, 2.0f,
+     PeakLevel::None, DrumRole::Full, SectionModifier::None, 100, ExitPattern::Fadeout, 2.0f,
      ChorusDropStyle::None},
 };
 
@@ -695,7 +672,7 @@ constexpr SectionSlot BALLAD_FLOW[] = {
 constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
     // Intro: keys over kick and hat
     {SectionType::Intro, 4, TrackMask::Chord | TrackMask::Drums | TrackMask::SE,
-     EntryPattern::Immediate, SectionEnergy::Low, 60, 50, PeakLevel::None, DrumRole::Minimal, -1.0f,
+     EntryPattern::Immediate, SectionEnergy::Low, 60, 50, PeakLevel::None, DrumRole::Minimal,
      SectionModifier::None, 100, ExitPattern::None, 1.0f, ChorusDropStyle::None},
 
     // A melody: Strum, voice limit=3, guide tone 55%, phrase tail rest
@@ -709,7 +686,6 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      60,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -738,7 +714,6 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      75,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::Sustain,
@@ -766,7 +741,6 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      90,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -796,7 +770,6 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      65,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -825,7 +798,6 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      80,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::Sustain,
@@ -853,7 +825,6 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      95,
      PeakLevel::Medium,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -881,7 +852,6 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      70,
      PeakLevel::None,
      DrumRole::Minimal,
-     -1.0f,
      SectionModifier::Transitional,
      100,
      ExitPattern::Sustain,
@@ -908,7 +878,6 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
      100,
      PeakLevel::Max,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::Climactic,
      100,
      ExitPattern::FinalHit,
@@ -928,8 +897,8 @@ constexpr SectionSlot IDOL_STANDARD_FLOW[] = {
 
     // Outro (all defaults)
     {SectionType::Outro, 4, TrackMask::Drums | TrackMask::Chord, EntryPattern::Immediate,
-     SectionEnergy::Low, 60, 50, PeakLevel::None, DrumRole::Ambient, -1.0f, SectionModifier::None,
-     100, ExitPattern::Fadeout, 2.0f, ChorusDropStyle::None},
+     SectionEnergy::Low, 60, 50, PeakLevel::None, DrumRole::Ambient, SectionModifier::None, 100,
+     ExitPattern::Fadeout, 2.0f, ChorusDropStyle::None},
 };
 
 // IdolHyper's repeated sections grow from a short chorus teaser into two full
@@ -948,7 +917,6 @@ constexpr SectionSlot makeIdolHyperSlot(SectionType type, uint8_t bars, TrackMas
   slot.density_percent = density;
   slot.peak_level = peak;
   slot.drum_role = drums;
-  slot.swing_amount = 0.5f;
   // Keep the same harmonic pace under the teaser and every return of its melody.
   slot.harmonic_rhythm = 0.5f;
   return slot;
@@ -967,7 +935,6 @@ constexpr SectionSlot IDOL_HYPER_TEASER = [] {
       TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass | TrackMask::Motif | TrackMask::Drums |
           TrackMask::SE | TrackMask::Arpeggio,
       EntryPattern::DropIn, SectionEnergy::High, 78, 76, PeakLevel::None, DrumRole::Minimal);
-  slot.swing_amount = 0.35f;
   slot.max_moving_voices = 3;
   slot.guide_tone_rate = 55;
   return slot;
@@ -979,7 +946,6 @@ constexpr SectionSlot IDOL_HYPER_VERSE_ONE = [] {
                                     TrackMask::Motif | TrackMask::Drums | TrackMask::SE,
                                 EntryPattern::Immediate, SectionEnergy::Medium, 68, 68,
                                 PeakLevel::None, DrumRole::Minimal);
-  slot.swing_amount = 0.0f;
   slot.phrase_tail_rest = true;
   slot.max_moving_voices = 2;
   slot.guide_tone_rate = 50;
@@ -991,7 +957,6 @@ constexpr SectionSlot IDOL_HYPER_PRECHORUS_ONE = [] {
   auto slot = makeIdolHyperSlot(SectionType::B, 4, TrackMask::All & ~TrackMask::Aux,
                                 EntryPattern::GradualBuild, SectionEnergy::High, 84, 90,
                                 PeakLevel::None, DrumRole::Full);
-  slot.swing_amount = 0.45f;
   slot.exit_pattern = ExitPattern::Sustain;
   slot.drop_style = ChorusDropStyle::Continuous;
   slot.phrase_tail_rest = false;
@@ -1015,7 +980,6 @@ constexpr SectionSlot IDOL_HYPER_VERSE_TWO = [] {
       TrackMask::Vocal | TrackMask::Chord | TrackMask::Bass | TrackMask::Motif | TrackMask::Aux |
           TrackMask::Drums | TrackMask::Guitar | TrackMask::SE,
       EntryPattern::Immediate, SectionEnergy::High, 74, 78, PeakLevel::None, DrumRole::Full);
-  slot.swing_amount = 0.2f;
   slot.guitar_style_hint = 5;  // RhythmChord enters in the second verse
   slot.phrase_tail_rest = true;
   slot.max_moving_voices = 3;
@@ -1045,7 +1009,6 @@ constexpr SectionSlot IDOL_HYPER_MIX_BREAK = [] {
       SectionType::MixBreak, 4,
       TrackMask::Chord | TrackMask::Bass | TrackMask::Motif | TrackMask::Drums | TrackMask::SE,
       EntryPattern::Immediate, SectionEnergy::High, 80, 82, PeakLevel::None, DrumRole::Full);
-  slot.swing_amount = 0.3f;
   slot.exit_pattern = ExitPattern::CutOff;
   slot.harmonic_rhythm = 1.0f;
   return slot;
@@ -1056,7 +1019,6 @@ constexpr SectionSlot IDOL_HYPER_OCHISABI = [] {
       SectionType::Chorus, 4, TrackMask::Vocal | TrackMask::Chord | TrackMask::SE,
       EntryPattern::DropIn, SectionEnergy::High, 66, 62, PeakLevel::None, DrumRole::FXOnly);
   slot.modifier = SectionModifier::Ochisabi;
-  slot.swing_amount = 0.0f;
   slot.max_moving_voices = 2;
   slot.guide_tone_rate = 55;
   return slot;
@@ -1088,7 +1050,7 @@ constexpr SectionSlot IDOL_KAWAII_FLOW[] = {
     // Intro: soft, cute (all defaults)
     {SectionType::Intro, 4,
      TrackMask::Chord | TrackMask::Drums | TrackMask::Aux | TrackMask::Motif | TrackMask::SE,
-     EntryPattern::Immediate, SectionEnergy::Low, 55, 50, PeakLevel::None, DrumRole::Minimal, -1.0f,
+     EntryPattern::Immediate, SectionEnergy::Low, 55, 50, PeakLevel::None, DrumRole::Minimal,
      SectionModifier::None, 100, ExitPattern::None, 1.0f, ChorusDropStyle::None},
 
     // A melody: Fingerpick, voice limit=2, guide tone 60%, vocal range 12st, phrase tail rest
@@ -1101,7 +1063,6 @@ constexpr SectionSlot IDOL_KAWAII_FLOW[] = {
      60,
      PeakLevel::None,
      DrumRole::Minimal,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1129,7 +1090,6 @@ constexpr SectionSlot IDOL_KAWAII_FLOW[] = {
      75,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1157,7 +1117,6 @@ constexpr SectionSlot IDOL_KAWAII_FLOW[] = {
      65,
      PeakLevel::None,
      DrumRole::Minimal,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1186,7 +1145,6 @@ constexpr SectionSlot IDOL_KAWAII_FLOW[] = {
      80,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1205,7 +1163,7 @@ constexpr SectionSlot IDOL_KAWAII_FLOW[] = {
 
     // Cute Break (all defaults)
     {SectionType::Interlude, 4, TrackMask::Chord | TrackMask::Vocal | TrackMask::Aux,
-     EntryPattern::Immediate, SectionEnergy::Low, 55, 50, PeakLevel::None, DrumRole::Minimal, -1.0f,
+     EntryPattern::Immediate, SectionEnergy::Low, 55, 50, PeakLevel::None, DrumRole::Minimal,
      SectionModifier::None, 100, ExitPattern::None, 2.0f, ChorusDropStyle::Subtle},
 
     // Last Chorus: Strum, voice limit=3, guide tone 55%, vocal range 12st
@@ -1218,7 +1176,6 @@ constexpr SectionSlot IDOL_KAWAII_FLOW[] = {
      85,
      PeakLevel::Max,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::Climactic,
      100,
      ExitPattern::FinalHit,
@@ -1252,7 +1209,6 @@ constexpr SectionSlot IDOL_COOLPOP_FLOW[] = {
      80,
      PeakLevel::None,
      DrumRole::Full,
-     0.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1279,7 +1235,6 @@ constexpr SectionSlot IDOL_COOLPOP_FLOW[] = {
      85,
      PeakLevel::None,
      DrumRole::Full,
-     0.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1306,7 +1261,6 @@ constexpr SectionSlot IDOL_COOLPOP_FLOW[] = {
      90,
      PeakLevel::None,
      DrumRole::Full,
-     0.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1333,7 +1287,6 @@ constexpr SectionSlot IDOL_COOLPOP_FLOW[] = {
      85,
      PeakLevel::None,
      DrumRole::Full,
-     0.0f,
      SectionModifier::None,
      100,
      ExitPattern::CutOff,
@@ -1360,7 +1313,6 @@ constexpr SectionSlot IDOL_COOLPOP_FLOW[] = {
      95,
      PeakLevel::Medium,
      DrumRole::Full,
-     0.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1379,7 +1331,7 @@ constexpr SectionSlot IDOL_COOLPOP_FLOW[] = {
 
     // Dance Break (all defaults)
     {SectionType::Interlude, 8, TrackMask::Drums | TrackMask::Bass | TrackMask::Arpeggio,
-     EntryPattern::Immediate, SectionEnergy::High, 85, 95, PeakLevel::None, DrumRole::Full, 0.0f,
+     EntryPattern::Immediate, SectionEnergy::High, 85, 95, PeakLevel::None, DrumRole::Full,
      SectionModifier::None, 100, ExitPattern::CutOff, 0.5f, ChorusDropStyle::DrumHit},
 
     // Last Chorus: SweepArpeggio, no voice limit, guide tone 50%
@@ -1392,7 +1344,6 @@ constexpr SectionSlot IDOL_COOLPOP_FLOW[] = {
      100,
      PeakLevel::Max,
      DrumRole::Full,
-     0.0f,
      SectionModifier::Climactic,
      100,
      ExitPattern::FinalHit,
@@ -1416,8 +1367,8 @@ constexpr SectionSlot IDOL_COOLPOP_FLOW[] = {
 constexpr SectionSlot IDOL_EMO_FLOW[] = {
     // Intro: chord only (all defaults)
     {SectionType::Intro, 4, TrackMask::Chord | TrackMask::SE, EntryPattern::Immediate,
-     SectionEnergy::Low, 55, 50, PeakLevel::None, DrumRole::Ambient, -1.0f, SectionModifier::None,
-     100, ExitPattern::None, 2.0f, ChorusDropStyle::None},
+     SectionEnergy::Low, 55, 50, PeakLevel::None, DrumRole::Ambient, SectionModifier::None, 100,
+     ExitPattern::None, 2.0f, ChorusDropStyle::None},
 
     // A melody: Fingerpick, voice limit=2, guide tone 70%, vocal range 12st, phrase tail rest
     {SectionType::A,
@@ -1429,7 +1380,6 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
      55,
      PeakLevel::None,
      DrumRole::Ambient,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1456,7 +1406,6 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
      65,
      PeakLevel::None,
      DrumRole::Minimal,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::Sustain,
@@ -1485,7 +1434,6 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
      80,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1513,7 +1461,6 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
      50,
      PeakLevel::None,
      DrumRole::Minimal,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::None,
@@ -1540,7 +1487,6 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
      85,
      PeakLevel::None,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::None,
      100,
      ExitPattern::CutOff,
@@ -1567,7 +1513,6 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
      100,
      PeakLevel::Max,
      DrumRole::Full,
-     -1.0f,
      SectionModifier::Climactic,
      100,
      ExitPattern::FinalHit,
@@ -1586,8 +1531,8 @@ constexpr SectionSlot IDOL_EMO_FLOW[] = {
 
     // Outro (all defaults)
     {SectionType::Outro, 4, TrackMask::Chord | TrackMask::Vocal, EntryPattern::Immediate,
-     SectionEnergy::Low, 55, 50, PeakLevel::None, DrumRole::Ambient, -1.0f, SectionModifier::None,
-     100, ExitPattern::Fadeout, 2.0f, ChorusDropStyle::None},
+     SectionEnergy::Low, 55, 50, PeakLevel::None, DrumRole::Ambient, SectionModifier::None, 100,
+     ExitPattern::Fadeout, 2.0f, ChorusDropStyle::None},
 };
 
 }  // namespace

@@ -22,12 +22,10 @@
 #include "core/chord_utils.h"
 #include "core/generator.h"
 #include "core/harmonic_rhythm.h"
+#include "core/preset_data.h"
 #include "core/song.h"
-#include "core/swing_quantize.h"
 #include "core/types.h"
 #include "test_support/generator_test_fixture.h"
-#include "track/drums.h"
-#include "track/drums/beat_processors.h"
 
 namespace midisketch {
 
@@ -120,9 +118,8 @@ TEST_F(ArpeggioTest, RhythmSyncArpeggioAvoidsOverlappingDuplicatePitches) {
   }
 }
 
-// Arpeggio grid and gate. An onset is read at the nearest straight 16th, so
-// swing does not move it to another slot; a grid with over a tenth
-// of its onsets on the odd 16ths is a 16th grid.
+// Arpeggio grid and gate. An onset is read at the nearest straight 16th; a
+// grid with over a tenth of its onsets on the odd 16ths is a 16th grid.
 std::pair<Tick, double> arpeggioGridAndGate(const MidiTrack& track) {
   constexpr Tick kSixteenth = TICKS_PER_BEAT / 4;
   std::set<Tick> onsets;
@@ -201,8 +198,7 @@ TEST_F(ArpeggioTest, SixteenthNoteSpeed) {
   const auto& track = gen.getSong().arpeggio();
   ASSERT_GT(track.notes().size(), 2u);
 
-  // Stride-2 check: even→even note spacing cancels swing offset,
-  // so the interval should be exactly 2× the expected duration.
+  // Stride-2 check: the interval should be exactly 2× the expected duration.
   Tick expected_duration = TICKS_PER_BEAT / 4;  // 120 ticks
   bool found_sixteenth = false;
 
@@ -225,8 +221,7 @@ TEST_F(ArpeggioTest, EighthNoteSpeed) {
   const auto& track = gen.getSong().arpeggio();
   ASSERT_GT(track.notes().size(), 2u);
 
-  // Stride-2 check: even→even note spacing cancels swing offset,
-  // so the interval should be exactly 2× the expected duration.
+  // Stride-2 check: the interval should be exactly 2× the expected duration.
   Tick expected_duration = TICKS_PER_BEAT / 2;  // 240 ticks
   bool found_eighth = false;
 
@@ -911,8 +906,8 @@ TEST_F(ArpeggioTest, NoMinor2ndClashWithChordTrack) {
   EXPECT_LE(strong_beat_clash_count, 10)
       << "Too many strong-beat arpeggio-chord clashes: " << strong_beat_clash_count;
 
-  // Measured clash count: 25-75 (from swing-induced temporal overlaps and
-  // B section half-bar chord changes plus slash chord voice leading).
+  // Measured clash count: 25-75 (from B section half-bar chord changes plus
+  // slash chord voice leading).
   // Threshold set with margin for cross-platform and RNG state variation.
   // Increased to 75 after phrase contour and rhythm-melody coupling changes.
   EXPECT_LE(clash_count, 75) << "Too many arpeggio-chord minor 2nd/major 7th clashes: "
@@ -1030,13 +1025,12 @@ TEST_F(ArpeggioTest, PhraseEndSplitMatchesChordTrack) {
 }
 
 // ============================================================================
-// Swing timing tests
+// Arpeggio grid tests
 // ============================================================================
 
-TEST_F(ArpeggioTest, SwingShiftsUpbeatNotes) {
-  // CityPop has swing_amount=0.5 and style speed=Triplet (160 ticks).
-  // The style speed overrides the default ArpeggioParams.speed.
-  // Verify that odd-indexed notes are shifted forward from the grid.
+TEST_F(ArpeggioTest, TripletStyleStaysOnTheTripletGrid) {
+  // CityPop's style speed is Triplet (160 ticks) and overrides the default
+  // ArpeggioParams.speed.
   params_.mood = Mood::CityPop;
   params_.arpeggio.speed = ArpeggioSpeed::Auto;
   params_.arpeggio.sync_chord = true;
@@ -1048,69 +1042,17 @@ TEST_F(ArpeggioTest, SwingShiftsUpbeatNotes) {
   const auto& track = gen.getSong().arpeggio();
   ASSERT_GT(track.notes().size(), 4u);
 
-  // CityPop style uses a triplet grid. Swing applies to straight 8th/16th
-  // subdivisions only, so triplet events must keep their absolute grid.
+  // CityPop style uses a triplet grid, so every event stays on it.
   constexpr Tick TRIPLET = TICKS_PER_BEAT / 3;  // 160
   for (const auto& note : track.notes()) {
     if (note.start_tick >= TICKS_PER_BAR) break;
     EXPECT_EQ(note.start_tick % TRIPLET, 0u)
-        << "Triplet arpeggio must not receive straight-grid swing at tick " << note.start_tick;
+        << "Triplet arpeggio drifted off the triplet grid at tick " << note.start_tick;
   }
 }
 
-TEST_F(ArpeggioTest, IdolHyperRhythmSyncKeepsBlueprintSwing) {
-  params_.blueprint_id = 5;  // IdolHyper: RhythmSync with section swing_amount > 0
-  params_.mood = Mood::IdolPop;
-  params_.drums_enabled = true;
-  params_.seed = 42;
-
-  Generator gen;
-  gen.generate(params_);
-
-  const auto& track = gen.getSong().arpeggio();
-  ASSERT_GT(track.notes().size(), 4u);
-
-  const auto& sections = gen.getSong().arrangement().sections();
-  const Section* swung_chorus = nullptr;
-  for (const auto& sec : sections) {
-    if (sec.type == SectionType::Chorus && sec.swing_amount > 0.0f) {
-      swung_chorus = &sec;
-      break;
-    }
-  }
-  ASSERT_NE(swung_chorus, nullptr);
-
-  // Every onset sits where the shared swing grid puts a 16th at the section's
-  // effective swing, and some of them are off the straight grid.
-  const float section_swing =
-      calculateSwingAmount(swung_chorus->type, 0, swung_chorus->bars, swung_chorus->swing_amount);
-  const float swing = drums::getEffectiveDrumSwing(
-      drums::resolveSectionDrumGroove(params_.mood, GenerationParadigm::RhythmSync, section_swing),
-      section_swing);
-  ASSERT_GT(swing, 0.0f);
-  constexpr Tick kSixteenth = TICKS_PER_BEAT / 4;
-  std::set<Tick> grid_offsets;
-  for (Tick k = 0; k < 4; ++k) {
-    grid_offsets.insert(quantizeToSwingGrid(k * kSixteenth, swing, SwingGridResolution::Sixteenth));
-  }
-  bool found_swung_sixteenth = false;
-  size_t checked = 0;
-  for (const auto& note : track.notes()) {
-    if (note.start_tick < swung_chorus->start_tick || note.start_tick >= swung_chorus->endTick()) {
-      continue;
-    }
-    ++checked;
-    const Tick offset = note.start_tick % TICKS_PER_BEAT;
-    EXPECT_EQ(grid_offsets.count(offset), 1u) << "onset off the swing grid at " << note.start_tick;
-    found_swung_sixteenth = found_swung_sixteenth || offset % kSixteenth != 0;
-  }
-  ASSERT_GT(checked, 0u);
-  EXPECT_TRUE(found_swung_sixteenth)
-      << "IdolHyper RhythmSync arpeggio should keep section swing_amount";
-}
-
-TEST_F(ArpeggioTest, NoSwingProducesExactGrid) {
-  // A straight-groove mood keeps explicitly requested eighth notes on-grid.
+TEST_F(ArpeggioTest, EighthSpeedStaysOnTheEighthGrid) {
+  // Explicitly requested eighth notes stay on-grid.
   params_.mood = Mood::StraightPop;
   params_.arpeggio.speed = ArpeggioSpeed::Eighth;
   params_.arpeggio.sync_chord = true;
@@ -1122,8 +1064,8 @@ TEST_F(ArpeggioTest, NoSwingProducesExactGrid) {
   const auto& track = gen.getSong().arpeggio();
   ASSERT_GT(track.notes().size(), 4u);
 
-  // With no swing and 8th-note speed, every emitted onset stays on the
-  // absolute eighth-note grid. Density filtering may legitimately skip a slot,
+  // At 8th-note speed every emitted onset stays on the absolute eighth-note
+  // grid. Density filtering may legitimately skip a slot,
   // so consecutive spacing need not always be exactly one eighth note.
   constexpr Tick EIGHTH = TICKS_PER_BEAT / 2;  // 240
   size_t checked = 0;
@@ -1135,8 +1077,8 @@ TEST_F(ArpeggioTest, NoSwingProducesExactGrid) {
   EXPECT_GT(checked, 0u);
 }
 
-TEST_F(ArpeggioTest, StraightMoodHasExactGrid) {
-  // EnergeticDance has swing_amount=0.0, so every onset lands on the 16th grid.
+TEST_F(ArpeggioTest, EveryMoodPlaysSixteenthsOnTheSixteenthGrid) {
+  // Requested sixteenths land on the 16th grid in every mood.
   //
   // Grid alignment is the property, not the spacing between one onset and the
   // next: density filtering may skip a slot, which leaves the pair around it an
@@ -1144,25 +1086,27 @@ TEST_F(ArpeggioTest, StraightMoodHasExactGrid) {
   // test above says the same thing about its own grid. Measured over sixty
   // seeds, roughly one adjacent pair in sixty is a skipped slot while no onset
   // at all is off the grid, so asserting uniform spacing states how often a
-  // slot happens to be skipped near the start of the track -- which is not what
-  // swing_amount decides, and which changes with the seed.
+  // slot happens to be skipped near the start of the track, which changes with
+  // the seed.
   params_.arpeggio.speed = ArpeggioSpeed::Sixteenth;
   params_.arpeggio.sync_chord = true;
 
   constexpr Tick SIXTEENTH = TICKS_PER_BEAT / 4;  // 120
-  for (uint32_t seed : {300u, 301u, 302u, 303u}) {
-    params_.mood = Mood::EnergeticDance;
-    params_.seed = seed;
+  for (uint8_t mood = 0; mood < MOOD_COUNT; ++mood) {
+    for (uint32_t seed : {300u, 301u}) {
+      params_.mood = static_cast<Mood>(mood);
+      params_.seed = seed;
 
-    Generator gen;
-    gen.generate(params_);
+      Generator gen;
+      gen.generate(params_);
 
-    const auto& track = gen.getSong().arpeggio();
-    ASSERT_GT(track.notes().size(), 4u) << "seed " << seed;
-    for (const auto& note : track.notes()) {
-      EXPECT_EQ(note.start_tick % SIXTEENTH, 0u)
-          << "seed " << seed << ": swing_amount=0 arpeggio onset drifted off the 16th grid at tick "
-          << note.start_tick;
+      const auto& track = gen.getSong().arpeggio();
+      ASSERT_GT(track.notes().size(), 4u) << "mood " << int(mood) << " seed " << seed;
+      for (const auto& note : track.notes()) {
+        EXPECT_EQ(note.start_tick % SIXTEENTH, 0u)
+            << "mood " << int(mood) << " seed " << seed
+            << ": arpeggio onset drifted off the 16th grid at tick " << note.start_tick;
+      }
     }
   }
 }
@@ -1386,8 +1330,9 @@ TEST_F(ArpeggioTest, SectionSpeedOverridesPreserved) {
   // Test that mood-specific speed settings are preserved when density is high
   // (user-set or style-set speed should not be overridden)
 
-  // CityPop uses Triplet speed (style-specific)
+  // CityPop uses Triplet speed (style-specific); Auto lets the style decide.
   params_.mood = Mood::CityPop;
+  params_.arpeggio.speed = ArpeggioSpeed::Auto;
   params_.structure = StructurePattern::FullPop;
   params_.seed = 42;
 
@@ -1408,13 +1353,12 @@ TEST_F(ArpeggioTest, SectionSpeedOverridesPreserved) {
 
   if (!spacings.empty()) {
     // Triplet = TICKS_PER_BEAT / 3 = 160 ticks
-    // Stride-2 should be 2 * 160 = 320 (accounting for swing)
+    // Stride-2 should be 2 * 160 = 320
     constexpr Tick TRIPLET_STRIDE2 = (TICKS_PER_BEAT / 3) * 2;
 
     bool found_triplet = false;
     for (Tick spacing : spacings) {
-      // Allow tolerance for swing
-      if (std::abs(static_cast<int>(spacing) - static_cast<int>(TRIPLET_STRIDE2)) < 80) {
+      if (spacing == TRIPLET_STRIDE2) {
         found_triplet = true;
         break;
       }

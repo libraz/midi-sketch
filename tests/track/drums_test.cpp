@@ -731,17 +731,16 @@ TEST_F(DrumsTest, EuclideanDrumsIntegration_ConsistentWithSeed) {
 // ============================================================================
 
 TEST_F(DrumsTest, CityPopAndIdolPopHaveDifferentGroove) {
-  // CityPop should have stronger swing feel than IdolPop
-  // This tests that mood-dependent hi-hat swing factor affects output
+  // CityPop and IdolPop should produce different drum patterns
   Generator gen_city, gen_idol;
   params_.seed = 12345;
   params_.structure = StructurePattern::StandardPop;
 
-  // Generate with CityPop (stronger swing)
+  // Generate with CityPop
   params_.mood = Mood::CityPop;
   gen_city.generate(params_);
 
-  // Generate with IdolPop (lighter swing)
+  // Generate with IdolPop
   params_.mood = Mood::IdolPop;
   gen_idol.generate(params_);
 
@@ -774,7 +773,7 @@ TEST_F(DrumsTest, CityPopAndIdolPopHaveDifferentGroove) {
   }
 
   // Different moods produce different drum patterns
-  // This is a smoke test - the detailed swing behavior is tested in swing_control_test
+  // This is a smoke test
   EXPECT_TRUE(city_hh_offbeats.size() > 0 || idol_hh_offbeats.size() > 0 ||
               city_drums.notes().size() != idol_drums.notes().size())
       << "Different moods should produce different drum patterns";
@@ -1300,12 +1299,10 @@ TEST_F(DrumsTest, ChorusHandClapIsLayeredOnASnareAtTheSameTick) {
 /// Every velocity the auxiliary percussion writer gives @p voice over seeded bars and densities.
 std::vector<uint8_t> writtenPercussionVelocities(uint8_t voice) {
   const drums::PercussionConfig config{true, false, true, false};
-  const drums::GrooveGrid grid;
   std::vector<uint8_t> velocities;
   MidiTrack track;
   for (int bar = 0; bar < 64; ++bar) {
-    drums::generateAuxPercussionForBar(track, bar * TICKS_PER_BAR, config, DrumRole::Full, 120,
-                                       grid);
+    drums::generateAuxPercussionForBar(track, bar * TICKS_PER_BAR, config, DrumRole::Full, 120);
   }
   for (const auto& note : track.notes()) {
     if (note.note == voice) velocities.push_back(note.velocity);
@@ -1894,9 +1891,8 @@ TEST_F(DrumsTest, BridgeCrossStickDoesNotLayerFullSnare) {
   MidiTrack track;
   std::mt19937 rng(42);
 
-  const drums::GrooveGrid grid;
-  drums::BeatContext beat_ctx{TICKS_PER_BEAT, 1,  SectionType::Bridge, Mood::StraightPop, 120, 0, 8,
-                              grid,           rng};
+  drums::BeatContext beat_ctx{
+      TICKS_PER_BEAT, 1, SectionType::Bridge, Mood::StraightPop, 120, 0, 8, rng};
 
   drums::DrumSectionContext ctx;
   ctx.use_ride = true;
@@ -2122,110 +2118,6 @@ TEST_F(DrumsTest, LongDropLeadBridgeOpensItsTimekeepingIntoTheFinalBackbeat) {
                             return note.note == CRASH && note.start_tick == drop.start_tick;
                           }))
       << "The drop chorus should retain its entry crash";
-}
-
-TEST_F(DrumsTest, IdolHyperRhythmSyncUsesBlueprintSwing) {
-  params_.blueprint_id = 5;  // IdolHyper: RhythmSync with section swing_amount > 0
-  params_.mood = Mood::IdolPop;
-  params_.bpm = 160;
-  params_.humanize = false;
-
-  // A chorus whose drums follow a vocal figure note for note can lose its own
-  // swung offbeats, and about one song in eight loses them in every chorus, so
-  // the swing is looked for across every swung chorus of a few songs.
-  int swung_choruses = 0;
-  bool found_swung_offbeat = false;
-  for (uint32_t seed = 42; seed <= 46 && !found_swung_offbeat; ++seed) {
-    params_.seed = seed;
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& track = gen.getSong().drums();
-    const auto& sections = gen.getSong().arrangement().sections();
-    for (const auto& sec : sections) {
-      if (sec.type != SectionType::Chorus || sec.swing_amount <= 0.0f) {
-        continue;
-      }
-      ++swung_choruses;
-
-      // Ask the section's own grid where a straight 16th lands, then look for a
-      // note there.
-      const drums::GrooveGrid grid = drums::makeGrooveGrid(
-          sec, 0,
-          drums::resolveSectionDrumGroove(params_.mood, GenerationParadigm::RhythmSync,
-                                          sec.swing_amount));
-      const Tick swung_sixteenth = grid.resolve(grid.bar_start + TICK_SIXTEENTH) % TICKS_PER_BEAT;
-      ASSERT_NE(swung_sixteenth, TICK_SIXTEENTH)
-          << "IdolHyper RhythmSync should preserve blueprint swing instead of forcing Straight";
-
-      for (const auto& note : track.notes()) {
-        if (note.start_tick >= sec.start_tick && note.start_tick < sec.endTick() &&
-            note.start_tick % TICKS_PER_BEAT == swung_sixteenth) {
-          found_swung_offbeat = true;
-          break;
-        }
-      }
-    }
-  }
-
-  ASSERT_GT(swung_choruses, 0) << "IdolHyper should contain a swung Chorus section";
-  EXPECT_TRUE(found_swung_offbeat)
-      << "IdolHyper RhythmSync should preserve blueprint swing instead of forcing Straight";
-}
-
-TEST(DrumSwingConsistencyTest, AuxiliaryShakerUsesSharedSwingGrid) {
-  MidiTrack track;
-  const drums::PercussionConfig config{/*tambourine=*/false, /*shaker=*/true,
-                                       /*handclap=*/false, /*shaker_16th=*/true};
-
-  drums::GrooveGrid grid;
-  grid.groove = DrumGrooveFeel::Swing;
-  grid.swing_amount = 0.5f;
-  drums::generateAuxPercussionForBar(track, 0, config, DrumRole::Full, 120, grid);
-
-  bool found_first_swung_sixteenth = false;
-  bool found_swung_eighth = false;
-  for (const auto& note : track.notes()) {
-    if (note.note != drums::SHAKER) continue;
-    found_first_swung_sixteenth |= note.start_tick == TICK_SIXTEENTH + 20;
-    found_swung_eighth |= note.start_tick == TICK_EIGHTH + 40;
-  }
-  EXPECT_TRUE(found_first_swung_sixteenth);
-  EXPECT_TRUE(found_swung_eighth);
-}
-
-TEST(DrumSwingConsistencyTest, VocalSyncCallbackKicksUseSharedSwingGrid) {
-  Section chorus(SectionType::Chorus);
-  chorus.start_tick = 0;
-  chorus.bars = 1;
-  chorus.swing_amount = 0.5f;
-  chorus.track_mask = TrackMask::All;
-
-  Song song;
-  song.setArrangement(Arrangement({chorus}));
-
-  drums::DrumGenerationParams params{};
-  params.mood = Mood::IdolPop;
-  params.bpm = 160;
-  params.blueprint_id = 5;
-  params.composition_style = CompositionStyle::MelodyLead;
-  params.paradigm = GenerationParadigm::RhythmSync;
-
-  MidiTrack track;
-  std::mt19937 rng(42);
-  auto callback = [](MidiTrack& target, Tick bar_start, Tick, const Section&, std::mt19937&) {
-    drums::addDrumNote(target, bar_start + TICK_SIXTEENTH, TICK_EIGHTH, drums::BD);
-    return true;
-  };
-  drums::generateDrumsTrackImpl(track, song, params, rng, callback);
-
-  bool found_swung_callback_kick = false;
-  for (const auto& note : track.notes()) {
-    if (note.note == drums::BD && note.start_tick == TICK_SIXTEENTH + 20) {
-      found_swung_callback_kick = true;
-    }
-  }
-  EXPECT_TRUE(found_swung_callback_kick);
 }
 
 TEST_F(DrumsTest, RhythmSyncHiHatLevelVariesBySection) {
@@ -2986,11 +2878,6 @@ TEST_F(DrumsTest, RhythmLockVocalSyncKeepsKickAnchors) {
 
 namespace {
 
-/// Kit pieces that place their onsets on the shared beat grid.
-const std::set<uint8_t> kGridVoices = {
-    drums::BD,  drums::SD,   drums::SIDESTICK,  drums::CHH,    drums::FHH,
-    drums::OHH, drums::RIDE, drums::TAMBOURINE, drums::SHAKER, drums::HANDCLAP};
-
 /// @brief Generate one section on its own and return the drum track.
 MidiTrack generateSectionDrums(const Section& section, Mood mood, GenerationParadigm paradigm,
                                uint8_t blueprint_id, uint32_t seed, uint8_t drum_style_hint = 0) {
@@ -3014,7 +2901,7 @@ MidiTrack generateSectionDrums(const Section& section, Mood mood, GenerationPara
 }  // namespace
 
 TEST(DrumGridTest, NoKitNoteOutlastsTheArrangement) {
-  // Every blueprint: each has its own grid, and a late one moves the last bar's notes.
+  // Every blueprint ends its kit inside the arrangement.
   for (uint8_t blueprint_id = 0; blueprint_id < getProductionBlueprintCount(); ++blueprint_id) {
     SongConfig config = createDefaultSongConfig(3);
     config.blueprint_id = blueprint_id;
@@ -3195,104 +3082,6 @@ TEST(DrumGrooveGridTest, MelodyDrivenKeepsTheStyleKickGrid) {
   }
 }
 
-TEST(DrumGrooveGridTest, EveryVoicePlacesOnsetsOnTheSectionGrid) {
-  // A swung section resolves each subdivision to one tick. Whichever kit piece
-  // places a note there, it lands on that tick and no other. The Synth style
-  // puts the hi-hat on 16ths, so the densest timekeeping is included.
-  const uint8_t kSynthStyleHint = static_cast<uint8_t>(DrumStyle::Synth) + 1;
-
-  for (Mood mood : {Mood::CityPop, Mood::RnBNeoSoul, Mood::Lofi, Mood::Ballad}) {
-    for (float swing : {0.35f, 0.5f, 0.7f}) {
-      Section chorus(SectionType::Chorus);
-      chorus.name = "Chorus";
-      chorus.start_tick = 0;
-      chorus.bars = 4;
-      chorus.track_mask = TrackMask::Drums;
-      chorus.swing_amount = swing;
-
-      const MidiTrack track = generateSectionDrums(chorus, mood, GenerationParadigm::Traditional, 0,
-                                                   42, kSynthStyleHint);
-      ASSERT_FALSE(track.notes().empty());
-
-      drums::GrooveGrid grid = drums::makeGrooveGrid(
-          chorus, 0, drums::resolveSectionDrumGroove(mood, GenerationParadigm::Traditional, swing));
-
-      std::set<Tick> allowed;
-      for (Tick nominal = 0; nominal < TICKS_PER_BEAT; nominal += TICK_SIXTEENTH) {
-        allowed.insert(grid.resolve(grid.bar_start + nominal) % TICKS_PER_BEAT);
-      }
-
-      for (const auto& note : track.notes()) {
-        if (kGridVoices.count(note.note) == 0) continue;
-        EXPECT_NE(allowed.find(note.start_tick % TICKS_PER_BEAT), allowed.end())
-            << "Drum note " << static_cast<int>(note.note) << " at tick " << note.start_tick
-            << " is off the section grid (mood " << static_cast<int>(mood) << ", swing " << swing
-            << ")";
-      }
-    }
-  }
-}
-
-TEST(DrumGrooveGridTest, TransitionFillSharesTheGridWithTheHiHat) {
-  // The fill's snare and the hi-hat name the same off-beat, so a swung section
-  // has to give them the same tick.
-  auto makeSection = [](SectionType type, const char* name, Tick start) {
-    Section section(type);
-    section.name = name;
-    section.start_tick = start;
-    section.bars = 4;
-    section.track_mask = TrackMask::Drums;
-    section.swing_amount = 0.5f;
-    return section;
-  };
-
-  // Two chorus entries: the first keeps its fill, the last takes the break.
-  const Section verse = makeSection(SectionType::B, "B", 0);
-  Song song;
-  song.setArrangement(
-      Arrangement({verse, makeSection(SectionType::Chorus, "Chorus", 4 * TICKS_PER_BAR),
-                   makeSection(SectionType::B, "B", 8 * TICKS_PER_BAR),
-                   makeSection(SectionType::Chorus, "Chorus", 12 * TICKS_PER_BAR)}));
-
-  drums::DrumGenerationParams params{};
-  params.mood = Mood::CityPop;
-  params.bpm = 120;
-  params.blueprint_id = 0;
-  params.composition_style = CompositionStyle::MelodyLead;
-  params.paradigm = GenerationParadigm::Traditional;
-
-  std::mt19937 rng(7);
-  MidiTrack track;
-  drums::generateDrumsTrackImpl(track, song, params, rng);
-
-  drums::GrooveGrid grid = drums::makeGrooveGrid(
-      verse, verse.bars - 1,
-      drums::resolveSectionDrumGroove(params.mood, params.paradigm, verse.swing_amount));
-  const Tick swung_offbeat = grid.resolve(grid.bar_start + TICK_EIGHTH) % TICKS_PER_BEAT;
-  ASSERT_NE(swung_offbeat, TICK_EIGHTH) << "This section must actually swing for the test to bite";
-
-  // A fill subdivides down to 16ths, so the grid offsets it may name are the
-  // four the grid itself produces inside a beat.
-  std::set<Tick> grid_offsets;
-  for (Tick step = 0; step < TICKS_PER_BEAT; step += TICK_SIXTEENTH) {
-    grid_offsets.insert(grid.resolve(grid.bar_start + step) % TICKS_PER_BEAT);
-  }
-
-  const Tick fill_bar_start = verse.endTick() - TICKS_PER_BAR;
-  int checked = 0;
-  for (const auto& note : track.notes()) {
-    if (note.start_tick < fill_bar_start || note.start_tick >= verse.endTick()) continue;
-    if (note.note != SNARE) continue;
-    const Tick offset = note.start_tick % TICKS_PER_BEAT;
-    if (offset == 0) continue;
-    ++checked;
-    EXPECT_EQ(grid_offsets.count(offset), 1u)
-        << "Fill snare at " << note.start_tick << " (offset " << offset
-        << ") ignores the section grid; the swung eighth is " << swung_offbeat;
-  }
-  EXPECT_GT(checked, 0) << "The fill should place off-beat snares to check";
-}
-
 // ============================================================================
 // Section Density Arc
 // ============================================================================
@@ -3440,15 +3229,8 @@ TEST(DrumSnarePlacementTest, NoSnareOnTheEAndASixteenthsOutsideFills) {
   Song song;
   song.setArrangement(Arrangement(sections));
 
-  // Half-width of the window around the nominal "e" (120) and "a" (360) that
-  // swing can move a sixteenth within.
-  constexpr Tick kWindow = 60;
   auto on_e_or_a = [](Tick in_beat) {
-    constexpr Tick kE = TICKS_PER_BEAT / 4;
-    constexpr Tick kA = 3 * TICKS_PER_BEAT / 4;
-    const bool near_e = in_beat + kWindow >= kE && in_beat <= kE + kWindow;
-    const bool near_a = in_beat + kWindow >= kA && in_beat <= kA + kWindow;
-    return near_e || near_a;
+    return in_beat == TICKS_PER_BEAT / 4 || in_beat == 3 * TICKS_PER_BEAT / 4;
   };
 
   int snares_checked = 0;
@@ -3546,68 +3328,6 @@ TEST(DrumFillCoverageTest, EveryFilledBeatCarriesAnOnset) {
       EXPECT_GT(onsets, 0) << "Seed " << seed << ": beat " << static_cast<int>(beat + 1)
                            << " of the transition bar is silent";
     }
-  }
-}
-
-// ============================================================================
-// Rhythm Section Grid
-// ============================================================================
-
-TEST_F(DrumsTest, BassResolvesItsOffBeatsOnTheKitGrid) {
-  // Swing belongs to the arrangement, so the bass reads it from
-  // the same grid the kit does. In a section whose grid moves an off-beat away
-  // from its straight tick, no bass onset may remain on the straight tick.
-  for (Mood mood : {Mood::Lofi, Mood::RnBNeoSoul, Mood::Nostalgic, Mood::Ballad, Mood::CityPop}) {
-    params_.mood = mood;
-    params_.seed = 7;
-    params_.structure = StructurePattern::StandardPop;
-
-    Generator gen;
-    gen.generate(params_);
-
-    const auto& sections = gen.getSong().arrangement().sections();
-    const auto& bass = gen.getSong().bass();
-    int checked_sections = 0;
-    int on_grid_onsets = 0;
-
-    for (const auto& section : sections) {
-      // Outro re-derives its swing bar by bar, so one grid does not describe it.
-      if (section.type == SectionType::Outro) continue;
-
-      const drums::GrooveGrid grid = drums::makeGrooveGrid(
-          section, 0,
-          drums::resolveSectionDrumGroove(params_.mood, params_.paradigm, section.swing_amount));
-
-      std::set<Tick> straight;
-      std::set<Tick> resolved;
-      for (Tick nominal = TICK_SIXTEENTH; nominal < TICKS_PER_BEAT; nominal += TICK_SIXTEENTH) {
-        const Tick played = grid.resolve(grid.bar_start + nominal) % TICKS_PER_BEAT;
-        if (played != nominal) {
-          straight.insert(nominal);
-        }
-        resolved.insert(played);
-      }
-      if (straight.empty()) continue;  // This section does not swing
-      ++checked_sections;
-
-      for (const auto& note : bass.notes()) {
-        if (note.start_tick < section.start_tick || note.start_tick >= section.endTick()) {
-          continue;
-        }
-        const Tick offset = note.start_tick % TICKS_PER_BEAT;
-        EXPECT_EQ(straight.find(offset), straight.end())
-            << "Mood " << static_cast<int>(mood) << ": bass note at " << note.start_tick
-            << " sits on the straight off-beat while the kit grid moved it";
-        if (resolved.count(offset) > 0 && offset != 0) {
-          ++on_grid_onsets;
-        }
-      }
-    }
-
-    EXPECT_GT(checked_sections, 0)
-        << "Mood " << static_cast<int>(mood) << " produced no swung section to check";
-    EXPECT_GT(on_grid_onsets, 0) << "Mood " << static_cast<int>(mood)
-                                 << ": no bass onset landed on a swung subdivision";
   }
 }
 
@@ -3908,13 +3628,11 @@ bool isSubtleFill(FillType fill) {
 }  // namespace
 
 TEST(FillGeneratorContentTest, FullBarFillHasContentOnFirstTwoBeats) {
-  const GrooveGrid grid;
-
   for (FillType fill : allFillTypes()) {
     if (isSubtleFill(fill)) continue;
     MidiTrack track;
-    generateFill(track, grid, 0, 0, fill, 100);
-    generateFill(track, grid, TICKS_PER_BEAT, 1, fill, 100);
+    generateFill(track, 0, 0, fill, 100);
+    generateFill(track, TICKS_PER_BEAT, 1, fill, 100);
 
     int beat0_notes = 0;
     int beat1_notes = 0;
@@ -3934,15 +3652,14 @@ TEST(FillGeneratorContentTest, FullBarFillHasContentOnFirstTwoBeats) {
 }
 
 TEST(FillGeneratorContentTest, SubtleFillsWriteNothingOnTheFirstTwoBeats) {
-  const GrooveGrid grid;
   int subtle_types = 0;
 
   for (FillType fill : allFillTypes()) {
     if (!isSubtleFill(fill)) continue;
     ++subtle_types;
     MidiTrack track;
-    EXPECT_FALSE(generateFill(track, grid, 0, 0, fill, 100)) << static_cast<int>(fill);
-    EXPECT_FALSE(generateFill(track, grid, TICKS_PER_BEAT, 1, fill, 100)) << static_cast<int>(fill);
+    EXPECT_FALSE(generateFill(track, 0, 0, fill, 100)) << static_cast<int>(fill);
+    EXPECT_FALSE(generateFill(track, TICKS_PER_BEAT, 1, fill, 100)) << static_cast<int>(fill);
     EXPECT_TRUE(track.notes().empty())
         << "Subtle fill " << static_cast<int>(fill) << " wrote strokes it did not choose";
   }
@@ -3952,13 +3669,12 @@ TEST(FillGeneratorContentTest, SubtleFillsWriteNothingOnTheFirstTwoBeats) {
 TEST(FillGeneratorContentTest, ReportedFillMaterialMatchesWhatWasWritten) {
   // The caller decides whether a beat needs the ordinary pattern by trusting
   // this return value, so it has to agree with the track exactly.
-  const GrooveGrid grid;
 
   for (FillType fill : allFillTypes()) {
     for (uint8_t beat = 0; beat < 4; ++beat) {
       MidiTrack track;
       const Tick beat_tick = beat * TICKS_PER_BEAT;
-      const bool reported = generateFill(track, grid, beat_tick, beat, fill, 100);
+      const bool reported = generateFill(track, beat_tick, beat, fill, 100);
       EXPECT_EQ(reported, !track.notes().empty())
           << "Fill type " << static_cast<int>(fill) << " misreports beat "
           << static_cast<int>(beat + 1);
@@ -3969,13 +3685,12 @@ TEST(FillGeneratorContentTest, ReportedFillMaterialMatchesWhatWasWritten) {
 TEST(FillGeneratorContentTest, NoFillWritesAGraceStroke) {
   // Fills are written figures: every stroke sits inside its own beat and lasts
   // at least a sixteenth, so no flam or drag grace precedes a stroke.
-  const GrooveGrid grid;
 
   for (FillType fill : allFillTypes()) {
     for (uint8_t beat = 0; beat < 4; ++beat) {
       MidiTrack track;
       const Tick beat_tick = TICKS_PER_BAR + beat * TICKS_PER_BEAT;
-      generateFill(track, grid, beat_tick, beat, fill, 100);
+      generateFill(track, beat_tick, beat, fill, 100);
       for (const auto& note : track.notes()) {
         EXPECT_GE(note.start_tick, beat_tick)
             << "Fill type " << static_cast<int>(fill) << " beat " << static_cast<int>(beat + 1);
@@ -3991,7 +3706,6 @@ TEST(FillGeneratorContentTest, NoFillWritesAGraceStroke) {
 TEST(FillGeneratorContentTest, FillKickTakesOverTheKickAlreadyOnItsTick) {
   // Another writer's kick on a fill's tick is replaced rather than doubled,
   // however loud it was, and the beat still counts as filled.
-  const GrooveGrid grid;
   constexpr uint8_t kLoud = 127;
   constexpr Tick kMarker = 1;
   int replaced = 0;
@@ -4004,7 +3718,7 @@ TEST(FillGeneratorContentTest, FillKickTakesOverTheKickAlreadyOnItsTick) {
         track.addNote(NoteEventBuilder::create(tick, kMarker, drums::BD, kLoud));
       }
       const size_t placed = track.notes().size();
-      const bool reported = generateFill(track, grid, beat_tick, beat, fill, 100);
+      const bool reported = generateFill(track, beat_tick, beat, fill, 100);
 
       std::map<Tick, int> kicks;
       for (const auto& note : track.notes()) {
@@ -4032,10 +3746,9 @@ TEST(FillGeneratorContentTest, FillKickTakesOverTheKickAlreadyOnItsTick) {
 TEST(FillGeneratorContentTest, HalfTimeFillCarriesTheFinalBeat) {
   // A one-beat fill window lands on beat 4, so a fill type that only speaks on
   // beat 3 would leave the bar handed to the next section silent there.
-  const GrooveGrid grid;
   MidiTrack track;
 
-  EXPECT_TRUE(generateFill(track, grid, 3 * TICKS_PER_BEAT, 3, FillType::HalfTimeFill, 100));
+  EXPECT_TRUE(generateFill(track, 3 * TICKS_PER_BEAT, 3, FillType::HalfTimeFill, 100));
 
   int notes_on_final_beat = 0;
   for (const auto& note : track.notes()) {
@@ -4048,8 +3761,7 @@ TEST(FillGeneratorContentTest, HalfTimeFillCarriesTheFinalBeat) {
 
 TEST(FillGeneratorContentTest, SimpleCrashIncludesCrashCymbal) {
   MidiTrack track;
-  const GrooveGrid grid;
-  generateFill(track, grid, 3 * TICKS_PER_BEAT, 3, FillType::SimpleCrash, 100);
+  generateFill(track, 3 * TICKS_PER_BEAT, 3, FillType::SimpleCrash, 100);
 
   bool has_kick = false;
   bool has_crash = false;

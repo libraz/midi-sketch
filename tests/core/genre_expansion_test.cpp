@@ -32,10 +32,6 @@ TEST_F(GenreMoodTest, RnBNeoSoulMoodExists) {
   EXPECT_GE(bpm, 85);
   EXPECT_LE(bpm, 100);
 
-  // Should have heavy swing (Shuffle groove feel)
-  DrumGrooveFeel groove = getMoodDrumGrooveFeel(Mood::RnBNeoSoul);
-  EXPECT_EQ(groove, DrumGrooveFeel::Shuffle);
-
   // Bass genre should be RnB
   BassGenre bass_genre = getMoodBassGenre(Mood::RnBNeoSoul);
   EXPECT_EQ(bass_genre, BassGenre::RnB);
@@ -57,10 +53,6 @@ TEST_F(GenreMoodTest, LatinPopMoodExists) {
   // Bass genre should be Latin (tresillo pattern)
   BassGenre bass_genre = getMoodBassGenre(Mood::LatinPop);
   EXPECT_EQ(bass_genre, BassGenre::Latin);
-
-  // Latin should have straight groove (not swing)
-  DrumGrooveFeel groove = getMoodDrumGrooveFeel(Mood::LatinPop);
-  EXPECT_EQ(groove, DrumGrooveFeel::Straight);
 }
 
 // Test Trap mood (ID 22)
@@ -79,10 +71,6 @@ TEST_F(GenreMoodTest, TrapMoodExists) {
   // Bass genre should be Trap808
   BassGenre bass_genre = getMoodBassGenre(Mood::Trap);
   EXPECT_EQ(bass_genre, BassGenre::Trap808);
-
-  // Trap should have straight groove (tight electronic)
-  DrumGrooveFeel groove = getMoodDrumGrooveFeel(Mood::Trap);
-  EXPECT_EQ(groove, DrumGrooveFeel::Straight);
 }
 
 // Test Lo-fi mood (ID 23)
@@ -93,10 +81,6 @@ TEST_F(GenreMoodTest, LofiMoodExists) {
   uint16_t bpm = getMoodDefaultBpm(Mood::Lofi);
   EXPECT_GE(bpm, 70);
   EXPECT_LE(bpm, 90);
-
-  // Should have heavy swing (Shuffle)
-  DrumGrooveFeel groove = getMoodDrumGrooveFeel(Mood::Lofi);
-  EXPECT_EQ(groove, DrumGrooveFeel::Shuffle);
 
   // Drum style should be Sparse (laid-back)
   DrumStyle style = getMoodDrumStyle(Mood::Lofi);

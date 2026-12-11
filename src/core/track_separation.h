@@ -24,7 +24,6 @@
 #define MIDISKETCH_CORE_TRACK_SEPARATION_H
 
 #include <cstdint>
-#include <functional>
 #include <vector>
 
 #include "core/section_types.h"
@@ -61,11 +60,9 @@ void separateMotifFromBass(MidiTrack& motif, const MidiTrack& vocal, const MidiT
 /// @brief Lift guitar notes that have descended into the bass register.
 ///
 /// A role question, so it is asked of the bass note that owns the guitar
-/// onset: the one sounding where the rhythm section plays that onset. The tail
-/// of the note before it and a note entering later are not asked.
-/// @param bass_grid Played tick of a written tick on the grid the bass is on
-void separateGuitarFromBass(MidiTrack& guitar, const MidiTrack& bass, IHarmonyContext& harmony,
-                            const std::function<Tick(Tick)>& bass_grid);
+/// onset: the one sounding at that onset. The tail of the note before it and a
+/// note entering later are not asked.
+void separateGuitarFromBass(MidiTrack& guitar, const MidiTrack& bass, IHarmonyContext& harmony);
 
 /// @brief Give the RhythmLock bass its drive back on the sections that need it.
 void strengthenRhythmLockBassDrive(MidiTrack& bass, const std::vector<Section>& sections);

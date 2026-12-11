@@ -42,15 +42,6 @@ enum class DrumStyle : uint8_t {
   Latin         // Latin - dembow rhythm (characteristic kick-snare pattern)
 };
 
-// Drum groove feel for hi-hat timing
-// Swing delays off-beat notes by ~33% of the subdivision (triplet feel)
-// Shuffle delays by ~50% (heavy swing)
-enum class DrumGrooveFeel : uint8_t {
-  Straight,  // Default - even timing
-  Swing,     // Triplet swing (~33% delay on off-beats) - ballad, jazz, city pop
-  Shuffle    // Heavy shuffle (~50% delay) - blues, some rock
-};
-
 // ============================================================================
 // Bass Genre System
 // ============================================================================
@@ -154,11 +145,6 @@ std::optional<uint8_t> findChordProgressionByName(const std::string& name);
 // @param mood Mood preset
 // @returns DrumStyle category
 DrumStyle getMoodDrumStyle(Mood mood);
-
-// Returns the drum groove feel for a given mood.
-// @param mood Mood preset
-// @returns DrumGrooveFeel (Straight, Swing, or Shuffle)
-DrumGrooveFeel getMoodDrumGrooveFeel(Mood mood);
 
 // Returns the bass genre for a given mood.
 // @param mood Mood preset

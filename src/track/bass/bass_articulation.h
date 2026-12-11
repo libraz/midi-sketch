@@ -17,7 +17,6 @@
 #define MIDISKETCH_TRACK_BASS_BASS_ARTICULATION_H
 
 #include <cstdint>
-#include <functional>
 #include <vector>
 
 #include "core/timing_constants.h"
@@ -26,7 +25,6 @@
 namespace midisketch {
 
 class MidiTrack;
-class IHarmonyContext;
 
 /// @brief Bass articulation style affecting gate length.
 enum class BassArticulation : uint8_t {
@@ -90,19 +88,6 @@ void applyBassArticulation(MidiTrack& track, BassPattern pattern, Mood mood);
 void applyBassArticulationBySection(MidiTrack& track,
                                     const std::vector<BassSectionPattern>& section_patterns,
                                     BassPattern fallback_pattern, Mood mood);
-
-/// @brief Move bass notes onto the rhythm section's grid.
-///
-/// The grid changes the space a note has before the next onset, and the note
-/// keeps its written share of it. The last onset's space runs to the
-/// arrangement's end. A release that would land later than it was written is
-/// held to what the other tracks leave safe, and never earlier than written.
-/// @param notes Notes written on the straight grid; start and duration are updated
-/// @param resolve Played tick for a written onset
-/// @param harmony Registered state of the other tracks
-/// @param arrangement_end Tick the arrangement ends on
-void placeBassOnGrid(std::vector<NoteEvent>& notes, const std::function<Tick(Tick)>& resolve,
-                     const IHarmonyContext& harmony, Tick arrangement_end);
 
 }  // namespace midisketch
 

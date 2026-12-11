@@ -61,10 +61,9 @@ struct DrumGenerationParams {
 ///
 /// Every quantity that decides how many events a section plays, and where in
 /// the bar they land, is resolved here once. Beat processors read this context
-/// and never re-derive groove, feel or density on their own.
+/// and never re-derive feel or density on their own.
 struct DrumSectionContext {
   DrumStyle style = DrumStyle::Standard;
-  DrumGrooveFeel groove = DrumGrooveFeel::Swing;
   float density_scale = 1.0f;  ///< Note-density scale from the section density percent
   bool add_crash_accent;
   bool use_ride;
