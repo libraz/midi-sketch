@@ -27,7 +27,6 @@
 namespace midisketch {
 
 using melody::getHookRhythmPatterns;
-using melody::getRhythmUnit;
 using melody::HookRhythmPattern;
 using melody::selectHookRhythmPatternIndex;
 
@@ -308,11 +307,9 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
       // NOTE: applyConsecutiveSameNoteConstraint moved after selectBestCandidate
       // to ensure the final pitch (after collision avoidance) is checked
 
-      // Get duration from rhythm pattern (in eighths, convert to ticks)
-      // Use rhythm grid from template for triplet support
+      // The pattern counts plain eighths on either grid, as the phrase writer's rhythm does.
       uint8_t eighths = rhythm_pattern.durations[i];
-      Tick eighth_unit = getRhythmUnit(tmpl.rhythm_grid, true);
-      Tick note_duration = static_cast<Tick>(eighths) * eighth_unit;
+      Tick note_duration = static_cast<Tick>(eighths) * TICK_EIGHTH;
 
       // ABSOLUTE CONSTRAINT: Ensure pitch is on scale (prevents chromatic notes)
       pitch = snapToNearestScaleTone(pitch, ctx.key_offset);
@@ -505,14 +502,13 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
   // NOTE: sabi_tick_advances stores the pattern durations for grid-aligned timing.
   if (!hook_cache_.pitches_cached && ctx.section_type == SectionType::Chorus &&
       result.notes.size() >= 8) {
-    Tick eighth_unit = getRhythmUnit(tmpl.rhythm_grid, true);
     for (size_t i = 0; i < 8 && i < result.notes.size(); ++i) {
       hook_cache_.sabi_pitches[i] = result.notes[i].note;
       hook_cache_.sabi_durations[i] = result.notes[i].duration;
       // Store the pattern duration for grid-aligned tick advancement
       size_t pattern_idx = i % contour_limit;
       hook_cache_.sabi_tick_advances[i] =
-          static_cast<Tick>(rhythm_pattern.durations[pattern_idx]) * eighth_unit;
+          static_cast<Tick>(rhythm_pattern.durations[pattern_idx]) * TICK_EIGHTH;
     }
     hook_cache_.pitches_cached = true;
     hook_cache_.rhythm_cached = true;

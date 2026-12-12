@@ -2206,6 +2206,38 @@ TEST(MelodyDesignerTest, HookCarriesItsTemplatesTernaryGrid) {
   }
 }
 
+// The hook writer counts plain eighths as the phrase writer does, so a hook
+// from a ternary template is written at the binary template's lengths.
+TEST(MelodyDesignerTest, HookKeepsTheBinaryLengthOnATernaryTemplate) {
+  MelodyTemplate ternary = getTemplate(MelodyTemplateId::DownResolve);
+  ASSERT_EQ(ternary.rhythm_grid, RhythmGrid::Ternary);
+  MelodyTemplate binary = ternary;
+  binary.rhythm_grid = RhythmGrid::Binary;
+
+  auto ctx = createTestContext();
+  ctx.section_type = SectionType::Chorus;
+  HarmonyContext harmony;
+
+  for (uint32_t seed = 1; seed <= 4; ++seed) {
+    MelodyDesigner ternary_designer;
+    MelodyDesigner binary_designer;
+    std::mt19937 ternary_rng(seed);
+    std::mt19937 binary_rng(seed);
+    const auto on_ternary =
+        ternary_designer.generateHook(ternary, 0, ctx.section_end, ctx, -1, harmony, ternary_rng);
+    const auto on_binary =
+        binary_designer.generateHook(binary, 0, ctx.section_end, ctx, -1, harmony, binary_rng);
+    ASSERT_FALSE(on_binary.notes.empty()) << "seed " << seed;
+    ASSERT_EQ(on_ternary.notes.size(), on_binary.notes.size()) << "seed " << seed;
+    for (size_t idx = 0; idx < on_binary.notes.size(); ++idx) {
+      EXPECT_EQ(on_ternary.notes[idx].start_tick, on_binary.notes[idx].start_tick)
+          << "seed " << seed << " note " << idx;
+      EXPECT_EQ(on_ternary.notes[idx].duration, on_binary.notes[idx].duration)
+          << "seed " << seed << " note " << idx;
+    }
+  }
+}
+
 TEST(MelodyDesignerTest, BinaryTemplateGeneratesNotes) {
   // PlateauTalk template uses Binary rhythm grid
   MelodyDesigner designer;

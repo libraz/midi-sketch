@@ -579,17 +579,6 @@ Tick getPlannedBreathDuration(SectionType section, Mood mood, VocalStylePreset v
   return getBreathDuration(section, mood, 0.0f, 0, nullptr, vocal_style, bpm);
 }
 
-Tick getRhythmUnit(RhythmGrid grid, bool is_eighth) {
-  switch (grid) {
-    case RhythmGrid::Ternary:
-      return is_eighth ? TICK_EIGHTH_TRIPLET : TICK_QUARTER_TRIPLET;
-    case RhythmGrid::Hybrid:
-    case RhythmGrid::Binary:
-    default:
-      return is_eighth ? TICK_EIGHTH : TICK_QUARTER;
-  }
-}
-
 bool isAvoidNoteWithChord(int pitch_pc, const ChordTones& chord_tones, int root_pc) {
   for (int ct : chord_tones) {
     int interval = std::abs(pitch_pc - ct);
