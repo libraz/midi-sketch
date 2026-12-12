@@ -2473,6 +2473,47 @@ TEST(HookRepetitionTest, BetrayalOnAReplayLeavesTheChantRunAlone) {
   EXPECT_EQ(designer.hookRepetitionCount(), 3);
 }
 
+TEST(HookRepetitionTest, AReplayedPitchVariationIsOneTheVocalWalkKeeps) {
+  // The walk that resolves the restated chorus snaps an illegal pitch back onto a
+  // chord tone, so a variation written as one never sounds. The replay takes
+  // only pitches the walk would keep, read with the walk's own neighbourhood.
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 4, 7});
+  const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::RunUpTarget);
+  ASSERT_EQ(tmpl.betrayal_threshold, 3);
+
+  // A stepwise line falling onto a long downbeat C: its varied last note has no
+  // step to leave by, and the leap into the middle note's variation has none to arrive by.
+  const uint8_t line[] = {72, 71, 69, 67, 65, 64, 62, 60};
+  std::vector<NoteEvent> original;
+  for (size_t i = 0; i < 7; ++i) {
+    original.push_back(
+        NoteEventTestHelper::create(static_cast<Tick>(i) * TICK_EIGHTH, TICK_EIGHTH, line[i], 90));
+  }
+  original.push_back(NoteEventTestHelper::create(TICKS_PER_BAR, TICK_HALF, line[7], 90));
+
+  int varied = 0;
+  for (uint32_t seed = 1; seed <= 40; ++seed) {
+    MelodyDesigner designer;
+    std::mt19937 rng(seed);
+    for (int occurrence = 0; occurrence < 3; ++occurrence) {
+      std::vector<NoteEvent> replayed = original;
+      designer.replayHookOccurrence(tmpl, replayed, harmony, rng, 55, 79);
+      for (size_t i = 0; i < replayed.size(); ++i) {
+        if (replayed[i].note == original[i].note) continue;
+        ++varied;
+        EXPECT_NE(melody::classifyVocalTone(harmony, replayed[i].note,
+                                            melody::adjacentNeighborhood(replayed, i, replayed)),
+                  melody::ToneLegality::Illegal)
+            << "seed " << seed << " note " << i << " pitch " << int(replayed[i].note);
+      }
+    }
+  }
+  EXPECT_GT(varied, 0) << "no pitch variation was written, so nothing was exercised";
+}
+
 MelodyDesigner::SectionContext pickupContext(const SectionTransition& transition) {
   MelodyDesigner::SectionContext ctx;
   ctx.section_type = SectionType::B;

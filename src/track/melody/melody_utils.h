@@ -224,6 +224,18 @@ MelodicNeighborhood neighborhoodAt(const std::vector<NoteEvent>& line, size_t in
 /// so a run whose first note was refused is refused whole rather than restarted at the next note.
 void readSameNoteRun(const std::vector<NoteEvent>& line, size_t index, MelodicNeighborhood& n);
 
+/// @brief The surroundings of `line[index]` read from its immediate neighbours.
+///
+/// The reading of the vocal walk that can repair a refused note only by snapping it: a
+/// rearticulated unison is not merged into one held note. Any pass that wants its pitch kept by
+/// that walk asks with this neighbourhood. The same-pitch run is read from `run_line`.
+///
+/// @param line Notes of the one part, sorted by start tick
+/// @param index Position of the note being asked about
+/// @param run_line The line the same-pitch run is read from
+MelodicNeighborhood adjacentNeighborhood(const std::vector<NoteEvent>& line, size_t index,
+                                         const std::vector<NoteEvent>& run_line);
+
 /// @brief Classify a vocal pitch against the chord sounding at its tick.
 ///
 /// This is the single legality rule for the vocal line. Every pass that can

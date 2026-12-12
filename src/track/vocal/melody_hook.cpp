@@ -85,7 +85,7 @@ bool MelodyDesigner::replayHookOccurrence(const MelodyTemplate& tmpl, std::vecto
     // A chant run the cached head carries is the hook itself; the betrayal
     // varies only the notes around it.
     if (notes[i].is_syllabic_subdivision) continue;
-    [[maybe_unused]] const uint8_t old_pitch = notes[i].note;
+    const uint8_t old_pitch = notes[i].note;
     int new_pitch = std::clamp(static_cast<int>(pitches[i]), static_cast<int>(vocal_low),
                                static_cast<int>(vocal_high));
     auto candidates =
@@ -96,7 +96,24 @@ bool MelodyDesigner::replayHookOccurrence(const MelodyTemplate& tmpl, std::vecto
       // missed variation; taking the pitch anyway is an unverified mover, and
       // every clash that has ever reached the output came from one of those.
       continue;
-    } else {
+    }
+    if (new_pitch != old_pitch) {
+      // The walk that resolves the restated chorus snaps an illegal pitch back
+      // onto a chord tone, so a varied pitch is taken only where that walk,
+      // reading the same neighbourhood, would keep it.
+      std::vector<NoteEvent> line = notes;
+      line[i].duration = durations[i];
+      candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                                      [&](const PitchCandidate& c) {
+                                        line[i].note = c.pitch;
+                                        return melody::classifyVocalTone(
+                                                   harmony, c.pitch,
+                                                   melody::adjacentNeighborhood(line, i, line)) ==
+                                               melody::ToneLegality::Illegal;
+                                      }),
+                       candidates.end());
+    }
+    if (!candidates.empty()) {
       PitchSelectionHints hints;
       if (i > 0) {
         hints.prev_pitch = static_cast<int8_t>(notes[i - 1].note);

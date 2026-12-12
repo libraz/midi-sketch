@@ -273,6 +273,24 @@ void readSameNoteRun(const std::vector<NoteEvent>& line, size_t index, MelodicNe
   n.run_pitch = line[index].note;
 }
 
+MelodicNeighborhood adjacentNeighborhood(const std::vector<NoteEvent>& line, size_t index,
+                                         const std::vector<NoteEvent>& run_line) {
+  MelodicNeighborhood n;
+  if (index >= line.size()) return n;
+  const NoteEvent& note = line[index];
+  n.start = note.start_tick;
+  n.duration = note.duration;
+  readSameNoteRun(run_line, index, n);
+  if (index > 0) n.prev_pitch = line[index - 1].note;
+  if (index + 1 < line.size()) {
+    const Tick end = note.start_tick + note.duration;
+    n.next_pitch = line[index + 1].note;
+    n.next_start = line[index + 1].start_tick;
+    n.gap_to_next = line[index + 1].start_tick > end ? line[index + 1].start_tick - end : Tick{0};
+  }
+  return n;
+}
+
 namespace {
 
 // tension_usage the colour weights below were calibrated at (the preset default).

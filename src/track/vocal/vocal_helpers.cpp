@@ -842,18 +842,8 @@ void applyCollisionAvoidanceWithIntervalConstraint(std::vector<NoteEvent>& notes
     // changes per hundred notes further from the target in every category that
     // has more than one reference song. The grammar this site can enforce is
     // bounded by the repair it can make.
-    melody::MelodicNeighborhood neighborhood;
-    neighborhood.start = note.start_tick;
-    neighborhood.duration = note.duration;
-    melody::readSameNoteRun(written_line, i, neighborhood);
-    if (i > 0) neighborhood.prev_pitch = notes[i - 1].note;
-    if (i + 1 < notes.size()) {
-      Tick cur_end = note.start_tick + note.duration;
-      neighborhood.next_pitch = notes[i + 1].note;
-      neighborhood.next_start = notes[i + 1].start_tick;
-      neighborhood.gap_to_next =
-          notes[i + 1].start_tick > cur_end ? notes[i + 1].start_tick - cur_end : Tick{0};
-    }
+    const melody::MelodicNeighborhood neighborhood =
+        melody::adjacentNeighborhood(notes, i, written_line);
     const melody::ToneLegality legality =
         melody::classifyVocalTone(harmony, safe_pitch, neighborhood);
     const bool accented_dissonance = legality == melody::ToneLegality::Appoggiatura ||
