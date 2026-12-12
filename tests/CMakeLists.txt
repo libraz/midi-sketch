@@ -182,5 +182,10 @@ target_link_libraries(midisketch_tests PRIVATE
   midisketch_lib
   GTest::gtest_main
 )
+# Tests that read a file from the source tree locate it from here, not from the
+# working directory or a __FILE__ the generator may have made relative.
+target_compile_definitions(midisketch_tests PRIVATE
+  MIDISKETCH_SOURCE_ROOT="${PROJECT_SOURCE_DIR}"
+)
 
 gtest_discover_tests(midisketch_tests)

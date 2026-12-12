@@ -132,8 +132,8 @@ std::string exportChordDegreeTable() {
 }
 
 TEST(ChordDegreeTableTest, AnalyzerTableIsTheExportOfThisOne) {
-  const auto path = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
-                    "scripts/music_analyzer/chord_degrees.json";
+  const auto path =
+      std::filesystem::path(MIDISKETCH_SOURCE_ROOT) / "scripts/music_analyzer/chord_degrees.json";
   std::ifstream file(path);
   ASSERT_TRUE(file.is_open()) << path;
   std::stringstream contents;

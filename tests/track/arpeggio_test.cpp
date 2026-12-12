@@ -373,8 +373,7 @@ TEST_F(ArpeggioTest, LowVocalCeilingKeepsShimmerRegisterAvailable) {
 
 TEST_F(ArpeggioTest, GeneratorDoesNotBypassCollisionChecks) {
   const auto source_path =
-      std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
-      "src/track/generators/arpeggio.cpp";
+      std::filesystem::path(MIDISKETCH_SOURCE_ROOT) / "src/track/generators/arpeggio.cpp";
   std::ifstream source(source_path);
   ASSERT_TRUE(source.is_open());
 
