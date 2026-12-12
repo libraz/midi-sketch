@@ -347,6 +347,27 @@ bool doublesVocalPitchClass(const ICollisionDetector& harmony, uint8_t pitch, Ti
   return nearest_double - static_cast<int>(pitch) < kMinVocalOctaveSeparation;
 }
 
+Tick undoubledEnd(const ICollisionDetector& harmony, uint8_t pitch, Tick start, Tick own_end,
+                  Tick proposed_end) {
+  if (proposed_end <= own_end) return proposed_end;
+  auto doubles = [&](Tick end) {
+    return doublesVocalPitchClass(harmony, pitch, start, end - start, end);
+  };
+  if (!doubles(proposed_end)) return proposed_end;
+  if (doubles(own_end)) return own_end;
+  Tick clear = own_end;
+  Tick doubled = proposed_end;
+  while (doubled - clear > 1) {
+    const Tick mid = clear + (doubled - clear) / 2;
+    if (doubles(mid)) {
+      doubled = mid;
+    } else {
+      clear = mid;
+    }
+  }
+  return clear;
+}
+
 // ============================================================================
 // Main API
 // ============================================================================

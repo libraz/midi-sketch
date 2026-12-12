@@ -9,6 +9,7 @@
 #include <iterator>
 #include <vector>
 
+#include "core/harmony_context.h"
 #include "core/midi_track.h"
 #include "core/post_processor.h"
 #include "core/section_types.h"
@@ -256,6 +257,28 @@ TEST(ExitPatternTest, SustainStopsShortOfTheVocalsOwnPitch) {
   EXPECT_EQ(track.notes()[0].duration, TICKS_PER_BEAT / 2)
       << "an extension must not reach the vocal's own pitch";
   EXPECT_GT(track.notes()[1].duration, TICKS_PER_BEAT / 2);
+}
+
+// The bass asks the doubling rule its writers ask, an octave included, not only
+// the unison.
+TEST(ExitPatternTest, BassSustainStopsWhereAVocalDoublingWouldBegin) {
+  constexpr uint8_t kBars = 4;
+  constexpr Tick kSectionEnd = kBars * TICKS_PER_BAR;
+  constexpr Tick kLastBar = kSectionEnd - TICKS_PER_BAR;
+  constexpr Tick kVocalEntry = TICKS_PER_BEAT * 2;
+  for (uint8_t vocal_pitch : {uint8_t{60}, uint8_t{64}}) {  // C4 doubles C3; E4 does not
+    HarmonyContext harmony;
+    harmony.registerNote(kLastBar + kVocalEntry, TICKS_PER_BEAT, vocal_pitch, TrackRole::Vocal);
+    MidiTrack track;
+    track.addNote(NoteEventBuilder::create(kLastBar, TICK_EIGHTH, 48, 100));
+    Section section = makeSection(SectionType::B, kBars, 0, ExitPattern::Sustain);
+
+    PostProcessor::applyExitPattern(track, section, &harmony, TrackRole::Bass);
+
+    ASSERT_EQ(track.notes().size(), 1u);
+    EXPECT_EQ(track.notes()[0].duration, vocal_pitch == 60 ? kVocalEntry : TICKS_PER_BAR)
+        << "vocal pitch " << static_cast<int>(vocal_pitch);
+  }
 }
 
 TEST(ExitPatternTest, SustainDoesNotAffectNotesBeforeLastBar) {

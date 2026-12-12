@@ -30,10 +30,11 @@ namespace midisketch {
 
 namespace {
 
-/// Roles whose notes must not come to sound the vocal's own pitch.
+/// Roles whose notes must not come to sound the vocal's own pitch. The bass is
+/// held to the wider doubling rule instead (see doublesVocalPitchClass).
 bool avoidsVocalUnison(TrackRole role) {
   return role == TrackRole::Chord || role == TrackRole::Motif || role == TrackRole::Arpeggio ||
-         role == TrackRole::Guitar || role == TrackRole::Bass;
+         role == TrackRole::Guitar;
 }
 
 /// Pull an extension's end back to just before the vocal first sounds the note's
@@ -153,10 +154,16 @@ void PostProcessor::applyExitSustain(std::vector<NoteEvent>& notes, Tick section
           new_duration = safe_end - note->start_tick;
         }
       }
-      new_duration = clampExtensionBeforeVocalUnison(
-                         harmony, track_role, note->note, note->start_tick,
-                         note->start_tick + note->duration, note->start_tick + new_duration) -
-                     note->start_tick;
+      const Tick own_end = note->start_tick + note->duration;
+      const Tick proposed_end = note->start_tick + new_duration;
+      // The bass asks the doubling rule its writers ask; a unison is a doubling at
+      // zero octaves.
+      const Tick end =
+          (harmony != nullptr && track_role == TrackRole::Bass)
+              ? undoubledEnd(*harmony, note->note, note->start_tick, own_end, proposed_end)
+              : clampExtensionBeforeVocalUnison(harmony, track_role, note->note, note->start_tick,
+                                                own_end, proposed_end);
+      new_duration = end - note->start_tick;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       if (new_duration != note->duration) {
         note->addTransformStep(TransformStepType::PostProcessDuration, 0, 0, 1, 0);

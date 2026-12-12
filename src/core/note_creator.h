@@ -178,6 +178,24 @@ bool doublesVocalPitchClass(const ICollisionDetector& harmony, uint8_t pitch, Ti
                             Tick duration, Tick next_onset);
 
 /**
+ * @brief Latest end up to @p proposed_end at which a lengthened note still does
+ * not double the vocal (see doublesVocalPitchClass).
+ *
+ * A note that already doubles at its own end keeps that end: the extension is
+ * refused, the note is never shortened. Once a vocal note carrying the pitch
+ * class enters the span it stays in it as the span grows, so the answer is
+ * found by bisection.
+ *
+ * @param harmony Collision detector, queried for the vocal's register
+ * @param pitch MIDI pitch of the note being lengthened
+ * @param start Note start tick
+ * @param own_end The note's end before the extension
+ * @param proposed_end The end the extension asks for
+ */
+Tick undoubledEnd(const ICollisionDetector& harmony, uint8_t pitch, Tick start, Tick own_end,
+                  Tick proposed_end);
+
+/**
  * @brief Get safe pitch candidates for a desired pitch.
  *
  * Returns multiple candidate pitches ranked by preference. Tracks can
