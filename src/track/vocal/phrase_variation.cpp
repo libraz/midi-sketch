@@ -33,20 +33,19 @@ PhraseVariation selectPhraseVariation(int reuse_index, int exact_run, bool opens
   // Select from safe variations only.
   // Exclude: TailSwap (direction destruction), SlightRush (wrong beat emphasis),
   // MicroRhythmChange (too random), SlurMerge (articulation loss),
-  // RepeatNoteSimplify (rhythm motif destruction).
+  // RepeatNoteSimplify (rhythm motif destruction), BreathRestInsert (the
+  // planner owns the breath before a phrase end).
   constexpr PhraseVariation kSafeVariations[] = {
-      PhraseVariation::LastNoteShift,     // Subtle ending variation
-      PhraseVariation::LastNoteLong,      // Dramatic ending extension
-      PhraseVariation::BreathRestInsert,  // Writes nothing (the planner owns the breath)
-      PhraseVariation::LateOnset,         // Anticipation rest at start
-      PhraseVariation::EchoRepeat         // Echo effect at ending
+      PhraseVariation::LastNoteShift,  // Subtle ending variation
+      PhraseVariation::LastNoteLong,   // Dramatic ending extension
+      PhraseVariation::LateOnset,      // Anticipation rest at start
+      PhraseVariation::EchoRepeat      // Echo effect at ending
   };
   constexpr size_t kSafeCount = sizeof(kSafeVariations) / sizeof(kSafeVariations[0]);
   // A phrase that opens on its hook keeps its first onset on the downbeat.
   if (opens_on_hook) {
     constexpr PhraseVariation kHookSafeVariations[] = {
-        PhraseVariation::LastNoteShift, PhraseVariation::LastNoteLong,
-        PhraseVariation::BreathRestInsert, PhraseVariation::EchoRepeat};
+        PhraseVariation::LastNoteShift, PhraseVariation::LastNoteLong, PhraseVariation::EchoRepeat};
     constexpr size_t kHookSafeCount = sizeof(kHookSafeVariations) / sizeof(kHookSafeVariations[0]);
     return kHookSafeVariations[rng() % kHookSafeCount];
   }
@@ -111,15 +110,6 @@ void applyPhraseVariation(std::vector<NoteEvent>& notes, PhraseVariation variati
       break;
     }
 
-    case PhraseVariation::BreathRestInsert: {
-      // The breath before a phrase end is the planner's, at a grid length, so
-      // this writes nothing. Its draw stays so the dice after it do not move.
-      if (notes.size() >= 2) {
-        rng_util::rollRange(rng, static_cast<int>(TICK_32ND), static_cast<int>(TICK_SIXTEENTH));
-      }
-      break;
-    }
-
     case PhraseVariation::LateOnset: {
       // Insert 16th note rest at phrase start by shifting first note later.
       // This creates the Japanese "tame" anticipation effect.
@@ -166,6 +156,7 @@ void applyPhraseVariation(std::vector<NoteEvent>& notes, PhraseVariation variati
     case PhraseVariation::TailSwap:
     case PhraseVariation::SlightRush:
     case PhraseVariation::MicroRhythmChange:
+    case PhraseVariation::BreathRestInsert:
     case PhraseVariation::SlurMerge:
     case PhraseVariation::RepeatNoteSimplify:
     case PhraseVariation::Exact:

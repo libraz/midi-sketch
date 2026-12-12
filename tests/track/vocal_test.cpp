@@ -3191,6 +3191,22 @@ TEST(PhraseVariationNewTypes, NewVariationsAppearInSelection) {
       << "EchoRepeat should be selectable";
 }
 
+TEST(PhraseVariationNewTypes, DeprecatedVariationsAreNeverSelected) {
+  // A deprecated variation writes nothing, so picking one is an unvaried
+  // restatement that still breaks the exact run.
+  const std::set<PhraseVariation> deprecated = {
+      PhraseVariation::TailSwap,          PhraseVariation::SlightRush,
+      PhraseVariation::MicroRhythmChange, PhraseVariation::BreathRestInsert,
+      PhraseVariation::SlurMerge,         PhraseVariation::RepeatNoteSimplify};
+  for (bool opens_on_hook : {false, true}) {
+    for (int seed = 0; seed < 5000; ++seed) {
+      std::mt19937 rng(seed);
+      const PhraseVariation var = selectPhraseVariation(3, kMaxExactRun, opens_on_hook, rng);
+      EXPECT_EQ(deprecated.count(var), 0u) << "seed=" << seed << " hook=" << opens_on_hook;
+    }
+  }
+}
+
 TEST(PhraseVariationNewTypes, VariationTypeCountMatchesEnum) {
   // Verify kVariationTypeCount matches the actual number of non-Exact values
   EXPECT_EQ(kVariationTypeCount, 10);

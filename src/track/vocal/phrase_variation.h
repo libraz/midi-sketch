@@ -21,8 +21,7 @@ namespace midisketch {
 /// Phrase variation types for repeated phrase interest.
 ///
 /// @note Only safe variations are selected by selectPhraseVariation():
-/// - LastNoteShift, LastNoteLong, BreathRestInsert,
-///   LateOnset, EchoRepeat (preserves melody identity)
+/// - LastNoteShift, LastNoteLong, LateOnset, EchoRepeat (preserves melody identity)
 ///
 /// Deprecated variations (not selected, kept for compatibility):
 /// - TailSwap: destroys melodic direction
@@ -30,6 +29,7 @@ namespace midisketch {
 /// - MicroRhythmChange: too random, sounds unnatural
 /// - SlurMerge: destroys intentional articulation
 /// - RepeatNoteSimplify: destroys rhythm motifs
+/// - BreathRestInsert: the planner owns the breath before a phrase end
 enum class PhraseVariation : uint8_t {
   Exact,               ///< No change - use original phrase
   LastNoteShift,       ///< Shift last note by scale degree (common ending variation)
@@ -37,7 +37,7 @@ enum class PhraseVariation : uint8_t {
   TailSwap,            ///< [Deprecated] Swap last two notes
   SlightRush,          ///< [Deprecated] Earlier timing on weak beats
   MicroRhythmChange,   ///< [Deprecated] Subtle timing variation
-  BreathRestInsert,    ///< Writes nothing; the planner owns the breath before a phrase end
+  BreathRestInsert,    ///< [Deprecated] Breath before the phrase end (the planner's)
   SlurMerge,           ///< [Deprecated] Merge short notes into longer
   RepeatNoteSimplify,  ///< [Deprecated] Reduce repeated notes
   LateOnset,           ///< Insert 16th note rest at phrase start (tame effect)
