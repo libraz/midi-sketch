@@ -389,6 +389,7 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
 
       NoteEvent hook_note = createNoteWithoutHarmony(current_tick, final_duration,
                                                      static_cast<uint8_t>(pitch), kVocalVelocity);
+      hook_note.ternary_grid = tmpl.rhythm_grid == RhythmGrid::Ternary;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
       hook_note.prov_source = static_cast<uint8_t>(NoteSource::Hook);
       hook_note.prov_chord_degree = note_chord_degree;

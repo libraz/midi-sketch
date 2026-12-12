@@ -2139,12 +2139,10 @@ TEST(MelodyDesignerTest, TernaryTemplateGeneratesNotes) {
   EXPECT_GT(notes.size(), 0u) << "Ternary template should generate notes";
 }
 
-// A Ternary grid shortens what is written and moves nothing: a note the binary
-// grid writes a beat long is two thirds of a beat on the same onset.
-TEST(MelodyDesignerTest, TernaryGridWritesTwoThirdsOfTheBinaryLength) {
-  EXPECT_EQ(melody::getRhythmUnit(RhythmGrid::Ternary, true) * 3,
-            melody::getRhythmUnit(RhythmGrid::Binary, true) * 2);
-
+// A Ternary grid keeps the written length and moves nothing: the rhythm's
+// lengths count plain eighths on either grid, and the notes carry the grid as a
+// fact for the passes after them.
+TEST(MelodyDesignerTest, TernaryGridKeepsTheBinaryLength) {
   MelodyTemplate ternary = getTemplate(MelodyTemplateId::DownResolve);
   ASSERT_EQ(ternary.rhythm_grid, RhythmGrid::Ternary);
   MelodyTemplate binary = ternary;
@@ -2153,11 +2151,6 @@ TEST(MelodyDesignerTest, TernaryGridWritesTwoThirdsOfTheBinaryLength) {
   auto ctx = createTestContext();
   ctx.section_type = SectionType::B;
   HarmonyContext harmony;
-
-  // The gate keeps between 95 % and all of a written length.
-  constexpr Tick kBeatLow = TICK_QUARTER * 95 / 100;
-  constexpr Tick kTwoThirds = TICK_QUARTER * 2 / 3;
-  constexpr Tick kTwoThirdsLow = kTwoThirds * 95 / 100;
 
   int beat_long = 0;
   for (uint32_t seed = 1; seed <= 10; ++seed) {
@@ -2176,13 +2169,41 @@ TEST(MelodyDesignerTest, TernaryGridWritesTwoThirdsOfTheBinaryLength) {
       const NoteEvent& written = on_binary.notes[idx];
       const NoteEvent& crisp = on_ternary.notes[idx];
       EXPECT_EQ(written.start_tick, crisp.start_tick) << "seed " << seed << " note " << idx;
-      if (written.duration < kBeatLow || written.duration > TICK_QUARTER) continue;
-      ++beat_long;
-      EXPECT_GE(crisp.duration, kTwoThirdsLow) << "seed " << seed << " note " << idx;
-      EXPECT_LE(crisp.duration, kTwoThirds) << "seed " << seed << " note " << idx;
+      EXPECT_EQ(written.duration, crisp.duration) << "seed " << seed << " note " << idx;
+      EXPECT_FALSE(written.ternary_grid) << "seed " << seed << " note " << idx;
+      EXPECT_TRUE(crisp.ternary_grid) << "seed " << seed << " note " << idx;
+      if (written.duration == TICK_QUARTER) ++beat_long;
     }
   }
   EXPECT_GT(beat_long, 0) << "no beat-long note was written on the binary grid";
+}
+
+// A hook written from a ternary template carries the grid as the phrase writer's
+// notes do, so the subdivider leaves it whole on either writer.
+TEST(MelodyDesignerTest, HookCarriesItsTemplatesTernaryGrid) {
+  MelodyTemplate ternary = getTemplate(MelodyTemplateId::DownResolve);
+  ASSERT_EQ(ternary.rhythm_grid, RhythmGrid::Ternary);
+  MelodyTemplate binary = ternary;
+  binary.rhythm_grid = RhythmGrid::Binary;
+
+  auto ctx = createTestContext();
+  ctx.section_type = SectionType::Chorus;
+  HarmonyContext harmony;
+
+  for (uint32_t seed = 1; seed <= 4; ++seed) {
+    MelodyDesigner ternary_designer;
+    MelodyDesigner binary_designer;
+    std::mt19937 ternary_rng(seed);
+    std::mt19937 binary_rng(seed);
+    const auto on_ternary =
+        ternary_designer.generateHook(ternary, 0, ctx.section_end, ctx, -1, harmony, ternary_rng);
+    const auto on_binary =
+        binary_designer.generateHook(binary, 0, ctx.section_end, ctx, -1, harmony, binary_rng);
+    ASSERT_FALSE(on_ternary.notes.empty()) << "seed " << seed;
+    ASSERT_FALSE(on_binary.notes.empty()) << "seed " << seed;
+    for (const auto& note : on_ternary.notes) EXPECT_TRUE(note.ternary_grid) << "seed " << seed;
+    for (const auto& note : on_binary.notes) EXPECT_FALSE(note.ternary_grid) << "seed " << seed;
+  }
 }
 
 TEST(MelodyDesignerTest, BinaryTemplateGeneratesNotes) {

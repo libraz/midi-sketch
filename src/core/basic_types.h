@@ -240,8 +240,8 @@ struct NoteEvent {
   uint8_t velocity;                              ///< MIDI velocity (0-127)
   bool is_syllabic_subdivision = false;          ///< Intentional lyric syllable rearticulation
   PhraseClose phrase_close = PhraseClose::None;  ///< The phrase this note closes (vocal only)
-  bool ends_word_group =
-      false;  ///< Vocal: written as the last mora of a word group, not a phrase end
+  bool ends_word_group = false;  ///< Vocal: last mora of a word group, not a phrase end
+  bool ternary_grid = false;     ///< Vocal: written on a ternary-grid template
 
 #ifdef MIDISKETCH_NOTE_PROVENANCE
   // === Provenance tracking for debugging ===

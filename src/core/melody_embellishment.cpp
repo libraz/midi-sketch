@@ -206,10 +206,13 @@ EmbellishmentConfig MelodicEmbellisher::getConfigForMood(Mood mood) {
 
 namespace {
 
-/// The parts a skeleton note became keep its written facts: a word group ends
-/// on the last of them.
+/// The parts a skeleton note became keep its written facts: all of them share
+/// its grid, and a word group ends on the last of them.
 void carryWrittenFacts(const NoteEvent& source, std::vector<NoteEvent>& result, size_t begin) {
-  for (size_t k = begin; k < result.size(); ++k) result[k].ends_word_group = false;
+  for (size_t k = begin; k < result.size(); ++k) {
+    result[k].ends_word_group = false;
+    result[k].ternary_grid = source.ternary_grid;
+  }
   if (begin < result.size()) result.back().ends_word_group = source.ends_word_group;
 }
 

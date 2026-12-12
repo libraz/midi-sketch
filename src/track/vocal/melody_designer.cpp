@@ -47,7 +47,6 @@ using melody::getBaseBreathDuration;
 using melody::getBreathDuration;
 using melody::getDirectionBiasForContour;
 using melody::getMotifWeightForSection;
-using melody::getRhythmUnit;
 using melody::LeapResolutionState;
 using melody::LockedRhythmContext;
 // Free functions (formerly wrapped by MelodyDesigner methods)
@@ -156,8 +155,9 @@ std::vector<NoteEvent> subdivideSyllabic(const std::vector<NoteEvent>& notes, fl
       continue;
     }
 
-    // A word's last syllable is one syllable, so it is not re-articulated.
-    if (note.ends_word_group) {
+    // A word's last syllable is one syllable, and a note written for a ternary
+    // template is not cut into sixteenths, a binary figure; neither is re-articulated.
+    if (note.ends_word_group || note.ternary_grid) {
       result.push_back(note);
       continue;
     }
@@ -1231,12 +1231,10 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
       if (result.direction_inertia < 0) result.direction_inertia++;
     }
 
-    // Calculate duration from rhythm eighths field
-    // This preserves short note durations regardless of quantized positions
-    // (note_start already calculated above)
-    // Use rhythm grid from template for triplet support
-    Tick eighth_unit = getRhythmUnit(tmpl.rhythm_grid, true);
-    Tick note_duration = static_cast<Tick>(rn.eighths * eighth_unit);
+    // Duration from the rhythm's eighths field, which preserves short notes
+    // regardless of quantized positions. The field counts plain eighths on
+    // either grid, so a ternary template moves no onset and changes no length.
+    Tick note_duration = static_cast<Tick>(rn.eighths * TICK_EIGHTH);
 
     // Cap to gap if next note is closer to prevent overlap
     if (i + 1 < rhythm.size()) {
@@ -1375,6 +1373,7 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
     NoteEvent note = createNoteWithoutHarmony(note_start, note_duration,
                                               static_cast<uint8_t>(new_pitch), kVocalVelocity);
     note.ends_word_group = rn.ends_word_group;
+    note.ternary_grid = tmpl.rhythm_grid == RhythmGrid::Ternary;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     note.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
     note.prov_chord_degree = note_chord_degree;
