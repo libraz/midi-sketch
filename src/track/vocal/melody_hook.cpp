@@ -61,6 +61,9 @@ bool MelodyDesigner::replayHookOccurrence(const MelodyTemplate& tmpl, std::vecto
     return false;
   }
 
+  // This varies the restated chorus's opening, which returnChorusHead copies to
+  // the midpoint: the chorus states its varied head twice, against the unvaried
+  // head of the choruses before it.
   const HookBetrayal betrayal = selectBetrayal(1, rng);
   if (betrayal == HookBetrayal::None) {
     return false;
@@ -421,7 +424,10 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
   // =========================================================================
   // Vary only the statements the threshold fell on. The statements before it
   // are the repetition the variation is heard against; changing them too would
-  // leave nothing for the change to be a change from.
+  // leave nothing for the change to be a change from. In a chorus the threshold
+  // usually falls on a statement at the midpoint, which returnChorusHead later
+  // overwrites with the head, so the variation heard between choruses is the
+  // one replayHookOccurrence writes on a restated chorus's head.
   for (const auto& statement : betrayed) {
     std::vector<int8_t> pitches;
     std::vector<Tick> durations;

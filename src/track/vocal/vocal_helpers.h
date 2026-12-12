@@ -202,6 +202,9 @@ void restateChorusHead(std::vector<NoteEvent>& notes, Tick section_start, uint8_
  * bar that alone holds the chorus's highest note. A midpoint that does not
  * begin a hook-and-answer pair (a twelve-bar chorus) is not returned to at all.
  *
+ * The head wins over a hook variation written in a returned bar. A variation of
+ * the head itself (a restated chorus's replayed hook) is copied with it.
+ *
  * Runs after the last pass that moves a vocal note. restateChorusHead only
  * seeds the midpoint for the passes in between.
  *
