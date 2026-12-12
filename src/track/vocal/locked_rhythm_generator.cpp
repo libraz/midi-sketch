@@ -303,9 +303,9 @@ std::vector<NoteEvent> generateLockedRhythmCandidate(
     // matches the minimum perceptible breath, letting note and breath share a
     // one-beat span evenly at fast tempos.
     Tick min_singable = kMinPhraseEndTicks;
-    Tick duration = computeNoteDuration(is_last_note, is_phrase_end, tick, section_end, next_onset,
-                                        available_span, breath_duration, phrase_end_min,
-                                        min_singable);
+    Tick duration =
+        computeNoteDuration(is_last_note, is_phrase_end, tick, section_end, next_onset,
+                            available_span, breath_duration, phrase_end_min, min_singable);
 
     // Update melodic state (direction inertia, same-pitch streak)
     updateMelodicState(state, safe_pitch);

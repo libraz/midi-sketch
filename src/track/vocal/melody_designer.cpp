@@ -1245,8 +1245,8 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
     // At fast tempos, use BPM-scaled minimum (~400ms) instead of fixed quarter note
     if (is_phrase_end) {
       constexpr float kMinPhraseEndSeconds = 0.4f;
-      Tick bpm_phrase_end_min =
-          ceilToSixteenth(static_cast<Tick>(kMinPhraseEndSeconds * ctx.bpm * TICKS_PER_BEAT / 60.0f));
+      Tick bpm_phrase_end_min = ceilToSixteenth(
+          static_cast<Tick>(kMinPhraseEndSeconds * ctx.bpm * TICKS_PER_BEAT / 60.0f));
       Tick phrase_end_min = std::max(static_cast<Tick>(TICK_QUARTER), bpm_phrase_end_min);
       note_duration = std::max(note_duration, phrase_end_min);
     }

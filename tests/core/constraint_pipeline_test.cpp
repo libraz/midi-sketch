@@ -2,8 +2,8 @@
  * @file constraint_pipeline_test.cpp
  * @brief Tests for melody constraint pipeline functions.
  *
- * Tests clampToChordBoundary, clampToPhraseBoundary, findChordToneInDirection, applyAllDurationConstraints,
- * absorbShortFinalNote.
+ * Tests clampToChordBoundary, clampToPhraseBoundary, findChordToneInDirection,
+ * applyAllDurationConstraints, absorbShortFinalNote.
  */
 
 #include "track/melody/constraint_pipeline.h"

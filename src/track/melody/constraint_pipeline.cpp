@@ -131,8 +131,7 @@ bool absorbShortFinalNote(std::vector<NoteEvent>& notes, const IHarmonyContext& 
 }
 
 Tick applyAllDurationConstraints(Tick note_start, Tick note_duration,
-                                 const IHarmonyContext& harmony, Tick phrase_end,
-                                 uint8_t pitch) {
+                                 const IHarmonyContext& harmony, Tick phrase_end, uint8_t pitch) {
   // Clamp to chord boundary (pitch-aware)
   Tick duration = clampToChordBoundary(note_start, note_duration, harmony, pitch);
 
