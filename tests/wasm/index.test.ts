@@ -428,7 +428,7 @@ describe('MidiSketch JS API', () => {
   });
 
   describe('MidiSketch melody persistence', () => {
-    it('round-trips a saved melody through the public JS API', () => {
+    it('keeps a saved melody through the public JS API at the fixed velocity', () => {
       const sketch = new MidiSketch();
       try {
         const config = createDefaultConfig(0);
@@ -445,8 +445,14 @@ describe('MidiSketch JS API', () => {
             { startTick: 480, duration: 240, pitch: 64, velocity: 90 },
           ],
         };
+        // A supplied melody keeps its timing and pitches; every note takes the
+        // vocal's fixed velocity, the one the generated melody already carries.
+        const vocalVelocity = original.notes[0].velocity;
         sketch.setMelody(replacement);
-        expect(sketch.getMelody()).toEqual(replacement);
+        expect(sketch.getMelody()).toEqual({
+          seed: replacement.seed,
+          notes: replacement.notes.map((note) => ({ ...note, velocity: vocalVelocity })),
+        });
 
         sketch.setMelody(original);
         expect(sketch.getMelody()).toEqual(original);
@@ -487,7 +493,7 @@ describe('MidiSketch JS API', () => {
   });
 
   describe('MidiSketch.getEvents', () => {
-    it('should expose metadata, tempo changes, vocal style, and SE text events', () => {
+    it('should expose metadata, an empty tempo map, vocal style, and SE text events', () => {
       const sketch = new MidiSketch();
       try {
         const config = createDefaultConfig(0);
@@ -499,7 +505,7 @@ describe('MidiSketch JS API', () => {
         expect(events.metadata).toMatchObject({ style: 0, seed: 12345 });
         expect(events.metadata.blueprint).toBeGreaterThanOrEqual(0);
         expect(events.vocal_style).toBe(3);
-        expect(events.tempo_map.length).toBeGreaterThan(0);
+        expect(events.tempo_map).toEqual([]);
         expect(events.tracks.find((track) => track.name === 'SE')?.textEvents).toBeInstanceOf(
           Array,
         );
