@@ -996,6 +996,13 @@ void applyBassMicrovariation(MidiTrack& track, Tick bar_start, IHarmonyContext& 
     } else if (down_ok) {
       new_pitch = static_cast<uint8_t>(down);
     }
+    // With one direction in range there is no other octave to take, so a jump
+    // that would land under the vocal's own pitch class is not made.
+    if (!(up_ok && down_ok) && new_pitch != original_pitch &&
+        doublesVocalPitchClass(harmony, new_pitch, note_start, note_duration,
+                               note_start + note_duration)) {
+      return;
+    }
 
     editor.moveTo(target_idx, new_pitch, TransformStepType::OctaveAdjust,
                   static_cast<int8_t>(new_pitch > original_pitch ? 12 : -12), 0);
@@ -1034,6 +1041,12 @@ void applyBassMicrovariation(MidiTrack& track, Tick bar_start, IHarmonyContext& 
       // states it a semitone under the chord's own third.
       if (contradictsAlteredChordTone(cand % 12, current_degree, current_chord_pcs)) continue;
       if (hasTritoneWithChord(cand % 12, current_chord_pcs)) continue;
+      // An approach a plain octave or two under the melody is the vocal's
+      // shadow, not a lead-in; the next candidate in order is taken instead.
+      if (doublesVocalPitchClass(harmony, static_cast<uint8_t>(cand), target.start_tick,
+                                 target.duration, target.start_tick + target.duration)) {
+        continue;
+      }
       // The note may already sit on the highest-priority approach pitch; that
       // is the approach, so stop rather than search past it.
       if (static_cast<int>(target.note) == cand) break;

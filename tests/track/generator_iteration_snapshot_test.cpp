@@ -346,7 +346,7 @@ TEST_F(GeneratorIterationSnapshotTest, NoteCountsAreStable) {
 TEST(GeneratorMidiGoldenTest, FixedBlueprintsMatchNormalizedMidiSha256) {
   constexpr std::array<const char*, 10> kExpectedHashes = {
       "c50010988df4a9e0a192ed7733f0e6425d1f72832713b285c1983f0c1527897f",
-      "547c6393239164c1ebac36fe4aec5a3d2263c6465e8c5dbd33de3bf0b1f17867",
+      "909be1da377118c3ffed68df17371a9b21e285b675cf4b61ed5507178c9efbc3",
       "8605c9f81bc92b42247016b119aa81377e66634429f6b179bc6b8aef740ed304",
       "185e0b3d876be052c6e28a1b8cb7452584b749ce18765fbc721e3d071a4cd8da",
       "6d0333efc65a7635dfaff513a24844a492f0c5948262a8c017b1d0edb7117673",

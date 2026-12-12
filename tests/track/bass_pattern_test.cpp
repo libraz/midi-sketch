@@ -222,6 +222,70 @@ TEST(BassMicrovariationTest, OctaveJumpDoesNotLandUnderTheVocalsOwnPitchClass) {
   EXPECT_GT(jumps, 0) << "no octave jump occurred, so the property was never asked";
 }
 
+// Bar-end variations by seed: the pitch the last note ends on, or 0 where the
+// rest variation removed it. The vocal is a single pitch over the whole bar.
+std::vector<uint8_t> microvariationResults(uint8_t bass_pitch, uint8_t vocal_pitch,
+                                           uint8_t current_root, uint8_t next_root) {
+  std::vector<uint8_t> results;
+  for (uint32_t seed = 0; seed < 200; ++seed) {
+    MidiTrack bass;
+    bass.addNote(NoteEventBuilder::create(0, TICKS_PER_BEAT, bass_pitch, 80));
+    test::StubHarmonyContext harmony;
+    harmony.setAllPitchesSafe(true);
+    harmony.setLowestPitchForTrack(vocal_pitch);
+    harmony.setHighestPitchForTrack(vocal_pitch);
+    std::mt19937 rng(seed);
+    applyBassMicrovariation(bass, 0, harmony, current_root, next_root, rng);
+    results.push_back(bass.notes().empty() ? 0 : bass.notes()[0].note);
+  }
+  return results;
+}
+
+// The octave jump asks the doubling question only when both directions are in
+// range. Near the bottom of the instrument only the jump up is, and here it
+// lands a plain octave under the vocal's pitch class; the note stays where the
+// writer put it instead. A vocal on another pitch class is the control that
+// shows the jump is taken at all.
+TEST(BassMicrovariationTest, OneWayOctaveJumpDoesNotLandUnderTheVocalsOwnPitchClass) {
+  constexpr uint8_t kBassPitch = 33;  // A1; down (21) is out of range
+  constexpr uint8_t kUp = kBassPitch + 12;
+  constexpr uint8_t kVocalPitch = 57;  // A3 -- an octave above the jump
+  constexpr uint8_t kOtherVocal = 60;  // C4 -- no A in reach
+  static_assert(kUp <= BASS_HIGH && kBassPitch - 12 < BASS_LOW, "only the jump up is in range");
+
+  const auto control = microvariationResults(kBassPitch, kOtherVocal, kBassPitch, kBassPitch);
+  const auto asked = microvariationResults(kBassPitch, kVocalPitch, kBassPitch, kBassPitch);
+  int jumps = 0;
+  for (size_t seed = 0; seed < control.size(); ++seed) {
+    if (control[seed] != kUp) continue;
+    ++jumps;
+    EXPECT_NE(asked[seed], kUp) << "seed=" << seed;
+  }
+  EXPECT_GT(jumps, 0) << "the control never jumped, so the property was never asked";
+}
+
+// The approach into the next root picks the first diatonic step that is not
+// altered away or a tritone with the chord. Here that step (C3 into D3) lands a
+// plain octave under the vocal's C; the approach has to take the next step.
+TEST(BassMicrovariationTest, ApproachDoesNotLandUnderTheVocalsOwnPitchClass) {
+  constexpr uint8_t kBassPitch = 43;    // G2, the last note of a bar over C
+  constexpr uint8_t kCurrentRoot = 48;  // C3
+  constexpr uint8_t kNextRoot = 50;     // D3: the first approach step is C3 (48)
+  constexpr uint8_t kApproach = 48;
+  constexpr uint8_t kVocalPitch = 60;  // C4 -- an octave above the approach
+  constexpr uint8_t kOtherVocal = 64;  // E4 -- no C in reach
+
+  const auto control = microvariationResults(kBassPitch, kOtherVocal, kCurrentRoot, kNextRoot);
+  const auto asked = microvariationResults(kBassPitch, kVocalPitch, kCurrentRoot, kNextRoot);
+  int approaches = 0;
+  for (size_t seed = 0; seed < control.size(); ++seed) {
+    if (control[seed] != kApproach) continue;
+    ++approaches;
+    EXPECT_NE(asked[seed], kApproach) << "seed=" << seed;
+  }
+  EXPECT_GT(approaches, 0) << "the control never approached, so the property was never asked";
+}
+
 // Determinism guard: same seed must reproduce identical bass after the fixes.
 TEST(BassPatternRangeTest, DeterministicAcrossRuns) {
   GeneratorParams params = makeParams(12345);
