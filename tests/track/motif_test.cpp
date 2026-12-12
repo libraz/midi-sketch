@@ -2256,7 +2256,6 @@ TEST_F(MotifLockedCacheTest, LockedReplayRecordsEveryMoveOffTheCachedPitch) {
             for (uint8_t step = 0; step < note.transform_count; ++step) {
               const TransformStep& record = note.transform_steps[step];
               if (record.type == TransformStepType::ChordBoundaryClip ||
-                  record.type == TransformStepType::ArticulationGate ||
                   record.type == TransformStepType::PostProcessVelocity ||
                   record.type == TransformStepType::PostProcessDuration) {
                 continue;  // These record lengths and velocities, not pitches

@@ -25,7 +25,6 @@
 #include "test_support/generator_test_fixture.h"
 #include "test_support/stub_harmony_context.h"
 #include "test_support/test_constants.h"
-#include "track/bass/bass_articulation.h"
 #include "track/bass/bass_bar_writer.h"
 #include "track/bass/bass_pattern_selection.h"
 
@@ -913,7 +912,7 @@ TEST_F(BassTest, PedalToneInBassRange) {
 // ============================================================================
 
 TEST_F(BassTest, BassNotesHaveValidDuration) {
-  // All bass notes should have positive duration after articulation
+  // All bass notes should have positive duration
   params_.seed = 42;
   params_.mood = Mood::ModernPop;
 
@@ -924,7 +923,7 @@ TEST_F(BassTest, BassNotesHaveValidDuration) {
 
   for (const auto& note : track.notes()) {
     EXPECT_GT(note.duration, 0u) << "Bass note duration should be positive";
-    // Even with articulation, duration should not be extremely short
+    // No bass note is written shorter than a 32nd
     EXPECT_GE(note.duration, 30u) << "Bass note duration too short";
   }
 }
@@ -989,65 +988,7 @@ TEST_F(BassTest, RnBSoulPatternGeneratesBass) {
   }
 }
 
-// ============================================================================
-// Bass Articulation Tests
-// ============================================================================
-
-TEST_F(BassTest, WholeNoteBalladHasLegato) {
-  // Legato is how much of its space a note fills, not how many ticks it lasts.
-  // Stated in ticks the claim moves whenever anything changes how often the
-  // bass plays -- an average duration falls when the notes get closer together
-  // even though each one is as connected to the next as before, which is what
-  // made the threshold something to relax rather than something to trust.
-  //
-  // Compared against moods whose bass is articulated rather than sustained, so
-  // the assertion is about what the mood decides.
-  auto meanFill = [this](Mood mood) {
-    double fill_sum = 0.0;
-    int notes = 0;
-    for (uint32_t seed = 40; seed < 60; ++seed) {
-      params_.mood = mood;
-      params_.structure = StructurePattern::BuildUp;  // Has Intro with WholeNote pattern
-      // A drawn blueprint follows the mood's tempo; pin it so only the mood is compared.
-      params_.blueprint_id = 0;
-      params_.seed = seed;
-      Generator gen;
-      gen.generate(params_);
-
-      const auto& track = gen.getSong().bass();
-      for (const auto& section : gen.getSong().arrangement().sections()) {
-        if (section.type != SectionType::Intro) continue;
-        std::vector<const NoteEvent*> in_section;
-        for (const auto& note : track.notes()) {
-          if (note.start_tick >= section.start_tick && note.start_tick < section.endTick()) {
-            in_section.push_back(&note);
-          }
-        }
-        for (size_t i = 0; i + 1 < in_section.size(); ++i) {
-          const Tick space = in_section[i + 1]->start_tick - in_section[i]->start_tick;
-          if (space == 0) continue;
-          fill_sum += static_cast<double>(in_section[i]->duration) / space;
-          ++notes;
-        }
-      }
-    }
-    EXPECT_GT(notes, 50) << "too few intro bass notes to judge articulation";
-    return notes > 0 ? fill_sum / notes : 0.0;
-  };
-
-  const double ballad = meanFill(Mood::Ballad);
-  const double dance = meanFill(Mood::EnergeticDance);
-  const double rock = meanFill(Mood::LightRock);
-
-  EXPECT_GT(ballad, dance) << "Ballad intro bass fills " << ballad
-                           << " of the space between onsets, EnergeticDance " << dance;
-  EXPECT_GT(ballad, rock) << "Ballad intro bass fills " << ballad
-                          << " of the space between onsets, LightRock " << rock;
-}
-
-TEST_F(BassTest, ArticulationPreservesMinimumDuration) {
-  // Even with staccato, notes should have minimum playable duration
-
+TEST_F(BassTest, NoBassNoteIsShorterThanAThirtySecond) {
   params_.mood = Mood::EnergeticDance;
   params_.structure = StructurePattern::FullPop;
   params_.seed = 42;
@@ -1845,100 +1786,4 @@ TEST(BassSlashChordTest, SlashBassWalksTowardTheChordHeardNextInTheBar) {
 }
 
 }  // namespace
-// ============================================================================
-// Rhythm Section Grid
-// ============================================================================
-
-// A held bass note stops the same short moment before the next one whatever
-// its value: the silence between notes does not grow with the note.
-TEST(BassArticulationTest, AHeldNoteLeavesTheSameReleaseAtEveryNoteValue) {
-  constexpr Tick kTripletSixteenth = TICK_QUARTER / 6;
-  for (Tick written : {kTripletSixteenth, TICK_SIXTEENTH, TICK_EIGHTH, TICK_QUARTER, TICK_HALF,
-                       TICK_WHOLE - TICK_QUARTER}) {
-    // One note on the first beat of a bar, one on its second beat.
-    for (Tick position : {Tick{0}, TICK_QUARTER}) {
-      MidiTrack track;
-      track.addNote(NoteEventBuilder::create(TICKS_PER_BAR + position, written, 36, 90));
-      applyBassArticulation(track, BassPattern::RootFifth, Mood::StraightPop);
-
-      ASSERT_EQ(track.notes().size(), 1u);
-      EXPECT_EQ(track.notes()[0].duration, written - kBassRelease)
-          << "a note written " << written << " long at tick " << position << " of its bar";
-    }
-  }
-}
-
-namespace {
-
-/// Two bars of a stepwise line, every note written exactly as long as its step.
-MidiTrack stepwiseLine(Tick step) {
-  constexpr uint8_t kScale[] = {36, 38, 40, 41, 43, 41, 40, 38};
-  MidiTrack track;
-  size_t idx = 0;
-  for (Tick tick = TICKS_PER_BAR; tick < 3 * TICKS_PER_BAR; tick += step) {
-    track.addNote(NoteEventBuilder::create(tick, step, kScale[idx++ % std::size(kScale)], 90));
-  }
-  return track;
-}
-
-}  // namespace
-
-// No articulation holds a note into the one after it, whatever the pattern.
-TEST(BassArticulationTest, NoArticulationHoldsANoteIntoTheNextOne) {
-  for (int pattern = 0; pattern <= static_cast<int>(BassPattern::FastRun); ++pattern) {
-    for (Mood mood : {Mood::StraightPop, Mood::Ballad}) {
-      for (Tick step : {TICK_SIXTEENTH, TICK_EIGHTH, TICK_QUARTER, TICK_HALF}) {
-        MidiTrack track = stepwiseLine(step);
-        applyBassArticulationBySection(track, {}, static_cast<BassPattern>(pattern), mood);
-        const auto& notes = track.notes();
-        for (size_t i = 0; i + 1 < notes.size(); ++i) {
-          EXPECT_LE(notes[i].start_tick + notes[i].duration, notes[i + 1].start_tick)
-              << "pattern " << pattern << " step " << step << " note " << i;
-        }
-      }
-    }
-  }
-}
-
-// No pattern clips a sixteenth below its written value less the release.
-TEST(BassArticulationTest, NoPatternClipsASixteenthBelowTheRelease) {
-  for (int pattern = 0; pattern <= static_cast<int>(BassPattern::FastRun); ++pattern) {
-    MidiTrack line = stepwiseLine(TICK_SIXTEENTH);
-    applyBassArticulationBySection(line, {}, static_cast<BassPattern>(pattern), Mood::StraightPop);
-    for (const auto& note : line.notes()) {
-      EXPECT_GE(note.duration, TICK_SIXTEENTH - kBassRelease)
-          << "pattern " << pattern << " tick " << note.start_tick;
-    }
-  }
-}
-
-// An eighth pulse is one note value: the off-beat is held as long as the beat.
-TEST(BassArticulationTest, AnEighthPulseHoldsTheOffBeatAsLongAsTheBeat) {
-  MidiTrack pulse = stepwiseLine(TICK_EIGHTH);
-  applyBassArticulation(pulse, BassPattern::Driving, Mood::EnergeticDance);
-  for (const auto& note : pulse.notes()) {
-    EXPECT_EQ(note.duration, TICK_EIGHTH - kBassRelease) << "at tick " << note.start_tick;
-  }
-}
-
-// A connected note reaches the next onset exactly: it gives up no release and
-// takes nothing from the note after it.
-TEST(BassArticulationTest, AConnectedNoteEndsWhereItWasWrittenToEnd) {
-  // Walking connects a step of a second; the first beat of a bar is an accent.
-  MidiTrack walking = stepwiseLine(TICK_QUARTER);
-  applyBassArticulation(walking, BassPattern::Walking, Mood::CityPop);
-  for (const auto& note : walking.notes()) {
-    const bool on_first_beat = note.start_tick % TICKS_PER_BAR == 0;
-    EXPECT_EQ(note.duration, on_first_beat ? TICK_QUARTER - kBassRelease : TICK_QUARTER)
-        << "tick " << note.start_tick;
-  }
-
-  MidiTrack held = stepwiseLine(TICK_HALF);
-  applyBassArticulation(held, BassPattern::WholeNote, Mood::Ballad);
-  for (const auto& note : held.notes()) {
-    if (note.start_tick % TICKS_PER_BAR == 0) continue;
-    EXPECT_EQ(note.duration, TICK_HALF) << "tick " << note.start_tick;
-  }
-}
-
 }  // namespace midisketch

@@ -27,7 +27,6 @@
 #include "instrument/fretted/fingering.h"
 #include "instrument/fretted/fretted_note_factory.h"
 #include "instrument/fretted/playability.h"
-#include "track/bass/bass_articulation.h"
 #include "track/bass/bass_bar_writer.h"
 #include "track/bass/bass_density.h"
 #include "track/bass/bass_motion.h"
@@ -472,12 +471,6 @@ void applyPlayabilityPostProcess(BassTrackContext& ctx) {
   }
 }
 
-// Post-processing: Apply articulation (gate length)
-void applyArticulationPostProcess(BassTrackContext& ctx) {
-  applyBassArticulationBySection(ctx.track, ctx.section_patterns, BassPattern::RootFifth,
-                                 ctx.params.mood);
-}
-
 void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams& params,
                        std::mt19937& rng, IHarmonyContext& harmony,
                        const VocalAnalysis* vocal_analysis, TrackMask generated_tracks) {
@@ -582,7 +575,6 @@ void generateBassTrack(MidiTrack& track, const Song& song, const GeneratorParams
 
   // Post-processing pipeline
   applyPlayabilityPostProcess(ctx);
-  applyArticulationPostProcess(ctx);
   for (const auto& section : ctx.sections) {
     applyDensityAdjustmentWithHarmony(track, section, ctx.section_patterns, &harmony);
   }

@@ -95,7 +95,6 @@ enum class TransformStepType : uint8_t {
   IntervalFix,          ///< nearestChordToneWithinInterval()
   ChordToneSnap,        ///< nearestChordTonePitch()
   ChordBoundaryClip,    ///< Duration clipped at chord boundary
-  ArticulationGate,     ///< Duration modified by articulation gate (bass staccato/legato)
   PostProcessVelocity,  ///< PostProcessor velocity modification (input=old, output=new)
   PostProcessDuration,  ///< PostProcessor duration modification (param1=reason)
   RegisterLift,         ///< A restated hook head lifted to a higher scale tone
@@ -167,8 +166,6 @@ inline const char* transformStepTypeToString(TransformStepType type) {
       return "chord_tone_snap";
     case TransformStepType::ChordBoundaryClip:
       return "chord_boundary_clip";
-    case TransformStepType::ArticulationGate:
-      return "articulation_gate";
     case TransformStepType::PostProcessVelocity:
       return "post_process_velocity";
     case TransformStepType::PostProcessDuration:

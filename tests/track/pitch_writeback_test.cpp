@@ -419,21 +419,6 @@ struct CloseDoubling {
   int vocal_pitch;
 };
 
-/// The span the bass pass itself verified. The articulation gate is the last
-/// step of bass generation, so its recorded output is the note's length at that
-/// point; a later pass that lengthens the note can pull in a vocal note the
-/// bass never saw, which is a different write-back path. Durations above the
-/// byte the step can hold are not recoverable, so the current length is used.
-Tick spanAtGeneration(const NoteEvent& note) {
-  for (uint8_t i = 0; i < note.transform_count; ++i) {
-    const auto& step = note.transform_steps[i];
-    if (step.type == TransformStepType::ArticulationGate && step.output_pitch < 255) {
-      return step.output_pitch;
-    }
-  }
-  return note.duration;
-}
-
 /// Two notes have to sound together for at least this long to be heard as one
 /// doubled pitch. Humanization nudges onsets by a handful of ticks, so two
 /// adjacent notes can end up with their edges crossing; that is the timing
@@ -460,7 +445,7 @@ std::vector<CloseDoubling> findCloseDoublings(const MidiTrack& bass, const MidiT
     int bass_pitch =
         (population == BassPopulation::Moved) ? bass_note.prov_original_pitch : bass_note.note;
     ++scanned;
-    Tick bass_end = bass_note.start_tick + spanAtGeneration(bass_note);
+    Tick bass_end = bass_note.start_tick + bass_note.duration;
     for (const auto& vocal_note : vocal.notes()) {
       Tick vocal_end = vocal_note.start_tick + vocal_note.duration;
       if (bass_note.start_tick >= vocal_end || vocal_note.start_tick >= bass_end) continue;
