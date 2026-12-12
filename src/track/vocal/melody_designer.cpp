@@ -1239,32 +1239,22 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
       note_duration = std::min(note_duration, gap_duration);
     }
 
-    // Vocal-friendly gate processing using constraint_pipeline
     bool is_phrase_end = (i == rhythm.size() - 1);
-    bool is_phrase_start = (i == 0);
 
     // Phrase ending: ensure minimum duration for proper cadence
     // At fast tempos, use BPM-scaled minimum (~400ms) instead of fixed quarter note
     if (is_phrase_end) {
       constexpr float kMinPhraseEndSeconds = 0.4f;
       Tick bpm_phrase_end_min =
-          static_cast<Tick>(kMinPhraseEndSeconds * ctx.bpm * TICKS_PER_BEAT / 60.0f);
+          ceilToSixteenth(static_cast<Tick>(kMinPhraseEndSeconds * ctx.bpm * TICKS_PER_BEAT / 60.0f));
       Tick phrase_end_min = std::max(static_cast<Tick>(TICK_QUARTER), bpm_phrase_end_min);
       note_duration = std::max(note_duration, phrase_end_min);
     }
 
-    // Build gate context for constraint pipeline
-    melody::GateContext gate_ctx;
-    gate_ctx.is_phrase_end = is_phrase_end;
-    gate_ctx.is_phrase_start = is_phrase_start;
-    gate_ctx.note_duration = note_duration;
-    gate_ctx.interval_from_prev =
-        result.notes.empty() ? 0 : std::abs(new_pitch - result.notes.back().note);
-
     // Apply all duration constraints using the pipeline
     Tick phrase_end = phrase_start + phrase_beats * TICKS_PER_BEAT;
-    note_duration = melody::applyAllDurationConstraints(note_start, note_duration, harmony,
-                                                        phrase_end, gate_ctx);
+    note_duration =
+        melody::applyAllDurationConstraints(note_start, note_duration, harmony, phrase_end);
 
     // =========================================================================
     // PHRASE END RESOLUTION: Enforce chord tone landing for singable cadences

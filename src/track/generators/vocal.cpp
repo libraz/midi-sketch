@@ -1218,10 +1218,6 @@ void VocalGenerator::doGenerateFullTrack(MidiTrack& track, const FullTrackContex
       }
     }
 
-    // Apply hook intensity effects at the section's hook points
-    applyHookIntensity(section_notes, section.type, params.hook_intensity, section_start,
-                       section.bars);
-
     // A bar the section's layer schedule keeps the vocal out of stays unsung.
     if (section.hasLayerSchedule()) {
       section_notes.erase(

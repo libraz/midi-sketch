@@ -625,6 +625,12 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
   // line starts three thirty-seconds after the grid it was written against.
   constexpr float kArticulationGapRatio = 0.25f;
 
+  // The phrase-final mora holds 1.5x to 2x its span, on the nearest sixteenth.
+  auto finalHold = [&rng](float span) {
+    const float held = span * (1.5f + rng_util::rollFloat(rng, 0.0f, 1.0f) * 0.5f);
+    return std::max(0.25f, std::round(held * 4.0f) / 4.0f);
+  };
+
   // Where the phrase has room, a word is sung as one cluster on consecutive
   // eighths from the slot its first mora would have had, and the room it does
   // not use is the word-final mora's to hold. Spreading every mora across the
@@ -650,8 +656,7 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
           duration = clusters ? 0.5f : slot(first + mora_idx + 1) - onset;
         } else {
           const float span = next_anchor - onset;
-          duration = is_last_group ? span * (1.5f + rng_util::rollFloat(rng, 0.0f, 1.0f) * 0.5f)
-                                   : span - span * kArticulationGapRatio;
+          duration = is_last_group ? finalHold(span) : span - span * kArticulationGapRatio;
         }
         duration = std::min(duration, end_beat - onset);
         if (duration > 0.1f) {
@@ -684,13 +689,7 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
       const float next_beat =
           static_cast<float>(mora_index * grid_slots / total_morae) * grid_beats;
       const float span = next_beat - current_beat;
-      float duration = span;
-
-      // Phrase-ending extension: last mora gets 1.5x-2x duration
-      if (is_last_mora_overall) {
-        float extend = 1.5f + rng_util::rollFloat(rng, 0.0f, 1.0f) * 0.5f;  // 1.5x-2.0x
-        duration *= extend;
-      }
+      float duration = is_last_mora_overall ? finalHold(span) : span;
 
       // Shorten last mora of each group by articulation gap (except phrase-ending)
       if (is_last_mora_in_group && !is_last_mora_overall) {

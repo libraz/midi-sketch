@@ -3054,7 +3054,7 @@ TEST(ZombieParamTest, AllowBarCrossingTrueAllowsLongNotes) {
 
 TEST(ZombieParamTest, MinNoteDivision8FiltersShortNotes) {
   // min_note_division=8 means minimum eighth notes (1.0 eighths) in rhythm pattern.
-  // Post-processing (gate ratio, chord boundary clamping) may shorten final durations,
+  // Post-processing (chord boundary clamping) may shorten final durations,
   // so we verify that the average duration is higher with the filter active.
   MelodyDesigner designer;
   const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::RunUpTarget);
@@ -3096,7 +3096,7 @@ TEST(ZombieParamTest, MinNoteDivision8FiltersShortNotes) {
 TEST(ZombieParamTest, MinNoteDivision4ProducesFewerNotes) {
   // min_note_division=4 means minimum quarter notes (2.0 eighths) in rhythm pattern.
   // This should produce fewer, longer notes compared to no filter.
-  // Post-processing (gate ratio, chord boundary clamping) may adjust durations,
+  // Post-processing (chord boundary clamping) may adjust durations,
   // but the number of notes should decrease since rhythm positions are wider apart.
   MelodyDesigner designer;
   const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::RunUpTarget);

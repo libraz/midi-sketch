@@ -314,20 +314,6 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
       Tick eighth_unit = getRhythmUnit(tmpl.rhythm_grid, true);
       Tick note_duration = static_cast<Tick>(eighths) * eighth_unit;
 
-      // Vocal-friendly gate processing for hooks using constraint_pipeline
-      bool is_pattern_end = (i == contour_limit - 1);
-      bool is_repeat_end = (rep == repeat_count - 1) && is_pattern_end;
-
-      // Build gate context for hooks
-      melody::GateContext gate_ctx;
-      gate_ctx.is_phrase_end = is_repeat_end;
-      gate_ctx.is_phrase_start = (i == 0 && rep == 0);
-      gate_ctx.note_duration = note_duration;
-      gate_ctx.interval_from_prev = std::abs(pitch - prev_hook_pitch);
-
-      // Apply gate ratio
-      Tick actual_duration = melody::applyGateRatio(note_duration, gate_ctx);
-
       // ABSOLUTE CONSTRAINT: Ensure pitch is on scale (prevents chromatic notes)
       pitch = snapToNearestScaleTone(pitch, ctx.key_offset);
       pitch = std::clamp(pitch, static_cast<int>(ctx.vocal_low), static_cast<int>(ctx.vocal_high));
@@ -347,11 +333,11 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
       }
 
       // Apply cached rhythm (duration) for sabi consistency
-      Tick final_duration = actual_duration;
-      Tick tick_advance = note_duration;  // Default: advance by pattern duration (pre-gate)
+      Tick final_duration = note_duration;
+      Tick tick_advance = note_duration;  // Default: advance by pattern duration
       if (use_cached_rhythm_for_note) {
         final_duration = std::max(hook_cache_.sabi_durations[total_note_idx], TICK_SIXTEENTH);
-        // For tick advancement, use pre-gate duration to maintain grid-aligned timing
+        // For tick advancement, use the pattern duration to maintain grid-aligned timing
         tick_advance = hook_cache_.sabi_tick_advances[total_note_idx];
       }
 
@@ -515,14 +501,14 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
   // Cache the first 8 notes of the chorus hook for reuse in subsequent
   // chorus sections. This ensures the "sabi" (hook head) is memorable.
   // Rhythm (duration) is also cached for complete consistency.
-  // NOTE: sabi_tick_advances stores pre-gate durations for grid-aligned timing.
+  // NOTE: sabi_tick_advances stores the pattern durations for grid-aligned timing.
   if (!hook_cache_.pitches_cached && ctx.section_type == SectionType::Chorus &&
       result.notes.size() >= 8) {
     Tick eighth_unit = getRhythmUnit(tmpl.rhythm_grid, true);
     for (size_t i = 0; i < 8 && i < result.notes.size(); ++i) {
       hook_cache_.sabi_pitches[i] = result.notes[i].note;
       hook_cache_.sabi_durations[i] = result.notes[i].duration;
-      // Store pre-gate duration (from rhythm pattern) for grid-aligned tick advancement
+      // Store the pattern duration for grid-aligned tick advancement
       size_t pattern_idx = i % contour_limit;
       hook_cache_.sabi_tick_advances[i] =
           static_cast<Tick>(rhythm_pattern.durations[pattern_idx]) * eighth_unit;
@@ -532,7 +518,7 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
   }
 
   // Absorb short final note into previous note when chord-boundary clipping
-  // or gate ratio creates a very short hook ending (< quarter note).
+  // creates a very short hook ending (< quarter note).
   if (result.notes.size() >= 2) {
     auto& last = result.notes.back();
     if (last.duration < TICK_QUARTER) {

@@ -31,6 +31,12 @@ constexpr Tick TICK_SIXTEENTH_TRIPLET = TICKS_PER_BEAT / 6;    // 80 ticks
 // microseconds_per_beat = kMicrosecondsPerMinute / BPM
 constexpr uint32_t kMicrosecondsPerMinute = 60000000;
 
+/// A length rounded up onto the sixteenth grid, never under a sixteenth.
+constexpr Tick ceilToSixteenth(Tick ticks) {
+  const Tick rounded = (ticks + TICK_SIXTEENTH - 1) / TICK_SIXTEENTH * TICK_SIXTEENTH;
+  return rounded < TICK_SIXTEENTH ? TICK_SIXTEENTH : rounded;
+}
+
 /**
  * @brief Convert MIDI ticks to seconds at a given BPM.
  * @param ticks Number of MIDI ticks

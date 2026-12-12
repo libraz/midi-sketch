@@ -1838,14 +1838,14 @@ constexpr ProductionBlueprint BLUEPRINTS[] = {
         // euclidean_drums_percent: the euclidean kick path excludes four-on-floor,
         // so here this only reaches the euclidean snare
         70,
-        PercussionPolicy::Full,                     // percussion_policy (funky, full percussion)
-        false,                                      // addictive_mode
-        0,                                          // mood_mask: all moods allowed
-        {108, 9, false,                             // max_leap=9 for controlled coolness
-         InstrumentSkillLevel::Advanced,            // bass_skill
-         InstrumentSkillLevel::Advanced,            // keys_skill
-         InstrumentModelMode::Full,                 // instrument_mode
-         true,                                      // guitar_below_vocal
+        PercussionPolicy::Full,              // percussion_policy (funky, full percussion)
+        false,                               // addictive_mode
+        0,                                   // mood_mask: all moods allowed
+        {108, 9, false,                      // max_leap=9 for controlled coolness
+         InstrumentSkillLevel::Advanced,     // bass_skill
+         InstrumentSkillLevel::Advanced,     // keys_skill
+         InstrumentModelMode::Full,          // instrument_mode
+         true,                               // guitar_below_vocal
          0, DRUM_STYLE_HINT_FOUR_ON_FLOOR},  // drum_style_hint: four-on-floor
         // aux_profile: Square Lead, PulseLoop/GrooveAccent, cool driving energy
         {80, AuxFunction::PulseLoop, AuxFunction::PulseLoop, AuxFunction::GrooveAccent, 0.85f, -4},

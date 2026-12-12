@@ -445,7 +445,7 @@ class MelodyDesigner {
 
     /// Cached sabi head rhythm (first 8 durations).
     std::array<Tick, 8> sabi_durations{};
-    /// Cached tick advances (pre-gate durations) for grid-aligned timing.
+    /// Cached tick advances (onset to next onset) for grid-aligned timing.
     std::array<Tick, 8> sabi_tick_advances{};
     bool rhythm_cached = false;
 

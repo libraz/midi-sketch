@@ -27,16 +27,9 @@ struct PhrasePlan;
 class IHarmonyContext;
 struct Section;
 
-/// @brief Compute gate ratio by section type for legato control.
-float computeGateRatio(SectionType section_type);
-
 /// @brief Compute phrase-end minimum duration by section type and BPM.
 /// At fast tempos, cadential notes need more ticks to feel "sustained" (~500ms).
 Tick computePhraseEndMinDuration(SectionType section_type, uint16_t bpm);
-
-/// @brief Apply source articulation to a weak onset inside a vocal subdivision run.
-Tick applySourceArticulation(Tick duration, Tick source_duration, Tick available_span,
-                             bool weak_subdivision_in_run);
 
 /// @brief Update melodic direction inertia and same-pitch streak after a note.
 void updateMelodicState(LockedRhythmMelodicState& state, uint8_t new_pitch);
@@ -54,8 +47,7 @@ uint8_t selectPitchForOnset(const std::vector<PitchCandidate>& candidates,
 ///        applied when it leaves the phrase-end note at or above this length.
 Tick computeNoteDuration(bool is_last_note, bool is_phrase_end, Tick tick, Tick section_end,
                          Tick next_onset, Tick available_span, Tick breath_duration,
-                         Tick phrase_end_min, float gate_ratio, uint8_t safe_pitch,
-                         uint8_t prev_pitch, Tick min_singable);
+                         Tick phrase_end_min, Tick min_singable);
 
 /**
  * @brief Generate a single pitch sequence candidate for locked rhythm evaluation.

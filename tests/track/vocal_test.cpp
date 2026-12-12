@@ -4215,18 +4215,20 @@ TEST(VocalBreathTest, EnforceMinimumBreathLeavesTheBreathOrRefuses) {
 }
 
 TEST(VocalBreathTest, PhraseEndMergeKeepsTheRestItWasFoundIn) {
-  // Three short notes, then a 480-tick rest before the next phrase. The merge
-  // that gives the phrase a sustained ending must not eat into that rest.
+  // Three short notes, then a 500-tick rest before the next phrase. The merge
+  // that gives the phrase a sustained ending must not eat into that rest. The
+  // onsets sit closer than a beat apart, so no interior pair can reach a beat
+  // and the merge has to be the one that ends the phrase.
   std::vector<NoteEvent> notes = {
-      NoteEventTestHelper::create(0, 200, 64, 90),
-      NoteEventTestHelper::create(240, 200, 65, 90),
-      NoteEventTestHelper::create(480, 200, 67, 90),
-      NoteEventTestHelper::create(1160, 480, 69, 90),
+      NoteEventTestHelper::create(0, 180, 64, 90),
+      NoteEventTestHelper::create(200, 180, 65, 90),
+      NoteEventTestHelper::create(400, 180, 67, 90),
+      NoteEventTestHelper::create(1080, 480, 69, 90),
   };
   const Tick rest_before = notes[3].start_tick - (notes[2].start_tick + notes[2].duration);
   ASSERT_GE(rest_before, kMinBreathTicks);
 
-  postProcessPhraseEndResolution(notes, 0.96f);
+  postProcessPhraseEndResolution(notes);
 
   ASSERT_GE(notes.size(), 2u);
   const NoteEvent& ending = notes[notes.size() - 2];

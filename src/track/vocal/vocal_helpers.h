@@ -157,23 +157,6 @@ float getConsecutiveSameNoteProb(SectionType type, const StyleMelodyParams& para
 bool sectionHasVocals(SectionType type);
 
 /**
- * @brief Apply hook intensity at the section's hook points.
- *
- * Emphasizes the "money notes" with longer duration, at the
- * points the intensity's rung names: Light the chorus start, Normal also the
- * chorus midpoint where an eight-bar-or-longer chorus restates its head, Strong
- * and Maximum also the B-section start. A/Bridge heads are never hook points.
- *
- * @param notes Notes to modify (in-place)
- * @param section_type Current section type
- * @param intensity Hook intensity level
- * @param section_start Section start tick
- * @param section_bars Section length in bars
- */
-void applyHookIntensity(std::vector<NoteEvent>& notes, SectionType section_type,
-                        HookIntensity intensity, Tick section_start, uint8_t section_bars);
-
-/**
  * @brief The pitch a later chorus's head lift raises a note to.
  *
  * The next scale tone above the note, or the one after it when the first would

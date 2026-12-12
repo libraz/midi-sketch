@@ -2,8 +2,7 @@
  * @file constraint_pipeline_test.cpp
  * @brief Tests for melody constraint pipeline functions.
  *
- * Tests calculateGateRatio, applyGateRatio, clampToChordBoundary,
- * clampToPhraseBoundary, findChordToneInDirection, applyAllDurationConstraints,
+ * Tests clampToChordBoundary, clampToPhraseBoundary, findChordToneInDirection, applyAllDurationConstraints,
  * absorbShortFinalNote.
  */
 
@@ -20,110 +19,6 @@
 
 using namespace midisketch;
 using namespace midisketch::melody;
-
-// ============================================================================
-// calculateGateRatio Tests
-// ============================================================================
-
-TEST(ConstraintPipelineTest, GateRatio_PhraseEnd) {
-  GateContext ctx;
-  ctx.is_phrase_end = true;
-  ctx.interval_from_prev = 0;
-  // Phrase end: no gate shortening (PhrasePlanner handles breath gaps)
-  EXPECT_FLOAT_EQ(calculateGateRatio(ctx), 1.0f);
-}
-
-TEST(ConstraintPipelineTest, GateRatio_PhraseStart) {
-  GateContext ctx;
-  ctx.is_phrase_start = true;
-  ctx.interval_from_prev = 5;
-  EXPECT_FLOAT_EQ(calculateGateRatio(ctx), 1.0f);
-}
-
-TEST(ConstraintPipelineTest, GateRatio_LongNote) {
-  GateContext ctx;
-  ctx.note_duration = TICK_QUARTER;  // 480 ticks
-  ctx.interval_from_prev = 7;
-  EXPECT_FLOAT_EQ(calculateGateRatio(ctx), 1.0f);
-}
-
-TEST(ConstraintPipelineTest, GateRatio_SamePitch) {
-  GateContext ctx;
-  ctx.note_duration = TICK_EIGHTH;  // 240 ticks (not >= quarter)
-  ctx.interval_from_prev = 0;
-  EXPECT_FLOAT_EQ(calculateGateRatio(ctx), 1.0f);
-}
-
-TEST(ConstraintPipelineTest, GateRatio_StepMotion) {
-  GateContext ctx;
-  ctx.note_duration = TICK_EIGHTH;
-  ctx.interval_from_prev = 2;  // Whole step
-  // Step motion is now full legato
-  EXPECT_FLOAT_EQ(calculateGateRatio(ctx), 1.0f);
-}
-
-TEST(ConstraintPipelineTest, GateRatio_Skip) {
-  GateContext ctx;
-  ctx.note_duration = TICK_EIGHTH;
-  ctx.interval_from_prev = 4;  // Major 3rd
-  // Skip is now near-legato
-  EXPECT_FLOAT_EQ(calculateGateRatio(ctx), 0.98f);
-}
-
-TEST(ConstraintPipelineTest, GateRatio_Leap) {
-  GateContext ctx;
-  ctx.note_duration = TICK_EIGHTH;
-  ctx.interval_from_prev = 7;  // Perfect 5th
-  // Leap now has slight articulation (was 0.92)
-  EXPECT_FLOAT_EQ(calculateGateRatio(ctx), 0.95f);
-}
-
-TEST(ConstraintPipelineTest, GateRatio_NegativeInterval) {
-  // Negative intervals are handled via abs()
-  GateContext ctx;
-  ctx.note_duration = TICK_EIGHTH;
-  ctx.interval_from_prev = -3;  // Minor 3rd descending
-  // Skip (3-5st) is now near-legato
-  EXPECT_FLOAT_EQ(calculateGateRatio(ctx), 0.98f);
-}
-
-TEST(ConstraintPipelineTest, GateRatio_PhraseEndTakesPriority) {
-  // Phrase end should override other considerations
-  GateContext ctx;
-  ctx.is_phrase_end = true;
-  ctx.is_phrase_start = true;  // Contradictory, but phrase_end is checked first
-  ctx.interval_from_prev = 0;
-  // Phrase end takes priority: no gate shortening
-  EXPECT_FLOAT_EQ(calculateGateRatio(ctx), 1.0f);
-}
-
-// ============================================================================
-// applyGateRatio Tests
-// ============================================================================
-
-TEST(ConstraintPipelineTest, ApplyGateRatio_ShortensNote) {
-  GateContext ctx;
-  ctx.note_duration = TICK_EIGHTH;
-  ctx.interval_from_prev = 7;                       // Leap => 0.95f
-  Tick result = applyGateRatio(TICK_QUARTER, ctx);  // 480 * 0.95 = 456
-  EXPECT_EQ(result, 456u);
-}
-
-TEST(ConstraintPipelineTest, ApplyGateRatio_RespectsMinDuration) {
-  GateContext ctx;
-  ctx.is_phrase_end = true;  // 1.0f (no gate)
-  // Very short note: 60 * 1.0 = 60, but min_duration = 120
-  Tick result = applyGateRatio(60, ctx, TICK_SIXTEENTH);
-  EXPECT_EQ(result, TICK_SIXTEENTH);
-}
-
-TEST(ConstraintPipelineTest, ApplyGateRatio_DefaultMinIsSixteenth) {
-  GateContext ctx;
-  ctx.is_phrase_end = true;
-  // 100 * 1.0 = 100, which is < TICK_SIXTEENTH (120)
-  Tick result = applyGateRatio(100, ctx);
-  EXPECT_EQ(result, TICK_SIXTEENTH);
-}
 
 // ============================================================================
 // clampToPhraseBoundary Tests
@@ -266,26 +161,17 @@ TEST(ConstraintPipelineTest, FindChordTone_DifferentChord) {
 // ============================================================================
 
 TEST_F(ChordBoundaryClampTest, AllConstraints_CombinesCorrectly) {
-  GateContext ctx;
-  ctx.note_duration = TICK_EIGHTH;
-  ctx.interval_from_prev = 2;  // Step motion => 1.0f gate ratio (full legato)
-
   // Note within bar, not crossing chord boundary, within phrase
-  Tick result = applyAllDurationConstraints(0, TICK_QUARTER, harmony_, TICK_WHOLE * 4, ctx, 60);
+  Tick result = applyAllDurationConstraints(0, TICK_QUARTER, harmony_, TICK_WHOLE * 4, 60);
 
-  // 480 * 1.0 = 480, no chord boundary clip, within phrase
+  // No chord boundary clip, within phrase
   EXPECT_EQ(result, 480u);
 }
 
 TEST_F(ChordBoundaryClampTest, AllConstraints_PhraseClampTakesPriority) {
-  GateContext ctx;
-  ctx.note_duration = TICK_QUARTER;
-  ctx.interval_from_prev = 0;  // Same pitch => 1.0 gate ratio
-
-  // Note near phrase end: start=900, duration=480, phrase_end=960
-  // After gate: 480 (no change). Phrase clamp: 960-900=60 < TICK_SIXTEENTH, keep original.
-  // Actually 60 < 120, so keep 480.
-  Tick result = applyAllDurationConstraints(900, TICK_QUARTER, harmony_, 960, ctx, 60);
+  // Note near phrase end: start=900, duration=480, phrase_end=960.
+  // Phrase clamp: 960-900=60 < TICK_SIXTEENTH, so the original length is kept.
+  Tick result = applyAllDurationConstraints(900, TICK_QUARTER, harmony_, 960, 60);
   // clampToPhraseBoundary: 900+480=1380 > 960, new_dur=60 < 120 => keep 480
   EXPECT_EQ(result, 480u);
 }

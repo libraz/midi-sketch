@@ -328,21 +328,18 @@ TEST(MoraTimedRhythmTest, SameSeedProducesSameOutput) {
 }
 
 TEST(MoraTimedRhythmTest, DifferentSeedsProduceDifferentOutput) {
-  std::mt19937 rng1(42);
-  std::mt19937 rng2(999);
-
-  auto result1 = generateMoraTimedRhythm(4, 8, 1.0f, rng1);
-  auto result2 = generateMoraTimedRhythm(4, 8, 1.0f, rng2);
-
-  // At least note count or positions should differ
-  bool differ = (result1.size() != result2.size());
-  if (!differ) {
-    for (size_t idx = 0; idx < result1.size(); ++idx) {
-      if (std::abs(result1[idx].beat - result2[idx].beat) > 0.01f ||
-          std::abs(result1[idx].eighths - result2[idx].eighths) > 0.01f) {
-        differ = true;
-        break;
-      }
+  // Two seeds may draw the same word grouping and the same held close, so the
+  // property is asked of a set of seeds rather than of one pair.
+  std::mt19937 rng_first(0);
+  const auto first = generateMoraTimedRhythm(4, 8, 1.0f, rng_first);
+  bool differ = false;
+  for (uint32_t seed = 1; seed < 16 && !differ; ++seed) {
+    std::mt19937 rng(seed);
+    const auto other = generateMoraTimedRhythm(4, 8, 1.0f, rng);
+    differ = other.size() != first.size();
+    for (size_t idx = 0; idx < first.size() && !differ; ++idx) {
+      differ = std::abs(first[idx].beat - other[idx].beat) > 0.01f ||
+               std::abs(first[idx].eighths - other[idx].eighths) > 0.01f;
     }
   }
   EXPECT_TRUE(differ) << "Different seeds should produce different rhythm patterns";

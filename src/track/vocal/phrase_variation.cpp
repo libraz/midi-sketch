@@ -37,7 +37,7 @@ PhraseVariation selectPhraseVariation(int reuse_index, int exact_run, bool opens
   constexpr PhraseVariation kSafeVariations[] = {
       PhraseVariation::LastNoteShift,     // Subtle ending variation
       PhraseVariation::LastNoteLong,      // Dramatic ending extension
-      PhraseVariation::BreathRestInsert,  // Natural breathing room
+      PhraseVariation::BreathRestInsert,  // Writes nothing (the planner owns the breath)
       PhraseVariation::LateOnset,         // Anticipation rest at start
       PhraseVariation::EchoRepeat         // Echo effect at ending
   };
@@ -112,15 +112,10 @@ void applyPhraseVariation(std::vector<NoteEvent>& notes, PhraseVariation variati
     }
 
     case PhraseVariation::BreathRestInsert: {
-      // Insert short rest before phrase end by shortening last note
+      // The breath before a phrase end is the planner's, at a grid length, so
+      // this writes nothing. Its draw stays so the dice after it do not move.
       if (notes.size() >= 2) {
-        auto& last = notes.back();
-        // Reduce duration by a 32nd to a 16th (1/8 to 1/4 beat of rest)
-        Tick rest_amount = static_cast<Tick>(rng_util::rollRange(rng, static_cast<int>(TICK_32ND),
-                                                                 static_cast<int>(TICK_SIXTEENTH)));
-        if (last.duration > rest_amount + TICK_32ND) {  // Keep at least a 32nd
-          last.duration -= rest_amount;
-        }
+        rng_util::rollRange(rng, static_cast<int>(TICK_32ND), static_cast<int>(TICK_SIXTEENTH));
       }
       break;
     }

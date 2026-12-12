@@ -16,65 +16,6 @@
 namespace midisketch {
 namespace melody {
 
-float calculateGateRatio(const GateContext& ctx) {
-  // Phrase ending: PhrasePlanner breath gaps handle phrase separation,
-  // so no gate shortening needed here.
-  if (ctx.is_phrase_end) {
-    return 1.0f;
-  }
-
-  // Phrase start: clear attack, no gate
-  if (ctx.is_phrase_start) {
-    return 1.0f;
-  }
-
-  // Long notes (quarter+): no gate needed for natural sustain
-  if (ctx.note_duration >= TICK_QUARTER) {
-    return 1.0f;
-  }
-
-  // Interior notes: gate based on interval
-  // Vocal principle: stepwise motion should be fully legato for singability
-  //
-  // What the gap can reach is bounded by where this applies. Only a note
-  // shorter than a quarter arrives here, and applyGateRatio will not return
-  // less than a sixteenth, so the skip ratio opens at most 8 ticks and the leap
-  // ratio at most 18 -- under 20 ms at 120 BPM. These are a hint of separation
-  // rather than an articulation control, and the values belong on that scale.
-  int interval = std::abs(ctx.interval_from_prev);
-
-  if (interval <= 2) {
-    // Unison and step motion (0-2 semitones): fully legato. A repeated pitch is
-    // sung as one connected line the same way a step is, so it is not a
-    // separate case; splitting it into its own arm returning the same ratio
-    // read as a decision the gate was not making.
-    return 1.0f;
-  }
-  if (interval <= 5) {
-    // Skip (3-5 semitones): near-legato with minimal gap
-    return 0.98f;
-  }
-  // Leap (6+ semitones): slight articulation for breath preparation
-  return 0.95f;
-}
-
-Tick applyGateRatio(Tick duration, const GateContext& ctx, Tick min_duration) {
-  if (min_duration == 0) {
-    min_duration = TICK_SIXTEENTH;
-  }
-
-  float ratio = calculateGateRatio(ctx);
-  Tick gated = static_cast<Tick>(duration * ratio);
-
-  // The floor can exceed what was asked for, so this returns a longer note than
-  // it was given whenever a writer hands in one shorter than a sixteenth -- and
-  // that is the largest change this function makes to any duration, several
-  // times the widest gap the ratio above can open. The vocal's shortest note is
-  // a sixteenth, so anything shorter arrives here and leaves as a sixteenth; the
-  // stretch is the floor speaking, not the gate.
-  return std::max(gated, min_duration);
-}
-
 Tick clampToChordBoundary(Tick note_start, Tick note_duration, const IHarmonyContext& harmony,
                           uint8_t pitch, Tick min_duration) {
   if (pitch == 0) {
@@ -191,12 +132,9 @@ bool absorbShortFinalNote(std::vector<NoteEvent>& notes, const IHarmonyContext& 
 
 Tick applyAllDurationConstraints(Tick note_start, Tick note_duration,
                                  const IHarmonyContext& harmony, Tick phrase_end,
-                                 const GateContext& ctx, uint8_t pitch) {
-  // Apply gate ratio first
-  Tick duration = applyGateRatio(note_duration, ctx);
-
+                                 uint8_t pitch) {
   // Clamp to chord boundary (pitch-aware)
-  duration = clampToChordBoundary(note_start, duration, harmony, pitch);
+  Tick duration = clampToChordBoundary(note_start, note_duration, harmony, pitch);
 
   // Clamp to phrase boundary
   duration = clampToPhraseBoundary(note_start, duration, phrase_end);

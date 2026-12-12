@@ -258,65 +258,6 @@ bool sectionHasVocals(SectionType type) {
   }
 }
 
-void applyHookIntensity(std::vector<NoteEvent>& notes, SectionType section_type,
-                        HookIntensity intensity, Tick section_start, uint8_t section_bars) {
-  if (intensity == HookIntensity::Off || notes.empty()) {
-    return;
-  }
-
-  // Hook points, by rung: Light the chorus start, Normal also the chorus
-  // midpoint where its head is restated, Strong and above also the B start.
-  const bool is_chorus = section_type == SectionType::Chorus || section_type == SectionType::Drop;
-  std::vector<Tick> hook_points;
-  if (is_chorus) {
-    hook_points.push_back(section_start);
-    if (intensity >= HookIntensity::Normal && section_bars >= kChorusHeadRestateMinBars) {
-      hook_points.push_back(section_start + static_cast<Tick>(section_bars / 2) * TICKS_PER_BAR);
-    }
-  } else if (section_type == SectionType::B && intensity >= HookIntensity::Strong) {
-    hook_points.push_back(section_start);
-  }
-  if (hook_points.empty()) return;
-
-  // Apply effects based on intensity
-  float duration_mult = 1.0f;
-
-  switch (intensity) {
-    case HookIntensity::Light:
-      duration_mult = 1.3f;  // 30% longer
-      break;
-    case HookIntensity::Normal:
-      duration_mult = 1.5f;  // 50% longer
-      break;
-    case HookIntensity::Strong:
-    case HookIntensity::Maximum:
-      // Maximum's extra meaning (locked repetition, simple patterns) is carried
-      // by hook skeleton selection; on this emphasis ladder it shares the top
-      // rung with Strong. It must still name a case here, because an intensity
-      // that falls through the switch leaves the emphasis at its default and
-      // makes the whole call a no-op.
-      duration_mult = 2.0f;  // Double duration
-      break;
-    case HookIntensity::Off:
-      break;
-  }
-
-  // Apply to the first few notes of each hook point's first two beats
-  size_t max_notes = (intensity == HookIntensity::Light)    ? 1
-                     : (intensity == HookIntensity::Normal) ? 2
-                                                            : 3;
-  constexpr Tick kHookWindow = TICKS_PER_BEAT * 2;
-  for (Tick point : hook_points) {
-    size_t applied = 0;
-    for (auto& note : notes) {
-      if (applied >= max_notes) break;
-      if (note.start_tick < point || note.start_tick >= point + kHookWindow) continue;
-      note.duration = static_cast<Tick>(note.duration * duration_mult);
-      ++applied;
-    }
-  }
-}
-
 void restateChorusHead(std::vector<NoteEvent>& notes, Tick section_start, uint8_t section_bars,
                        const IHarmonyContext& harmony) {
   constexpr Tick kHeadTicks = kChorusHookBars * TICKS_PER_BAR;

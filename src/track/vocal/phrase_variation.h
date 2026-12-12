@@ -37,7 +37,7 @@ enum class PhraseVariation : uint8_t {
   TailSwap,            ///< [Deprecated] Swap last two notes
   SlightRush,          ///< [Deprecated] Earlier timing on weak beats
   MicroRhythmChange,   ///< [Deprecated] Subtle timing variation
-  BreathRestInsert,    ///< Short rest before phrase end (breathing room)
+  BreathRestInsert,    ///< Writes nothing; the planner owns the breath before a phrase end
   SlurMerge,           ///< [Deprecated] Merge short notes into longer
   RepeatNoteSimplify,  ///< [Deprecated] Reduce repeated notes
   LateOnset,           ///< Insert 16th note rest at phrase start (tame effect)

@@ -16,6 +16,7 @@
 #include "core/pitch_utils.h"
 #include "core/preset_types.h"
 #include "core/production_blueprint.h"
+#include "core/timing_constants.h"
 #include "core/velocity.h"
 
 namespace midisketch {
@@ -565,7 +566,8 @@ Tick getBreathDuration(SectionType section, Mood mood, float phrase_density,
   // Consistent with phrase_cache.h::getBreathDuration() BPM floor.
   constexpr float kMinBreathSeconds = 0.15f;
   Tick min_breath_ticks = static_cast<Tick>(kMinBreathSeconds * bpm * TICKS_PER_BEAT / 60.0f);
-  result = std::max(result, min_breath_ticks);
+  // A written breath is a rest at a grid length.
+  result = ceilToSixteenth(std::max(result, min_breath_ticks));
 
   // Cap breath duration to 1 beat max (reduced from 2 beats/TICK_HALF)
   // This reduces cumulative gaps between phrases while still allowing natural breathing

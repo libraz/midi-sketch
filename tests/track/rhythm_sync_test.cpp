@@ -32,13 +32,6 @@
 namespace midisketch {
 namespace {
 
-TEST(LockedRhythmArticulationTest, FloorsShortSourceAndPreservesLongerContextualNotes) {
-  EXPECT_EQ(applySourceArticulation(216, 119, 240, true), 120);
-  EXPECT_EQ(applySourceArticulation(216, 0, 240, true), 216);
-  EXPECT_EQ(applySourceArticulation(216, 119, 240, false), 216);
-  EXPECT_EQ(applySourceArticulation(216, 119, 119, true), 216);
-}
-
 /// The vocal's same-pitch runs, split the way its run guards split them.
 struct VocalRuns {
   test::PitchRun line;         ///< Longest run of the notes the line arrived at itself
@@ -979,12 +972,11 @@ TEST_F(RhythmLockVocalQuality, MinStrongBeatDuration) {
       if (!is_strong) continue;
 
       total_strong_beat_notes++;
-      // Gate articulation shortens a sung 8th to 90-96% of its span
-      // (computeGateRatio), so a 216-230 tick note is still a full 8th
-      // rhythmically. Only count notes below the shortest gated 8th as
-      // true grace notes.
-      constexpr Tick kGatedEighthMin = TICK_EIGHTH * 9 / 10;  // 216
-      if (note.duration < kGatedEighthMin) {
+      // A sung 8th can lose its last few ticks to a tail clip at a chord
+      // boundary, so it is still a full 8th rhythmically. Only count notes
+      // clearly below an 8th as true grace notes.
+      constexpr Tick kClippedEighthMin = TICK_EIGHTH * 9 / 10;  // 216
+      if (note.duration < kClippedEighthMin) {
         short_strong_beat_notes++;
       }
     }

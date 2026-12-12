@@ -17,6 +17,7 @@
 #include "core/note_creator.h"
 #include "core/note_source.h"
 #include "core/rng_util.h"
+#include "core/timing_constants.h"
 #include "core/track_velocity.h"
 #include "track/melody/motif_support.h"
 #include "track/vocal/phrase_cache.h"
@@ -28,24 +29,10 @@
 
 namespace midisketch {
 
-float computeGateRatio(SectionType section_type) {
-  switch (section_type) {
-    case SectionType::Chorus:
-    case SectionType::Drop:
-      return 0.96f;
-    case SectionType::B:
-      return 0.94f;
-    case SectionType::Bridge:
-      return 0.96f;
-    case SectionType::A:
-    default:
-      return 0.90f;
-  }
-}
-
 Tick computePhraseEndMinDuration(SectionType section_type, uint16_t bpm) {
   constexpr float kMinPhraseEndSeconds = 0.5f;
-  Tick bpm_phrase_end_min = static_cast<Tick>(kMinPhraseEndSeconds * bpm * TICKS_PER_BEAT / 60.0f);
+  Tick bpm_phrase_end_min =
+      ceilToSixteenth(static_cast<Tick>(kMinPhraseEndSeconds * bpm * TICKS_PER_BEAT / 60.0f));
 
   switch (section_type) {
     case SectionType::Chorus:
@@ -57,15 +44,6 @@ Tick computePhraseEndMinDuration(SectionType section_type, uint16_t bpm) {
     default:
       return std::max(TICK_QUARTER, bpm_phrase_end_min);
   }
-}
-
-Tick applySourceArticulation(Tick duration, Tick source_duration, Tick available_span,
-                             bool weak_subdivision_in_run) {
-  if (!weak_subdivision_in_run || source_duration == 0 || available_span < TICK_SIXTEENTH) {
-    return duration;
-  }
-  Tick articulated_max = std::min(available_span, std::max<Tick>(TICK_SIXTEENTH, source_duration));
-  return std::min(duration, articulated_max);
 }
 
 void updateMelodicState(LockedRhythmMelodicState& state, uint8_t new_pitch) {
@@ -121,8 +99,7 @@ uint8_t selectPitchForOnset(const std::vector<PitchCandidate>& candidates,
 
 Tick computeNoteDuration(bool is_last_note, bool is_phrase_end, Tick tick, Tick section_end,
                          Tick next_onset, Tick available_span, Tick breath_duration,
-                         Tick phrase_end_min, float gate_ratio, uint8_t safe_pitch,
-                         uint8_t prev_pitch, Tick min_singable) {
+                         Tick phrase_end_min, Tick min_singable) {
   Tick duration;
   if (is_last_note) {
     duration = section_end - tick;
@@ -134,8 +111,8 @@ Tick computeNoteDuration(bool is_last_note, bool is_phrase_end, Tick tick, Tick 
     if (available_span > breath_gap + TICK_SIXTEENTH) {
       duration = available_span - breath_gap;
     } else {
-      // Very short span: use full span with gate ratio, no room for breath
-      duration = static_cast<Tick>(available_span * gate_ratio);
+      // Very short span: no room for a breath, so the note takes the whole span
+      duration = available_span;
     }
     duration = std::max(duration, phrase_end_min);
     if (tick + duration > next_onset) {
@@ -153,14 +130,8 @@ Tick computeNoteDuration(bool is_last_note, bool is_phrase_end, Tick tick, Tick 
       duration = std::min(duration, min_singable);
     }
   } else {
-    // Same pitch as previous: legato (no gap) to avoid unnatural micro-splits.
-    // In singing, consecutive same-pitch notes are sustained as one long note.
-    if (safe_pitch == prev_pitch) {
-      duration = available_span;
-    } else {
-      duration = static_cast<Tick>(available_span * gate_ratio);
-    }
-    duration = std::max(duration, TICK_SIXTEENTH);
+    // An interior note runs to the next onset as written.
+    duration = std::max(available_span, TICK_SIXTEENTH);
     if (tick + duration > next_onset) {
       duration = next_onset - tick;
     }
@@ -175,33 +146,15 @@ std::vector<NoteEvent> generateLockedRhythmCandidate(
   std::vector<NoteEvent> notes;
   uint8_t section_beats = section.bars * 4;
 
-  // Get scaled onsets and durations for this section's length
+  // Get scaled onsets for this section's length
   auto onsets = rhythm.getScaledOnsets(section_beats);
-  auto durations = rhythm.getScaledDurations(section_beats);
-  const bool has_source_articulation = !durations.empty();
 
   if (onsets.empty()) {
     return notes;
   }
 
-  // Ensure durations matches onsets size
-  while (durations.size() < onsets.size()) {
-    durations.push_back(0.5f);  // Default half-beat duration
-  }
-
-  // A doubled source (a motif in octaves) lists each onset twice. Keep the
-  // onset and articulation vectors aligned while collapsing the duplicate.
-  std::vector<float> unique_onsets;
-  std::vector<float> unique_durations;
-  unique_onsets.reserve(onsets.size());
-  unique_durations.reserve(durations.size());
-  for (size_t onset = 0; onset < onsets.size(); ++onset) {
-    if (!unique_onsets.empty() && unique_onsets.back() == onsets[onset]) continue;
-    unique_onsets.push_back(onsets[onset]);
-    unique_durations.push_back(durations[onset]);
-  }
-  onsets = std::move(unique_onsets);
-  durations = std::move(unique_durations);
+  // A doubled source (a motif in octaves) lists each onset twice.
+  onsets.erase(std::unique(onsets.begin(), onsets.end()), onsets.end());
 
   // Pre-compute section-level parameters
   std::set<float> boundary_set = buildPhraseBoundarySet(phrase_plan, rhythm, section);
@@ -209,7 +162,6 @@ std::vector<NoteEvent> generateLockedRhythmCandidate(
 
   bool is_ballad = MoodClassification::isBallad(ctx.mood);
   Tick breath_duration = getBreathDuration(section.type, is_ballad, false, ctx.bpm);
-  float gate_ratio = computeGateRatio(section.type);
   Tick phrase_end_min = computePhraseEndMinDuration(section.type, ctx.bpm);
   std::vector<OnsetContourInfo> onset_contours = buildOnsetContourMap(phrase_plan, onsets, section);
 
@@ -223,10 +175,6 @@ std::vector<NoteEvent> generateLockedRhythmCandidate(
        ctx.paradigm == GenerationParadigm::RhythmSync && ctx.motif_params != nullptr &&
        ctx.motif_params->rhythm_template != MotifRhythmTemplate::None &&
        ctx.vocal_style != VocalStylePreset::UltraVocaloid);
-
-  std::vector<Tick> articulated_durations;
-  const bool articulate_runs = run_based_active && has_source_articulation;
-  if (articulate_runs) articulated_durations.reserve(onsets.size());
 
   size_t i = 0;
   while (i < onsets.size()) {
@@ -253,8 +201,7 @@ std::vector<NoteEvent> generateLockedRhythmCandidate(
             : section_end;
     Tick base_span = (immediate_next > tick) ? (immediate_next - tick) : TICK_SIXTEENTH;
 
-    Tick base_duration = static_cast<Tick>(base_span * gate_ratio);
-    base_duration = std::max(base_duration, TICK_SIXTEENTH);
+    Tick base_duration = std::max(base_span, TICK_SIXTEENTH);
 
     // Evaluate long-note desire BEFORE pitch selection.
     // When buildRunBasedOnsetMap has already controlled density (RhythmSync
@@ -357,16 +304,8 @@ std::vector<NoteEvent> generateLockedRhythmCandidate(
     // one-beat span evenly at fast tempos.
     Tick min_singable = kMinPhraseEndTicks;
     Tick duration = computeNoteDuration(is_last_note, is_phrase_end, tick, section_end, next_onset,
-                                        available_span, breath_duration, phrase_end_min, gate_ratio,
-                                        safe_pitch, state.prev_pitch, min_singable);
-
-    if (articulate_runs) {
-      const bool weak = std::abs(beat - std::round(beat)) > 0.01f;
-      const bool may_shorten = weak && !is_last_note && !is_phrase_end && actual_skips == 0;
-      const Tick source_duration = static_cast<Tick>(durations[i] * TICKS_PER_BEAT);
-      articulated_durations.push_back(
-          applySourceArticulation(duration, source_duration, available_span, may_shorten));
-    }
+                                        available_span, breath_duration, phrase_end_min,
+                                        min_singable);
 
     // Update melodic state (direction inertia, same-pitch streak)
     updateMelodicState(state, safe_pitch);
@@ -385,23 +324,8 @@ std::vector<NoteEvent> generateLockedRhythmCandidate(
     i += 1 + static_cast<size_t>(actual_skips);
   }
 
-  // Only apply a short motif gate as part of a run that the singer actually
-  // performs. Held notes and skipped motif onsets cannot act as its neighbor.
-  if (articulate_runs) {
-    const Tick short_gate = calcMinOnsetInterval(ctx.bpm);
-    for (size_t n = 1; n < notes.size(); ++n) {
-      if (notes[n - 1].start_tick % TICKS_PER_BEAT != 0 &&
-          notes[n].start_tick % TICKS_PER_BEAT != 0 &&
-          notes[n].start_tick - notes[n - 1].start_tick <= TICK_EIGHTH &&
-          articulated_durations[n - 1] <= short_gate && articulated_durations[n] <= short_gate) {
-        notes[n - 1].duration = articulated_durations[n - 1];
-        notes[n].duration = articulated_durations[n];
-      }
-    }
-  }
-
   // Post-process: ensure phrase-end resolution by merging short tail notes
-  postProcessPhraseEndResolution(notes, gate_ratio);
+  postProcessPhraseEndResolution(notes);
 
   if (phrase_plan != nullptr) {
     landPlannedPhrases(notes, *phrase_plan, harmony, ctx.vocal_low, ctx.vocal_high);

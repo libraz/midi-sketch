@@ -90,7 +90,7 @@ bool isPhraseEndOnset(size_t onset_idx, size_t next_active, const std::vector<fl
   return false;
 }
 
-void postProcessPhraseEndResolution(std::vector<NoteEvent>& notes, float gate_ratio) {
+void postProcessPhraseEndResolution(std::vector<NoteEvent>& notes) {
   std::set<size_t> indices_to_remove;
   for (size_t ni = 1; ni < notes.size(); ++ni) {
     Tick phrase_end_tick = notes[ni - 1].start_tick + notes[ni - 1].duration;
@@ -121,9 +121,7 @@ void postProcessPhraseEndResolution(std::vector<NoteEvent>& notes, float gate_ra
         size_t end_idx = start + count - 1;
         Tick new_dur;
         if (end_idx < ni - 1) {
-          Tick extend_to = notes[end_idx + 1].start_tick;
-          Tick ext_span = extend_to - notes[start].start_tick;
-          extend_to = notes[start].start_tick + static_cast<Tick>(ext_span * gate_ratio);
+          const Tick extend_to = notes[end_idx + 1].start_tick;
           new_dur = (extend_to > notes[start].start_tick) ? (extend_to - notes[start].start_tick)
                                                           : notes[start].duration;
         } else {

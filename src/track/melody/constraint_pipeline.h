@@ -3,7 +3,7 @@
  * @brief Composable constraint pipeline for melody generation.
  *
  * Consolidates common constraint application patterns from melody_designer.cpp
- * including gate ratio calculation, chord boundary clamping, and pitch constraints.
+ * including chord boundary clamping and pitch constraints.
  */
 
 #ifndef MIDISKETCH_TRACK_MELODY_CONSTRAINT_PIPELINE_H
@@ -20,45 +20,6 @@ namespace midisketch {
 class IHarmonyContext;
 
 namespace melody {
-
-/**
- * @brief Context for gate ratio calculation.
- */
-struct GateContext {
-  bool is_phrase_end = false;
-  bool is_phrase_start = false;
-  int interval_from_prev = 0;  // Semitones from previous note
-  Tick note_duration = 0;
-};
-
-/**
- * @brief Calculate gate ratio for natural vocal-style articulation.
- *
- * Based on pop vocal theory. Gating is reserved for interior notes short
- * enough that a gap reads as articulation rather than as a rest:
- * - Phrase start/end = ungated (100%); PhrasePlanner supplies the breath gaps
- * - Long notes (quarter+) = natural sustain, no gate (100%)
- * - Same pitch or step motion (0-2 semitones) = full legato (100%)
- * - Skip (3-5 semitones) = near-legato with a minimal gap (98%)
- * - Leap (6+ semitones) = slight articulation for breath preparation (95%)
- *
- * @param ctx Gate context with phrase position and interval info
- * @return Gate ratio (0.95 - 1.0)
- */
-float calculateGateRatio(const GateContext& ctx);
-
-/**
- * @brief Apply gate ratio to a note duration.
- *
- * Calculates the gate ratio based on context and applies it to the duration,
- * ensuring the result is at least the minimum duration.
- *
- * @param duration Original duration
- * @param ctx Gate context
- * @param min_duration Minimum allowed duration (default: TICK_SIXTEENTH)
- * @return Gated duration
- */
-Tick applyGateRatio(Tick duration, const GateContext& ctx, Tick min_duration = 0);
 
 /**
  * @brief Clamp note duration at chord boundary if pitch is unsafe in next chord.
@@ -123,19 +84,18 @@ int findChordToneInDirection(int current_pitch, int8_t chord_degree, int directi
 /**
  * @brief Combined duration constraint application.
  *
- * Applies gate ratio, chord boundary, and phrase boundary constraints
- * in sequence for a complete note duration adjustment.
+ * Applies the chord boundary and phrase boundary constraints in sequence
+ * for a complete note duration adjustment.
  *
  * @param note_start Note start tick
  * @param note_duration Original duration
  * @param harmony Harmony context
  * @param phrase_end Phrase end tick
- * @param ctx Gate context
  * @return Final constrained duration
  */
 Tick applyAllDurationConstraints(Tick note_start, Tick note_duration,
                                  const IHarmonyContext& harmony, Tick phrase_end,
-                                 const GateContext& ctx, uint8_t pitch = 0);
+                                 uint8_t pitch = 0);
 
 }  // namespace melody
 }  // namespace midisketch

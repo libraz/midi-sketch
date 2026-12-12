@@ -326,9 +326,8 @@ inline Tick getBreathDuration(SectionType section_type, bool is_ballad,
   // At fast tempos, fewer ticks correspond to the same real time, so we need more ticks.
   constexpr float kMinBreathSeconds = 0.15f;
   Tick min_breath_ticks = static_cast<Tick>(kMinBreathSeconds * bpm * TICKS_PER_BEAT / 60.0f);
-  base = std::max(base, min_breath_ticks);
-
-  return base;
+  // A written breath is a rest at a grid length.
+  return ceilToSixteenth(std::max(base, min_breath_ticks));
 }
 
 /// Shortest rest heard as a breath: a gap under half a beat reads as continuous singing.
