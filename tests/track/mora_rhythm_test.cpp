@@ -234,8 +234,8 @@ TEST(MoraTimedRhythmTest, SparseWordsClusterOnEighthsAndHoldTheirLastMora) {
   // Under one mora a beat, each word is sung as a cluster on consecutive
   // eighths (a mora that is not word-initial follows the previous one by an
   // eighth and the previous one lasts that eighth), the room up to the next
-  // word is the word-final mora's less the articulation gap, and the last
-  // mora holds to the end of the phrase.
+  // word is the word-final mora's, which carries the word end as a fact, and
+  // the last mora holds to the end of the phrase.
   for (int morae : {5, 6, 7, 9}) {
     for (uint32_t seed = 0; seed < 32; ++seed) {
       SCOPED_TRACE(testing::Message() << "morae " << morae << " seed " << seed);
@@ -249,8 +249,10 @@ TEST(MoraTimedRhythmTest, SparseWordsClusterOnEighthsAndHoldTheirLastMora) {
         if (!notes[i + 1].strong) {
           EXPECT_FLOAT_EQ(ioi, 0.5f) << "inside a word at " << notes[i].beat;
           EXPECT_FLOAT_EQ(notes[i].eighths, 1.0f) << "inside a word at " << notes[i].beat;
+          EXPECT_FALSE(notes[i].ends_word_group) << "inside a word at " << notes[i].beat;
         } else {
-          EXPECT_FLOAT_EQ(notes[i].eighths / 2, ioi * 0.75f) << "word end at " << notes[i].beat;
+          EXPECT_FLOAT_EQ(notes[i].eighths / 2, ioi) << "word end at " << notes[i].beat;
+          EXPECT_TRUE(notes[i].ends_word_group) << "word end at " << notes[i].beat;
         }
       }
       EXPECT_FLOAT_EQ(notes.back().beat + notes.back().eighths / 2, 8.0f);

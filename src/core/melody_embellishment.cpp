@@ -204,6 +204,17 @@ EmbellishmentConfig MelodicEmbellisher::getConfigForMood(Mood mood) {
 // Main Embellishment Logic
 // ============================================================================
 
+namespace {
+
+/// The parts a skeleton note became keep its written facts: a word group ends
+/// on the last of them.
+void carryWrittenFacts(const NoteEvent& source, std::vector<NoteEvent>& result, size_t begin) {
+  for (size_t k = begin; k < result.size(); ++k) result[k].ends_word_group = false;
+  if (begin < result.size()) result.back().ends_word_group = source.ends_word_group;
+}
+
+}  // namespace
+
 std::vector<NoteEvent> MelodicEmbellisher::embellish(
     const std::vector<NoteEvent>& skeleton, const EmbellishmentConfig& config,
     const IHarmonyContext& harmony, int key_offset, std::mt19937& rng,
@@ -224,7 +235,10 @@ std::vector<NoteEvent> MelodicEmbellisher::embellish(
     return false;
   };
 
+  size_t parts_begin = 0;
   for (size_t i = 0; i < skeleton.size(); ++i) {
+    if (i > 0) carryWrittenFacts(skeleton[i - 1], result, parts_begin);
+    parts_begin = result.size();
     const NoteEvent& current = skeleton[i];
     const NoteEvent* previous = (i > 0) ? &skeleton[i - 1] : nullptr;
     const NoteEvent* next = (i + 1 < skeleton.size()) ? &skeleton[i + 1] : nullptr;
@@ -409,6 +423,7 @@ std::vector<NoteEvent> MelodicEmbellisher::embellish(
       consecutive_ncts = 0;
     }
   }
+  carryWrittenFacts(skeleton.back(), result, parts_begin);
 
   // Safety filter: snap chromatic notes the sounding chord does not own to the nearest scale tone
   // if chromatic_approach is disabled. Snapping keeps the contour that dropping would break.

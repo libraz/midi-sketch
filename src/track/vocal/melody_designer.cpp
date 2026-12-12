@@ -156,6 +156,12 @@ std::vector<NoteEvent> subdivideSyllabic(const std::vector<NoteEvent>& notes, fl
       continue;
     }
 
+    // A word's last syllable is one syllable, so it is not re-articulated.
+    if (note.ends_word_group) {
+      result.push_back(note);
+      continue;
+    }
+
     // Skip last note in phrase (phrase ending should sustain)
     if (i + 1 >= notes.size()) {
       result.push_back(note);
@@ -242,8 +248,8 @@ std::vector<RhythmNote> headRhythmOf(const std::vector<NoteEvent>& notes, Tick p
       length = notes[i + 1].start_tick - notes[i].start_tick;
     }
     const float beat = static_cast<float>(offset) / TICKS_PER_BEAT;
-    head.push_back(
-        {beat, static_cast<float>(length) / TICK_EIGHTH, static_cast<int>(beat) % 2 == 0});
+    head.push_back({beat, static_cast<float>(length) / TICK_EIGHTH, static_cast<int>(beat) % 2 == 0,
+                    NonHarmonicType::None, notes[i].ends_word_group});
   }
   return head;
 }
@@ -1368,6 +1374,7 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateMelodyPhrase(
     // Add note (registration handled by VocalGenerator)
     NoteEvent note = createNoteWithoutHarmony(note_start, note_duration,
                                               static_cast<uint8_t>(new_pitch), kVocalVelocity);
+    note.ends_word_group = rn.ends_word_group;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
     note.prov_source = static_cast<uint8_t>(NoteSource::MelodyPhrase);
     note.prov_chord_degree = note_chord_degree;

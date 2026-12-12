@@ -833,9 +833,8 @@ TEST(MelodyDesignerTest, MoraTimedPhraseUsesPlannedMoraCount) {
 
 TEST(MelodyDesignerTest, MoraTimedPhraseWithRoomHoldsOnlyWhereAWordEnds) {
   // Six or seven morae over eight beats leave room to sing each word as one
-  // cluster. A note held a beat or more is then the end of a word, released
-  // before the next one; a held note run straight into the next is a syllable
-  // stretched inside a word.
+  // cluster. A note held a beat or more is then the end of a word and carries
+  // that fact; a held note without it is a syllable stretched inside a word.
   const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::PlateauTalk);
   auto ctx = createTestContext();
   ctx.is_mora_timed = true;
@@ -852,8 +851,9 @@ TEST(MelodyDesignerTest, MoraTimedPhraseWithRoomHoldsOnlyWhereAWordEnds) {
         const NoteEvent& note = result.notes[i];
         if (note.duration < TICKS_PER_BEAT) continue;
         ++held;
-        EXPECT_GE(result.notes[i + 1].start_tick, note.start_tick + note.duration + TICK_SIXTEENTH)
-            << "held note at " << note.start_tick << " runs into the next mora";
+        EXPECT_TRUE(note.ends_word_group) << "held note at " << note.start_tick << " inside a word";
+        EXPECT_GE(result.notes[i + 1].start_tick, note.start_tick + note.duration)
+            << "held note at " << note.start_tick << " overlaps the next mora";
       }
     }
   }

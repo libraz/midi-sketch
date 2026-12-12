@@ -240,6 +240,8 @@ struct NoteEvent {
   uint8_t velocity;                              ///< MIDI velocity (0-127)
   bool is_syllabic_subdivision = false;          ///< Intentional lyric syllable rearticulation
   PhraseClose phrase_close = PhraseClose::None;  ///< The phrase this note closes (vocal only)
+  bool ends_word_group =
+      false;  ///< Vocal: written as the last mora of a word group, not a phrase end
 
 #ifdef MIDISKETCH_NOTE_PROVENANCE
   // === Provenance tracking for debugging ===
@@ -395,6 +397,7 @@ struct RhythmNote {
   float eighths;  ///< Duration in eighth notes (supports 0.5 for 16th notes)
   bool strong;    ///< True if on strong beat (1 or 3)
   NonHarmonicType non_harmonic = NonHarmonicType::None;  ///< Ornamentation type
+  bool ends_word_group = false;  ///< Last mora of a word group that does not end the phrase
 };
 
 /// @brief Melody data for saving/restoring candidates.

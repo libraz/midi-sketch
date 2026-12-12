@@ -612,18 +612,9 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
   const int grid_slots = dense ? sixteenth_slots : phrase_beats * 2;
   const float grid_beats = dense ? 0.25f : 0.5f;
 
-  // The gap between two word groups is the last syllable of a word being
-  // released early, so it is a share of that syllable and not a fixed length.
-  // The morae here run from a half beat to four beats, and one constant across
-  // that range is half of the short ones and a sixteenth of the long ones --
-  // the same rule reading as a clipped delivery in a fast line and as no
-  // boundary at all in a slow one.
-  //
-  // It comes out of the note's duration alone. Advancing the clock by it as
-  // well spends the gap twice and, worse, moves the next word group off the
-  // beat by that much, a displacement that accumulates: the fourth group of a
-  // line starts three thirty-seconds after the grid it was written against.
-  constexpr float kArticulationGapRatio = 0.25f;
+  // A word group's last mora runs to the next group's first. The boundary is
+  // carried as a fact on the note rather than written as a gap, so it stays on
+  // the grid and later passes can still tell where a word ends.
 
   // The phrase-final mora holds 1.5x to 2x its span, on the nearest sixteenth.
   auto finalHold = [&rng](float span) {
@@ -656,7 +647,7 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
           duration = clusters ? 0.5f : slot(first + mora_idx + 1) - onset;
         } else {
           const float span = next_anchor - onset;
-          duration = is_last_group ? finalHold(span) : span - span * kArticulationGapRatio;
+          duration = is_last_group ? finalHold(span) : span;
         }
         duration = std::min(duration, end_beat - onset);
         if (duration > 0.1f) {
@@ -664,6 +655,7 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
           note.beat = onset;
           note.eighths = duration * 2.0f;
           note.strong = (mora_idx == 0);
+          note.ends_word_group = !is_last_group && mora_idx + 1 == group_size;
           rhythm.push_back(note);
         }
       }
@@ -691,11 +683,6 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
       const float span = next_beat - current_beat;
       float duration = is_last_mora_overall ? finalHold(span) : span;
 
-      // Shorten last mora of each group by articulation gap (except phrase-ending)
-      if (is_last_mora_in_group && !is_last_mora_overall) {
-        duration -= span * kArticulationGapRatio;
-      }
-
       // Clamp to remaining time
       if (current_beat + duration > end_beat) {
         duration = end_beat - current_beat;
@@ -708,6 +695,7 @@ std::vector<RhythmNote> generateMoraTimedRhythm(uint8_t phrase_beats, uint8_t ta
 
         // Accent first mora of each group (strong beat marking)
         note.strong = (mora_idx == 0);
+        note.ends_word_group = is_last_mora_in_group && !is_last_mora_overall;
 
         rhythm.push_back(note);
       }
