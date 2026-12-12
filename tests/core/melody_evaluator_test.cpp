@@ -207,6 +207,18 @@ TEST(MelodyEvaluatorTest, AnOverlapIsNoGap) {
             MelodyEvaluator::calcGapRatio(line, phrase));
 }
 
+TEST(MelodyEvaluatorTest, AnOverlapIsNoBreath) {
+  // Nine sixteenths back to back, and the same nine each held 10 ticks into the next.
+  constexpr Tick kSixteenth = TICKS_PER_BEAT / 4;
+  std::vector<NoteEvent> run = createTestMelody({60, 62, 64, 65, 67, 65, 64, 62, 60}, kSixteenth);
+  std::vector<NoteEvent> overlapped = run;
+  for (size_t i = 0; i < overlapped.size(); ++i) {
+    overlapped[i].start_tick = static_cast<Tick>(i) * (kSixteenth - 10);
+  }
+  EXPECT_GE(MelodyEvaluator::calcBreathlessPenalty(overlapped),
+            MelodyEvaluator::calcBreathlessPenalty(run));
+}
+
 // ============================================================================
 // Score Range Tests
 // ============================================================================

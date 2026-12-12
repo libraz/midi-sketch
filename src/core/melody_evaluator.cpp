@@ -829,8 +829,11 @@ float MelodyEvaluator::calcBreathlessPenalty(const std::vector<NoteEvent>& notes
 
       // Check if there's a breathing gap after this note
       if (i + 1 < notes.size()) {
-        Tick gap = notes[i + 1].start_tick - (notes[i].start_tick + notes[i].duration);
-        if (gap >= kBreathingGapThreshold) {
+        // An overlap is no breath; Tick is unsigned, so the gap is read only when the next note
+        // starts after this one ends.
+        const Tick end = notes[i].start_tick + notes[i].duration;
+        const Tick next = notes[i + 1].start_tick;
+        if (next > end && next - end >= kBreathingGapThreshold) {
           // Breathing opportunity found, reset
           max_consecutive_short = std::max(max_consecutive_short, consecutive_short);
           consecutive_short = 0;
