@@ -695,6 +695,24 @@ TEST(AuxTest, UnisonEmptyWithNoMainMelody) {
   EXPECT_EQ(notes.size(), 0u) << "Unison should produce no notes without main melody";
 }
 
+TEST(AuxTest, RhythmStabilityReadsMixedLengthsAsTheirVariance) {
+  // Three eighths and a quarter: mean 300, variance 10800, so 1 - 10800 / 60000.
+  std::vector<NoteEvent> steady;
+  for (Tick d : {240u, 240u, 240u, 480u}) {
+    const Tick start = steady.empty() ? 0 : steady.back().start_tick + steady.back().duration;
+    steady.push_back(NoteEventTestHelper::create(start, d, 64, 100));
+  }
+  EXPECT_NEAR(analyzeDerivability(steady).rhythm_stability, 0.82f, 0.001f);
+
+  // Sixteenths against whole notes: variance far past the scale, so no stability.
+  std::vector<NoteEvent> erratic;
+  for (Tick d : {120u, 1920u, 120u, 1920u}) {
+    const Tick start = erratic.empty() ? 0 : erratic.back().start_tick + erratic.back().duration;
+    erratic.push_back(NoteEventTestHelper::create(start, d, 64, 100));
+  }
+  EXPECT_EQ(analyzeDerivability(erratic).rhythm_stability, 0.0f);
+}
+
 // ============================================================================
 // Part 11: MelodicHook Function Tests
 // ============================================================================

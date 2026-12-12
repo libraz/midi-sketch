@@ -1090,7 +1090,8 @@ float analyzeRhythmStability(const std::vector<NoteEvent>& notes) {
 
   float variance = 0.0f;
   for (Tick d : durations) {
-    float diff = static_cast<float>(d - mean);
+    // Tick is unsigned: subtract as floats so a note shorter than the mean is not a wrap.
+    float diff = static_cast<float>(d) - static_cast<float>(mean);
     variance += diff * diff;
   }
   variance /= static_cast<float>(durations.size());
