@@ -124,11 +124,8 @@ void PostProcessingPipeline::applyFinalAdjustments(const Context& ctx) {
       if (boundary_info.boundary_tick > 0 && boundary_info.overlap_ticks >= kMinOverlap &&
           (boundary_info.safety == CrossBoundarySafety::NonChordTone ||
            boundary_info.safety == CrossBoundarySafety::AvoidNote)) {
-        // Clip to safe duration, falling back to exact boundary if needed
-        Tick clipped = boundary_info.safe_duration;
-        if (clipped < TICK_SIXTEENTH && boundary_info.boundary_tick > note.start_tick) {
-          clipped = boundary_info.boundary_tick - note.start_tick;
-        }
+        // Clip to end on the chord boundary
+        const Tick clipped = boundary_info.safe_duration;
         if (clipped >= TICK_SIXTEENTH) {
           note.duration = clipped;
         }

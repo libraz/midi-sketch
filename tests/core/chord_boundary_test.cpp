@@ -105,8 +105,8 @@ TEST_F(ChordBoundaryAnalysisTest, SafeDurationCalculated) {
   auto info = harmony_.analyzeChordBoundary(65, 960, 1920);
 
   EXPECT_EQ(info.boundary_tick, 1920u);
-  // safe_duration = boundary - start - gap = 1920 - 960 - 10 = 950
-  EXPECT_EQ(info.safe_duration, 950u);
+  // The clipped note ends on the change: boundary - start = 1920 - 960
+  EXPECT_EQ(info.safe_duration, 960u);
 }
 
 // ============================================================================

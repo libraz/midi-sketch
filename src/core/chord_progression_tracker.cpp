@@ -261,13 +261,8 @@ ChordBoundaryInfo ChordProgressionTracker::analyzeChordBoundary(uint8_t pitch, T
     }
   }
 
-  // Safe duration: clip to boundary with small gap
-  constexpr Tick kBoundaryGap = 10;
-  if (boundary > start + kBoundaryGap) {
-    info.safe_duration = boundary - start - kBoundaryGap;
-  } else {
-    info.safe_duration = duration;  // Too close to start, don't clip
-  }
+  // A clipped note ends on the change, as every other note ending there does.
+  info.safe_duration = boundary - start;
 
   return info;
 }

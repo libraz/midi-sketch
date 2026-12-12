@@ -680,10 +680,9 @@ void Generator::applyPostProcessingEffects() {
     // What those calls cover is dissonance, and that is narrower than what the
     // accompaniment was written to. The bass clears the vocal's pitch class by
     // two octaves, and an octave is consonant, so a vocal that moves onto a
-    // bass note's pitch class is not a pair anything below asks about. No such
-    // pair survives to the output today, but it is not this comment that keeps
-    // it out: the sweep that finds them scans the pitch the bass writer chose,
-    // and it is only silent because nothing has moved onto one lately.
+    // bass note's pitch class is not a pair anything below asks about. Such
+    // pairs reach the output: the test that sweeps for bass-vocal doublings
+    // generates default configs, and those never take this path.
     // A supplied vocal keeps the pitches it was handed; only the riff is shaped.
     if (!song_.vocalSupplied()) {
       stampRhythmSyncLeadVocal(song_.vocal(), song_.arrangement().sections(), params_,

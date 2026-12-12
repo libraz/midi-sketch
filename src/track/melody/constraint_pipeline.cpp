@@ -32,11 +32,8 @@ Tick clampToChordBoundary(Tick note_start, Tick note_duration, const IHarmonyCon
   if (boundary_info.boundary_tick > 0 && boundary_info.overlap_ticks >= kMinOverlap) {
     if (boundary_info.safety == CrossBoundarySafety::NonChordTone ||
         boundary_info.safety == CrossBoundarySafety::AvoidNote) {
-      // Clip to safe duration (just before chord boundary), respecting min duration
-      Tick clipped = boundary_info.safe_duration;
-      if (clipped < min_duration && boundary_info.boundary_tick > note_start) {
-        clipped = boundary_info.boundary_tick - note_start;
-      }
+      // Clip to end on the chord boundary, respecting min duration
+      const Tick clipped = boundary_info.safe_duration;
       if (clipped >= min_duration) {
         return clipped;
       }

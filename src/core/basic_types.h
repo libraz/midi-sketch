@@ -498,7 +498,7 @@ struct ChordBoundaryInfo {
   Tick overlap_ticks = 0;   ///< Amount of overlap past the boundary
   int8_t next_degree = -1;  ///< Chord degree after the boundary
   CrossBoundarySafety safety = CrossBoundarySafety::NoBoundary;
-  Tick safe_duration = 0;  ///< Duration trimmed to before boundary (with gap)
+  Tick safe_duration = 0;  ///< Duration trimmed to end on the boundary
 };
 
 /// @brief Policy for handling notes that cross chord boundaries.

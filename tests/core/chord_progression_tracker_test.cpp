@@ -556,9 +556,9 @@ TEST_F(ChordProgressionTrackerTest, BoundaryAnalysis_NonChordTone) {
 }
 
 TEST_F(ChordProgressionTrackerTest, BoundaryAnalysis_SafeDuration) {
-  // start=960, boundary=1920, gap=10 => safe_duration = 1920-960-10 = 950
+  // start=960, boundary=1920 => the clipped note ends on the change
   auto info = tracker_.analyzeChordBoundary(65, 960, 1920);
-  EXPECT_EQ(info.safe_duration, 950u);
+  EXPECT_EQ(info.safe_duration, 960u);
 }
 
 TEST_F(ChordProgressionTrackerTest, BoundaryAnalysis_NextDegreeRecorded) {

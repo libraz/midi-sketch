@@ -688,9 +688,9 @@ void AuxGenerator::resolvePitchClashes(std::vector<NoteEvent>& notes, IHarmonyCo
         // If no common tones, use start chord tones and trim note
         if (valid_tones.empty()) {
           valid_tones.assign(start_chord_tones.begin(), start_chord_tones.end());
-          // Trim note to before chord change
+          // Trim note to end on the chord change
           if (chord_change - note.start_tick >= kMinNoteDuration) {
-            note.duration = chord_change - note.start_tick - 10;
+            note.duration = chord_change - note.start_tick;
           }
         }
       } else {
