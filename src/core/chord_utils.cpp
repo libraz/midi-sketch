@@ -492,8 +492,15 @@ uint8_t clearOfOnsetVoices(const IChordLookup& harmony, uint8_t desired, Tick ti
   // The candidates and the cluster test above have to be answering about one
   // chord: drawn from the plain triad, a candidate could be the very tone the
   // sounding chord replaced, and moving a voice onto it trades a cluster for a
-  // cross relation.
-  ChordToneHelper helper = chordToneHelperAt(harmony, tick);
+  // cross relation. The registered seventh the cluster test counts as a chord
+  // tone is a candidate for the same reason.
+  const int8_t degree = harmony.getChordDegreeAt(tick);
+  ChordTones spelled = respellAlteredChordTones(degree, tones);
+  for (uint8_t i = spelled.count; i < tones.count && spelled.count < spelled.pitch_classes.size();
+       ++i) {
+    spelled.pitch_classes[spelled.count++] = tones.pitch_classes[i];
+  }
+  ChordToneHelper helper(degree, spelled);
   std::vector<uint8_t> candidates = helper.allInRange(range_low, range_high);
   std::stable_sort(candidates.begin(), candidates.end(), [desired](uint8_t a, uint8_t b) {
     const int da = std::abs(static_cast<int>(a) - static_cast<int>(desired));

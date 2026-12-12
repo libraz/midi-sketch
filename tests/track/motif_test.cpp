@@ -3065,6 +3065,27 @@ TEST(MotifOnsetVoicesTest, AVoiceAlreadyClearOfTheLeadIsLeftWhereItIs) {
   EXPECT_EQ(clearOfOnsetVoices(harmony, 76, 0, placed, MOTIF_LOW, MOTIF_HIGH), 76);
 }
 
+/// @brief A dominant seventh held for the whole song, its seventh registered in the timeline.
+class RegisteredSeventhLookup : public IChordLookup {
+ public:
+  int8_t getChordDegreeAt(Tick) const override { return 4; }
+  ChordTones getChordTonesAt(Tick) const override { return ChordTones{{7, 11, 2, 5, -1}, 4}; }
+  ChordExtension getChordExtensionAt(Tick) const override { return ChordExtension::Dom7; }
+  Tick getNextChordChangeTick(Tick) const override { return 0; }
+};
+
+TEST(MotifOnsetVoicesTest, TheReplacementIsDrawnFromTheChordTheClusterTestHears) {
+  const RegisteredSeventhLookup harmony;
+
+  // G7 sounds G, B, D and F. A voice on F# under a lead on G# is a step from it;
+  // the nearest tone of that chord clearing the lead is its seventh, F, a minor
+  // third below. Drawing from the triad alone skips past the seventh the cluster
+  // test just counted as a chord tone and lands on D.
+  const std::vector<uint8_t> placed{68};  // lead on G#
+  EXPECT_EQ(clearOfOnsetVoices(harmony, 66, 0, placed, MOTIF_LOW, MOTIF_HIGH), 65)
+      << "the replacement candidates and the cluster test answered about two chords";
+}
+
 TEST(MotifOnsetVoicesTest, TheFirstVoiceOfAnOnsetIsNeverMoved) {
   Song song;
   HarmonyCoordinator harmony = singleBarHarmony(song);
