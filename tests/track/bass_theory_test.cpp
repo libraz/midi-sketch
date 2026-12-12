@@ -173,6 +173,29 @@ TEST(BassDensityAdjustmentTest, PreservesOffbeatsOfAnUnhintedGeneratedPattern) {
   EXPECT_EQ(track.notes()[1].start_tick, TICK_EIGHTH);
 }
 
+// A kept note is extended over span its writer never cleared, so the extension
+// asks the writer's doubling question too: it stops where a vocal note carrying
+// the bass pitch class within two octaves comes in.
+TEST(BassDensityAdjustmentTest, ExtensionStopsWhereAVocalDoublingWouldBegin) {
+  constexpr Tick kVocalEntry = TICK_EIGHTH + TICK_SIXTEENTH;
+  for (uint8_t vocal_pitch : {uint8_t{60}, uint8_t{64}}) {  // C4 doubles C3; E4 does not
+    HarmonyContext harmony;
+    harmony.registerNote(kVocalEntry, TICK_QUARTER, vocal_pitch, TrackRole::Vocal);
+    MidiTrack track;
+    track.addNote(NoteEventBuilder::create(0, TICK_EIGHTH, 48, 100));
+
+    Section section(SectionType::A);
+    section.start_tick = 0;
+    section.bars = 1;
+    section.density_percent = 60;
+    applyDensityAdjustmentWithHarmony(track, section, {}, &harmony);
+
+    ASSERT_EQ(track.notes().size(), 1u);
+    EXPECT_EQ(track.notes()[0].duration, vocal_pitch == 60 ? kVocalEntry : TICK_QUARTER)
+        << "vocal pitch " << static_cast<int>(vocal_pitch);
+  }
+}
+
 // The section played what the record says, whatever the hint asked for.
 TEST(BassDensityAdjustmentTest, GeneratedPatternOverridesTheStyleHint) {
   MidiTrack track;

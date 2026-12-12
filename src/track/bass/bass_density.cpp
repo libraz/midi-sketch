@@ -9,6 +9,7 @@
 
 #include "core/i_harmony_context.h"
 #include "core/midi_track.h"
+#include "core/note_creator.h"
 #include "core/structure.h"
 #include "core/timing_constants.h"
 
@@ -44,6 +45,32 @@ bool isExemptFromLowDensityThinning(const Section& section,
     return isOffBeatBassPattern(static_cast<BassPattern>(section.bass_style_hint - 1));
   }
   return false;
+}
+
+/// @brief How far a kept note may be extended toward a target length.
+///
+/// The bass writer cleared the written length of a vocal doubling; the span an
+/// extension adds is asked the same question. Once a vocal note carrying the
+/// pitch class enters the span it stays in it as the span grows, so the longest
+/// span that does not double is found by bisection.
+Tick undoubledDuration(const IHarmonyContext& harmony, const NoteEvent& note, Tick target) {
+  auto doubles = [&](Tick duration) {
+    return doublesVocalPitchClass(harmony, note.note, note.start_tick, duration,
+                                  note.start_tick + duration);
+  };
+  if (!doubles(target)) return target;
+  if (doubles(note.duration)) return note.duration;
+  Tick clear = note.duration;
+  Tick doubled = target;
+  while (doubled - clear > 1) {
+    const Tick mid = clear + (doubled - clear) / 2;
+    if (doubles(mid)) {
+      doubled = mid;
+    } else {
+      clear = mid;
+    }
+  }
+  return clear;
 }
 
 }  // namespace
@@ -99,7 +126,14 @@ void applyDensityAdjustmentWithHarmony(MidiTrack& track, const Section& section,
           Tick safe_duration = safe_end - adjusted.start_tick;
           // Only extend if safe, otherwise keep original
           if (safe_duration >= adjusted.duration) {
-            adjusted.duration = std::min(desired_duration, safe_duration);
+            const Tick extended =
+                undoubledDuration(*harmony, adjusted, std::min(desired_duration, safe_duration));
+#ifdef MIDISKETCH_NOTE_PROVENANCE
+            if (extended > adjusted.duration) {
+              adjusted.addTransformStep(TransformStepType::PostProcessDuration, 0, 0, 1, 0);
+            }
+#endif
+            adjusted.duration = extended;
           }
         } else {
           adjusted.duration = std::max(adjusted.duration, desired_duration);
