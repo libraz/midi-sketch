@@ -2,15 +2,12 @@
  * @file bass_articulation.h
  * @brief How long each bass note sounds inside the space the pattern gave it.
  *
- * A pattern decides where the notes are; it does not decide how they are
- * played. The same eighth-note pulse is a rock bass when its off-beats are
- * clipped and a ballad bass when they are held, and the difference is the gate
- * applied afterwards rather than anything in the pattern itself. Keeping the
- * two apart is what lets one pattern serve several moods.
+ * A pattern decides where the notes are; this pass decides whether a note is
+ * held to the next onset (a legato step) or leaves a short release before it.
  *
- * This pass only shortens and re-weights notes that already exist. No
- * articulation holds a note past its written end, so nothing here can run a
- * note into the one that follows it.
+ * This pass only shortens notes that already exist. No articulation holds a
+ * note past its written end, so nothing here can run a note into the one that
+ * follows it.
  */
 
 #ifndef MIDISKETCH_TRACK_BASS_BASS_ARTICULATION_H
@@ -26,11 +23,10 @@ namespace midisketch {
 
 class MidiTrack;
 
-/// @brief Bass articulation style affecting gate length.
+/// @brief Bass articulation style affecting the sounding length.
 enum class BassArticulation : uint8_t {
   Normal,  ///< written length less the release (default sustain)
   Legato,  ///< the full written length, no release
-  Mute,    ///< gate 25%, funk ghost notes
   Accent   ///< Normal's length, beat head emphasis
 };
 
@@ -39,24 +35,9 @@ enum class BassArticulation : uint8_t {
 /// grow with the note, which a share of the length does.
 constexpr Tick kBassRelease = TICK_SIXTEENTH / 12;
 
-/// @brief Get gate multiplier for articulation type.
+/// @brief Get the release an articulation takes off the written length.
 /// @param art Articulation type
-/// @return Gate multiplier (0.25 - 1.0)
-inline float getArticulationGate(BassArticulation art) {
-  switch (art) {
-    case BassArticulation::Mute:
-      return 0.25f;  // Very short, muted
-    case BassArticulation::Legato:
-    case BassArticulation::Accent:
-    case BassArticulation::Normal:
-    default:
-      return 1.0f;  // Held; see getArticulationRelease
-  }
-}
-
-/// @brief Get the release an articulation takes off the gated length.
-/// @param art Articulation type
-/// @return Ticks of release; zero for articulations that set their length by gate alone
+/// @return Ticks of release; zero for a legato note
 inline Tick getArticulationRelease(BassArticulation art) {
   switch (art) {
     case BassArticulation::Accent:
@@ -71,7 +52,6 @@ inline Tick getArticulationRelease(BassArticulation art) {
 ///
 /// Pattern-specific articulations:
 /// - Walking: legato when step interval is 2nd
-/// - Syncopated: mute notes on off-beats
 /// - WholeNote + Ballad: legato throughout
 /// - All patterns: accent on beat 1
 ///

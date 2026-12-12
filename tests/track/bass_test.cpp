@@ -1299,7 +1299,7 @@ TEST(BassSlapPopWriterTest, KeepsTheOriginalFullBarCellTimingAndTheTrackVelocity
                   harmony);
 
   const Tick expected_starts[] = {0, 360, 720, 960, 1320, 1680};
-  const Tick expected_durations[] = {240, 42, 240, 240, 42, 240};
+  const Tick expected_durations[] = {240, 120, 240, 240, 120, 240};
   ASSERT_EQ(track.notes().size(), 6u);
   for (size_t i = 0; i < track.notes().size(); ++i) {
     EXPECT_EQ(track.notes()[i].start_tick, expected_starts[i]) << "note " << i;
@@ -1388,8 +1388,8 @@ TEST(BassHalfBarWriterTest, SlapPopWritesOnlyRootPopAndFifthPerHalfBar) {
                                   TICK_HALF,
                                   TICK_HALF + TICK_EIGHTH + TICK_SIXTEENTH,
                                   TICK_HALF + TICK_QUARTER + TICK_EIGHTH};
-  const Tick expected_durations[] = {TICK_QUARTER / 2, 42, TICK_QUARTER / 2,
-                                     TICK_QUARTER / 2, 42, TICK_QUARTER / 2};
+  const Tick expected_durations[] = {TICK_QUARTER / 2, TICK_SIXTEENTH, TICK_QUARTER / 2,
+                                     TICK_QUARTER / 2, TICK_SIXTEENTH, TICK_QUARTER / 2};
   ASSERT_EQ(track.notes().size(), 6u);
   for (size_t i = 0; i < track.notes().size(); ++i) {
     EXPECT_EQ(track.notes()[i].start_tick, expected_starts[i]) << "note " << i;
@@ -1896,6 +1896,18 @@ TEST(BassArticulationTest, NoArticulationHoldsANoteIntoTheNextOne) {
               << "pattern " << pattern << " step " << step << " note " << i;
         }
       }
+    }
+  }
+}
+
+// No pattern clips a sixteenth below its written value less the release.
+TEST(BassArticulationTest, NoPatternClipsASixteenthBelowTheRelease) {
+  for (int pattern = 0; pattern <= static_cast<int>(BassPattern::FastRun); ++pattern) {
+    MidiTrack line = stepwiseLine(TICK_SIXTEENTH);
+    applyBassArticulationBySection(line, {}, static_cast<BassPattern>(pattern), Mood::StraightPop);
+    for (const auto& note : line.notes()) {
+      EXPECT_GE(note.duration, TICK_SIXTEENTH - kBassRelease)
+          << "pattern " << pattern << " tick " << note.start_tick;
     }
   }
 }

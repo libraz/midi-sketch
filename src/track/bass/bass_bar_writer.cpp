@@ -787,17 +787,17 @@ void generateSlapPopPattern(const BassBarContext& ctx) {
                       ctx.octave, approach);
 }
 
-/// Write the three-note SlapPop cell that spans two beats: slap root, short
-/// octave pop, and a fifth or approach on the final offbeat.
+/// Write the three-note SlapPop cell that spans two beats: slap root, a
+/// sixteenth octave pop, and a fifth or approach on the final offbeat.
 ///
 /// The fifth or approach on the final offbeat is supplied by the caller because
 /// the next harmonic target is different for each half-bar.
 void generateSlapPopCell(MidiTrack& track, IHarmonyContext& harmony, Tick cell_start, uint8_t root,
                          uint8_t chord_root, uint8_t octave, uint8_t final_pitch) {
-  // Beat 1: slap root, followed by a short octave pop.
+  // Beat 1: slap root, followed by a sixteenth octave pop.
   addBassNotePreferRoot(track, cell_start, static_cast<Tick>(TICK_QUARTER * 0.50f), root, harmony);
   addBassNoteWithTritoneCheck(track, harmony, cell_start + TICK_EIGHTH + TICK_SIXTEENTH,
-                              static_cast<Tick>(TICK_SIXTEENTH * 0.35f), octave, chord_root);
+                              TICK_SIXTEENTH, octave, chord_root);
 
   // Beat 2: a short fifth or approach at the offbeat.
   addBassNoteWithTritoneCheck(track, harmony, cell_start + TICK_QUARTER + TICK_EIGHTH,
