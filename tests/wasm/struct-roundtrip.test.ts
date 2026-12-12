@@ -63,6 +63,21 @@ describe('Struct Roundtrip Tests', () => {
     expect(noteFingerprint(configuredEvents)).not.toBe(noteFingerprint(baselineEvents));
   }
 
+  // A groove only moves a note where its anticipation rest exceeds the phrase's
+  // own pickup, so one song may not show it: the same seeds are generated under
+  // both grooves and the songs that differ are counted.
+  function seedsWhereGrooveChangesNotes(a: number, b: number): number {
+    let changed = 0;
+    for (let seed = 1; seed <= 8; ++seed) {
+      const base = noteFingerprint(generateEvents({ seed, blueprintId: 0, vocalGroove: a }));
+      const other = noteFingerprint(generateEvents({ seed, blueprintId: 0, vocalGroove: b }));
+      if (base !== other) {
+        ++changed;
+      }
+    }
+    return changed;
+  }
+
   // A field-plumbing case pins the blueprint: a drawn one (the 255 default) may
   // not use the field at all, which would say nothing about whether it arrived.
   describe('SongConfig offset 42+ fields', () => {
@@ -119,10 +134,9 @@ describe('Struct Roundtrip Tests', () => {
     });
 
     it('should apply vocalGroove parameter (offset 54)', () => {
-      expectConfigChangesNotes(
-        { seed: 12345, blueprintId: 0, vocalGroove: VocalGrooveFeel.Straight },
-        { seed: 12345, blueprintId: 0, vocalGroove: VocalGrooveFeel.Syncopated },
-      );
+      expect(
+        seedsWhereGrooveChangesNotes(VocalGrooveFeel.Straight, VocalGrooveFeel.Syncopated),
+      ).toBeGreaterThan(0);
     });
 
     it('should apply all offset 46+ parameters together', () => {
@@ -160,16 +174,10 @@ describe('Struct Roundtrip Tests', () => {
       expect(fingerprints.size).toBeGreaterThan(1);
     });
 
-    it('should apply the complete VocalGrooveFeel range at offset 51', () => {
-      const fingerprints = new Set<string>();
-      for (const groove of Object.values(VocalGrooveFeel)) {
-        const events = generateEvents({
-          seed: 88888 + groove,
-          vocalGroove: groove,
-        });
-        fingerprints.add(noteFingerprint(events));
-      }
-      expect(fingerprints.size).toBeGreaterThan(1);
+    it('should tell the two anticipating grooves apart from Straight and from each other', () => {
+      const { Straight, Syncopated, Driving16th } = VocalGrooveFeel;
+      expect(seedsWhereGrooveChangesNotes(Straight, Driving16th)).toBeGreaterThan(0);
+      expect(seedsWhereGrooveChangesNotes(Syncopated, Driving16th)).toBeGreaterThan(0);
     });
 
     it('should correctly apply melodyTemplate at offset 43', () => {
