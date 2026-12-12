@@ -898,6 +898,8 @@ void Generator::applyPostProcessingEffects() {
                        melody::resolveContextMaxLeap(params_));
     harmony_context_->clearNotesForTrack(TrackRole::Vocal);
     harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
+    // Both passes above rewrite the vocal after the bass was voiced against it.
+    separateBassFromRewrittenVocal(song_.bass(), *harmony_context_);
   }
 
   // Final guarantee: the inter-track clash passes above (fixInterTrackClashes,

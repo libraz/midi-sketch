@@ -20,13 +20,16 @@
 #include "core/arrangement.h"
 #include "core/chord_utils.h"
 #include "core/harmony_context.h"
+#include "core/json_helpers.h"
 #include "core/midi_track.h"
 #include "core/note_creator.h"
+#include "core/pitch_utils.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
 #include "core/rhythm_sync_lead.h"
 #include "core/timing_constants.h"
 #include "core/track_pitch_editor.h"
+#include "core/track_separation.h"
 #include "core/types.h"
 #include "midisketch.h"
 
@@ -658,6 +661,82 @@ TEST_F(PitchWritebackTest, BassClearsTheVocalTheLeadStampRewrote) {
     EXPECT_TRUE(doublings.empty()) << "seed=" << seed << "\n" << describeCloseDoublings(doublings);
   }
   EXPECT_GT(bass_notes, 0u);
+}
+
+// The note before a chorus entry is re-picked after the accompaniment on every
+// paradigm, so it can land on the pitch class of the bass note under it. No
+// control input reaches that landing; these seeds are exposure, and the
+// property has to hold for every seed.
+TEST_F(PitchWritebackTest, BassClearsTheChorusApproachTheFinalVocalPassRewrote) {
+  constexpr const char* kRockPopConfig = R"({"style_preset_id": 3, "blueprint_id": 1, "key": 0,
+      "bpm": 125, "chord_progression_id": 0, "form": 5, "form_explicit": false,
+      "target_duration_seconds": 150, "vocal_attitude": 0, "vocal_style": 0, "drive_feel": 50,
+      "vocal_low": 57, "vocal_high": 79, "composition_style": 0, "modulation_timing": 0,
+      "modulation_semitones": 2, "melody_template": 0, "melodic_complexity": 1,
+      "hook_intensity": 2, "vocal_groove": 0, "enable_syncopation": false, "energy_curve": 0,
+      "mora_rhythm_mode": 2, "melody_max_leap": 0})";
+
+  size_t approach_bass_notes = 0;
+  for (uint32_t seed = 1; seed <= 8; ++seed) {
+    json::Parser parser(kRockPopConfig);
+    SongConfig config;
+    config.readFrom(parser);
+    ASSERT_TRUE(parser.isValid());
+    config.seed = seed;
+    sketch_.generateFromConfig(config);
+    const Song& song = sketch_.getSong();
+    const auto& vocal = song.vocal().notes();
+    ASSERT_FALSE(vocal.empty()) << "seed=" << seed;
+
+    for (const auto& section : song.arrangement().sections()) {
+      if (section.type != SectionType::Chorus) continue;
+      auto entry = std::find_if(vocal.begin(), vocal.end(), [&section](const NoteEvent& n) {
+        return n.start_tick >= section.start_tick;
+      });
+      if (entry == vocal.begin() || entry == vocal.end()) continue;
+      const NoteEvent& approach = *(entry - 1);
+      for (const auto& bass_note : song.bass().notes()) {
+        if (bass_note.start_tick < approach.start_tick + approach.duration &&
+            approach.start_tick < bass_note.start_tick + bass_note.duration) {
+          ++approach_bass_notes;
+        }
+      }
+    }
+
+    std::vector<CloseDoubling> doublings;
+    for (const auto& bass_note : song.bass().notes()) {
+      if (static_cast<int>(bass_note.note) - 12 < BASS_LOW) continue;
+      if (const NoteEvent* vocal_note = closeVocalDouble(bass_note, bass_note.note, song.vocal())) {
+        doublings.push_back(
+            {bass_note.start_tick, bass_note.note, bass_note.note, vocal_note->note});
+      }
+    }
+    EXPECT_TRUE(doublings.empty()) << "seed=" << seed << "\n" << describeCloseDoublings(doublings);
+  }
+  EXPECT_GT(approach_bass_notes, 0u);
+}
+
+TEST(SeparateBassFromRewrittenVocalTest, LowersADoublingNoteWhereTheOctaveBelowIsInRange) {
+  HarmonyContext harmony;
+  MidiTrack bass;
+  // G3 under G4: one octave. The octave below, G2, clears the vocal by two.
+  size_t doubling = addTrackNote(bass, harmony, 0, TICKS_PER_BEAT, 55, TrackRole::Bass);
+  harmony.registerNote(0, TICKS_PER_BEAT, 67, TrackRole::Vocal);
+  // D2 under D3: the octave below is under the bass range, so the note stays.
+  size_t floor_bound =
+      addTrackNote(bass, harmony, TICKS_PER_BAR, TICKS_PER_BEAT, 38, TrackRole::Bass);
+  harmony.registerNote(TICKS_PER_BAR, TICKS_PER_BEAT, 50, TrackRole::Vocal);
+  // C3 under E4: no shared pitch class.
+  size_t clear =
+      addTrackNote(bass, harmony, 2 * TICKS_PER_BAR, TICKS_PER_BEAT, 48, TrackRole::Bass);
+  harmony.registerNote(2 * TICKS_PER_BAR, TICKS_PER_BEAT, 64, TrackRole::Vocal);
+  ASSERT_LT(38 - 12, BASS_LOW);
+
+  separateBassFromRewrittenVocal(bass, harmony);
+
+  EXPECT_EQ(bass.notes()[doubling].note, 43);
+  EXPECT_EQ(bass.notes()[floor_bound].note, 38);
+  EXPECT_EQ(bass.notes()[clear].note, 48);
 }
 
 // Every pitched track picks its tones from the shared timeline, so a secondary
