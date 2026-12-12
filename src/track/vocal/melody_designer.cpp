@@ -38,6 +38,7 @@
 #include "track/vocal/phrase_landing.h"
 #include "track/vocal/phrase_pickup.h"
 #include "track/vocal/phrase_planner.h"
+#include "track/vocal/syllabic_subdivision.h"
 #include "track/vocal/vocal_helpers.h"
 
 namespace midisketch {
@@ -84,16 +85,8 @@ using melody::isAvoidNoteWithChord;
 using melody::isAvoidNoteWithRoot;
 using melody::selectHookRhythmPatternIndex;
 
-/// Calculate effective subdivision ratio considering BPM and mora mode.
-///
-/// BPM scaling:
-///   - Low BPM (<=80): long notes are natural → ×0.5
-///   - Mid BPM (80-120): linear interpolation → 0.5→1.0
-///   - High BPM (120-160): remaining long notes stand out → 1.0→1.3
-///   - Very high (>160): cap → ×1.3
-///
-/// MoraTimed phrases already use their own word-group rhythm generator; they
-/// need no post-hoc density scaling here.
+}  // namespace
+
 float calcEffectiveSubRatio(float base_ratio, uint16_t bpm, bool is_mora_timed) {
   float bpm_factor;
   if (bpm <= 80) {
@@ -110,12 +103,6 @@ float calcEffectiveSubRatio(float base_ratio, uint16_t bpm, bool is_mora_timed) 
   return std::min(0.5f, base_ratio * bpm_factor);
 }
 
-/// Syllabic subdivision: split long notes into repeated same-pitch notes.
-/// @param notes      Input melody notes
-/// @param ratio      Probability of subdividing each eligible note (0.0-0.5)
-/// @param bpm        Beats per minute (for singability check)
-/// @param min_ms     Minimum singable note duration in milliseconds
-/// @param rng        Random number generator
 std::vector<NoteEvent> subdivideSyllabic(const std::vector<NoteEvent>& notes, float ratio,
                                          uint16_t bpm, float min_ms, std::mt19937& rng) {
   if (notes.empty() || ratio <= 0.0f) {
@@ -231,6 +218,8 @@ std::vector<NoteEvent> subdivideSyllabic(const std::vector<NoteEvent>& notes, fl
 
   return result;
 }
+
+namespace {
 
 /// @brief Rhythm of a phrase's first bar, read back from the notes it produced.
 /// @return Empty when a note sits off the sixteenth grid (a triplet phrase is not restated)

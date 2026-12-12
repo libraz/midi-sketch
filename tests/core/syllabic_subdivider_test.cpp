@@ -5,117 +5,18 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <random>
 #include <vector>
 
 #include "core/basic_types.h"
 #include "core/note_source.h"
-#include "core/rng_util.h"
 #include "core/timing_constants.h"
 #include "test_helpers/note_event_test_helper.h"
+#include "track/vocal/syllabic_subdivision.h"
 
 namespace midisketch {
 
-// Forward declarations of functions under test (defined in melody_designer.cpp)
-// We test them via the public generateSection interface and via direct calls
-// through a test-only header approach.
-
-// Since the functions are in an anonymous namespace in melody_designer.cpp,
-// we re-implement thin wrappers here for unit testing the algorithm.
 namespace {
-
-float calcEffectiveSubRatio(float base_ratio, uint16_t bpm, bool is_mora_timed) {
-  float bpm_factor;
-  if (bpm <= 80) {
-    bpm_factor = 0.5f;
-  } else if (bpm <= 120) {
-    bpm_factor = 0.5f + static_cast<float>(bpm - 80) * 0.0125f;
-  } else if (bpm <= 160) {
-    bpm_factor = 1.0f + static_cast<float>(bpm - 120) * 0.0075f;
-  } else {
-    bpm_factor = 1.3f;
-  }
-  (void)is_mora_timed;
-  return std::min(0.5f, base_ratio * bpm_factor);
-}
-
-std::vector<NoteEvent> subdivideSyllabic(const std::vector<NoteEvent>& notes, float ratio,
-                                         uint16_t bpm, float min_ms, std::mt19937& rng) {
-  if (notes.empty() || ratio <= 0.0f) {
-    return notes;
-  }
-
-  Tick min_ticks = static_cast<Tick>(min_ms / 1000.0f * (bpm / 60.0f) * TICKS_PER_BEAT);
-  if (min_ticks < TICK_SIXTEENTH) {
-    min_ticks = TICK_SIXTEENTH;
-  }
-
-  std::vector<NoteEvent> result;
-  result.reserve(notes.size() * 2);
-
-  for (size_t i = 0; i < notes.size(); ++i) {
-    const auto& note = notes[i];
-    if (note.duration < TICK_QUARTER) {
-      result.push_back(note);
-      continue;
-    }
-    if (i + 1 >= notes.size()) {
-      result.push_back(note);
-      continue;
-    }
-    Tick note_end = note.start_tick + note.duration;
-    if (note_end < notes[i + 1].start_tick) {
-      result.push_back(note);
-      continue;
-    }
-    if (!rng_util::rollProbability(rng, ratio)) {
-      result.push_back(note);
-      continue;
-    }
-    int split_count = 2;
-    if (note.duration >= min_ticks * 4) {
-      split_count = rng_util::rollProbability(rng, 0.3f) ? 4 : 2;
-    } else if (note.duration < min_ticks * 2) {
-      result.push_back(note);
-      continue;
-    }
-    Tick raw_dur = note.duration / split_count;
-    Tick split_dur = (raw_dur / TICK_SIXTEENTH) * TICK_SIXTEENTH;
-    if (split_dur < min_ticks) {
-      if (split_count == 4) {
-        split_count = 2;
-        raw_dur = note.duration / 2;
-        split_dur = (raw_dur / TICK_SIXTEENTH) * TICK_SIXTEENTH;
-      }
-      if (split_dur < min_ticks) {
-        result.push_back(note);
-        continue;
-      }
-    }
-    std::uniform_int_distribution<int> vel_dist(-4, 4);
-    Tick current_tick = note.start_tick;
-    for (int s = 0; s < split_count; ++s) {
-      NoteEvent sub_note = note;
-      sub_note.start_tick = current_tick;
-      if (s == split_count - 1) {
-        sub_note.duration = note.start_tick + note.duration - current_tick;
-      } else {
-        sub_note.duration = split_dur;
-      }
-      int vel_delta = vel_dist(rng);
-      sub_note.velocity =
-          static_cast<uint8_t>(std::clamp(static_cast<int>(note.velocity) + vel_delta, 1, 127));
-      sub_note.is_syllabic_subdivision = true;
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-      sub_note.prov_source = static_cast<uint8_t>(NoteSource::SyllabicSub);
-#endif
-      result.push_back(sub_note);
-      current_tick += split_dur;
-    }
-  }
-  return result;
-}
 
 // Helper to create a NoteEvent
 NoteEvent makeNote(Tick start, Tick duration, uint8_t pitch, uint8_t velocity = 80) {
@@ -259,7 +160,7 @@ TEST(SyllabicSubdivideTest, TwoSplitCorrect) {
   EXPECT_EQ(result.back().start_tick, TICK_QUARTER * 2);
 }
 
-TEST(SyllabicSubdivideTest, VelocityMicroVariation) {
+TEST(SyllabicSubdivideTest, SplitPartsKeepTheVelocity) {
   std::mt19937 rng(42);
   std::vector<NoteEvent> notes = {
       makeNote(0, TICK_QUARTER * 2, 72, 80),
@@ -267,12 +168,9 @@ TEST(SyllabicSubdivideTest, VelocityMicroVariation) {
   };
   auto result = subdivideSyllabic(notes, 1.0f, 120, 120.0f, rng);
 
-  // Check velocity is within ±4 range of original
-  for (size_t i = 0; i < result.size() - 1; ++i) {
-    if (result[i].note == 72) {
-      EXPECT_GE(result[i].velocity, 76);
-      EXPECT_LE(result[i].velocity, 84);
-    }
+  ASSERT_GE(result.size(), 3u);
+  for (const auto& note : result) {
+    EXPECT_EQ(note.velocity, 80);
   }
 }
 
@@ -330,6 +228,49 @@ TEST(SyllabicSubdivideTest, HighBpmMinDurationRespected) {
           << "Note duration " << note.duration << " below min " << min_ticks;
     }
   }
+}
+
+TEST(SyllabicSubdivideTest, SplitPartsCarryTheMarker) {
+  std::mt19937 rng(42);
+  std::vector<NoteEvent> notes = {
+      makeNote(0, TICK_QUARTER * 2, 72, 80),
+      makeNote(TICK_QUARTER * 2, TICK_QUARTER, 74, 80),
+  };
+  auto result = subdivideSyllabic(notes, 1.0f, 120, 120.0f, rng);
+
+  ASSERT_GE(result.size(), 3u);
+  for (size_t i = 0; i + 1 < result.size(); ++i) {
+    EXPECT_TRUE(result[i].is_syllabic_subdivision);
+  }
+  EXPECT_FALSE(result.back().is_syllabic_subdivision);
+}
+
+TEST(SyllabicSubdivideTest, WordFinalNoteIsLeftWhole) {
+  std::mt19937 rng(42);
+  std::vector<NoteEvent> notes = {
+      makeNote(0, TICK_QUARTER * 2, 72, 80),
+      makeNote(TICK_QUARTER * 2, TICK_QUARTER, 74, 80),
+  };
+  notes[0].ends_word_group = true;
+  auto result = subdivideSyllabic(notes, 1.0f, 120, 120.0f, rng);
+
+  ASSERT_EQ(result.size(), 2u);
+  EXPECT_EQ(result[0].duration, TICK_QUARTER * 2);
+  EXPECT_FALSE(result[0].is_syllabic_subdivision);
+}
+
+TEST(SyllabicSubdivideTest, TernaryTemplateNoteIsLeftWhole) {
+  std::mt19937 rng(42);
+  std::vector<NoteEvent> notes = {
+      makeNote(0, TICK_QUARTER * 2, 72, 80),
+      makeNote(TICK_QUARTER * 2, TICK_QUARTER, 74, 80),
+  };
+  notes[0].ternary_grid = true;
+  auto result = subdivideSyllabic(notes, 1.0f, 120, 120.0f, rng);
+
+  ASSERT_EQ(result.size(), 2u);
+  EXPECT_EQ(result[0].duration, TICK_QUARTER * 2);
+  EXPECT_FALSE(result[0].is_syllabic_subdivision);
 }
 
 }  // namespace midisketch
