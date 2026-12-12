@@ -9,13 +9,14 @@
  * clashes slipped through. These tests verify:
  *   1. isSustainedHarmonicRole / isToleratedPassingTone role-awareness.
  *   2. Guitar power-chord pitch builder respects kGuitarHigh (via output range).
- *   3. Sustained M2/m2 clashes involving Guitar stay at/below a small threshold
- *      for guitar-enabled MelodyDriven blueprints.
+ *   3. No sustained clash involving Guitar, judged by the generation rule, in
+ *      guitar-enabled MelodyDriven blueprints.
  */
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 #include "core/chord_utils.h"
@@ -156,39 +157,40 @@ TEST_F(GuitarCollisionGenTest, GuitarNotesWithinPracticalRange) {
   }
 }
 
-// Count sustained (>= eighth-note overlap) major/minor 2nd clashes between two
-// tracks. Brief melodic passing tones (short overlaps) are excluded so we only
-// measure the sustained harmonic clashes the fix targets. A second the chord
-// sounding at the overlap accounts for is that chord, not a clash; the minor
-// second is excused by nothing.
-static int countSustainedSecondClashes(const MidiTrack& a, const MidiTrack& b,
-                                       const IHarmonyContext& harmony) {
+struct SustainedClashCount {
+  int pairs = 0;    ///< Overlaps of an eighth or longer that were judged
+  int clashes = 0;  ///< Of those, the ones the generation rule calls a clash
+};
+
+// Judge every sustained (>= eighth-note overlap) pair between two tracks with
+// isClashingPair, the verdict generation itself asks, against the song's chord
+// timeline. Brief overlaps are left out as possible passing tones.
+static SustainedClashCount countSustainedClashes(const MidiTrack& a, TrackRole role_a,
+                                                 const MidiTrack& b, TrackRole role_b,
+                                                 const IChordLookup& chords) {
   constexpr Tick kSustainedOverlap = TICK_EIGHTH;  // 240 ticks
-  int count = 0;
+  SustainedClashCount count;
   for (const auto& na : a.notes()) {
-    Tick end_a = na.start_tick + na.duration;
+    const Tick end_a = na.start_tick + na.duration;
     for (const auto& nb : b.notes()) {
-      Tick end_b = nb.start_tick + nb.duration;
+      const Tick end_b = nb.start_tick + nb.duration;
+      if (na.start_tick >= end_b || nb.start_tick >= end_a) continue;
       const Tick overlap_start =
           std::max(static_cast<Tick>(na.start_tick), static_cast<Tick>(nb.start_tick));
-      Tick overlap = std::min(end_a, end_b) - overlap_start;
-      if (na.start_tick >= end_b || nb.start_tick >= end_a) continue;
-      if (overlap < kSustainedOverlap) continue;  // brief => possible passing tone
-      int interval = std::abs(static_cast<int>(na.note) - static_cast<int>(nb.note));
-      if (interval != 1 && interval != 2 && interval != 13 && interval != 14) continue;
-      if (chordExcusesFlaggedPair(interval, na.note, nb.note,
-                                  harmony.getChordTonesAt(overlap_start))) {
-        continue;
+      if (std::min(end_a, end_b) - overlap_start < kSustainedOverlap) continue;
+      count.pairs++;
+      if (isClashingPair(na.note, role_a, nb.note, role_b, &chords, overlap_start, overlap_start)) {
+        count.clashes++;
       }
-      count++;
     }
   }
   return count;
 }
 
-// The count still bites: a sustained second with a pitch the chord does not
-// own is counted, and so is a minor second between two of its tones.
-TEST(GuitarSustainedSecondCountTest, CountsWhatTheChordDoesNotOwn) {
+// The counter bites where the rule does and nowhere else: a second the chord does
+// not own and a minor second or ninth are counted; a second between two tones
+// of the chord and a major ninth are not.
+TEST(GuitarSustainedClashCountTest, CountsWhatTheRuleCalls) {
   test::StubHarmonyContext harmony;
   harmony.setChordTones({0, 4, 7, 11});  // Cmaj7
 
@@ -197,22 +199,29 @@ TEST(GuitarSustainedSecondCountTest, CountsWhatTheChordDoesNotOwn) {
     track.addNote(NoteEventTestHelper::create(0, TICK_QUARTER, pitch, 80));
     return track;
   };
+  auto clashes = [&](uint8_t a, uint8_t b) {
+    return countSustainedClashes(single(a), TrackRole::Guitar, single(b), TrackRole::Motif, harmony)
+        .clashes;
+  };
 
   // D against C: a major second, and D is not a tone of Cmaj7.
-  EXPECT_EQ(countSustainedSecondClashes(single(62), single(60), harmony), 1);
+  EXPECT_EQ(clashes(62, 60), 1);
   // B against C: a minor second between the seventh and the root of Cmaj7.
-  EXPECT_EQ(countSustainedSecondClashes(single(59), single(60), harmony), 1);
-  // E against D under a chord holding both is that chord.
+  EXPECT_EQ(clashes(59, 60), 1);
+  // C# a minor ninth above C.
+  EXPECT_EQ(clashes(73, 60), 1);
+  // D a major ninth above C is a chord extension.
+  EXPECT_EQ(clashes(74, 60), 0);
+  // D against C under a chord holding both is that chord.
   harmony.setChordTones({2, 6, 9, 0});  // D7
-  EXPECT_EQ(countSustainedSecondClashes(single(60), single(62), harmony), 0);
+  EXPECT_EQ(clashes(60, 62), 0);
 }
 
-// Integration: guitar-enabled MelodyDriven blueprints (4=IdolStandard) should
-// have essentially no sustained M2/m2 clashes involving the guitar.
+// Integration: guitar-enabled MelodyDriven blueprints (4=IdolStandard) have no
+// sustained clash involving the guitar.
 TEST_F(GuitarCollisionGenTest, IdolStandardGuitarSustainedClashesLow) {
-  constexpr int kMaxSustainedClashes = 2;  // allow rare chord-boundary effects
-  params_.blueprint_id = 4;                // IdolStandard (MelodyDriven)
-  params_.mood = Mood::LightRock;          // Clean guitar = strum (sustained hits)
+  params_.blueprint_id = 4;        // IdolStandard (MelodyDriven)
+  params_.mood = Mood::LightRock;  // Clean guitar = strum (sustained hits)
 
   for (uint32_t seed : {42u, 1234u}) {
     params_.seed = seed;
@@ -222,14 +231,21 @@ TEST_F(GuitarCollisionGenTest, IdolStandardGuitarSustainedClashesLow) {
     const auto& song = gen.getSong();
     ASSERT_TRUE(test::hasNotes(song.guitar(), "guitar")) << "seed=" << seed;
 
-    int total = 0;
     const auto& harmony = gen.getHarmonyContext();
-    total += countSustainedSecondClashes(song.guitar(), song.motif(), harmony);
-    total += countSustainedSecondClashes(song.guitar(), song.aux(), harmony);
-    total += countSustainedSecondClashes(song.guitar(), song.chord(), harmony);
+    int pairs = 0;
+    int clashes = 0;
+    for (const auto& [other, role] :
+         {std::pair<const MidiTrack*, TrackRole>{&song.motif(), TrackRole::Motif},
+          {&song.aux(), TrackRole::Aux},
+          {&song.chord(), TrackRole::Chord}}) {
+      const auto count =
+          countSustainedClashes(song.guitar(), TrackRole::Guitar, *other, role, harmony);
+      pairs += count.pairs;
+      clashes += count.clashes;
+    }
 
-    EXPECT_LE(total, kMaxSustainedClashes)
-        << "bp=4 seed=" << seed << " sustained guitar M2/m2 clashes: " << total;
+    EXPECT_GT(pairs, 0) << "bp=4 seed=" << seed << " judged no sustained guitar pair";
+    EXPECT_EQ(clashes, 0) << "bp=4 seed=" << seed << " sustained guitar clashes: " << clashes;
   }
 }
 

@@ -1306,25 +1306,31 @@ TEST_F(GuitarGenerationTest, RhythmChordPitchRange) {
   const auto& guitar = gen.getSong().guitar();
   ASSERT_FALSE(guitar.notes().empty());
 
-  // RhythmChord uses root + 5th (2 simultaneous notes).
-  // Per bar, expect at most 3 unique pitch classes (root, 5th, and octave variants).
+  // RhythmChord voices the root and 5th (and their octaves) of the chord it is
+  // over, so a bar under one chord holds at most 3 pitch classes. A bar the
+  // harmony changes in carries two chords' pairs and is not asked.
   std::map<int, std::set<int>> bar_pitches;
   for (const auto& note : guitar.notes()) {
     int bar = static_cast<int>(note.start_tick / TICKS_PER_BAR);
     bar_pitches[bar].insert(note.note % 12);
   }
 
+  const auto& harmony = gen.getHarmonyContext();
+  int bars_under_one_chord = 0;
   int bars_with_excess = 0;
   for (const auto& [bar, pitches] : bar_pitches) {
+    const Tick bar_start = static_cast<Tick>(bar) * TICKS_PER_BAR;
+    const Tick next_change = harmony.getNextChordChangeTick(bar_start);
+    if (next_change > bar_start && next_change < bar_start + TICKS_PER_BAR) continue;
+    bars_under_one_chord++;
     if (pitches.size() > 3) {
       bars_with_excess++;
     }
   }
 
-  float excess_ratio = static_cast<float>(bars_with_excess) / bar_pitches.size();
-  EXPECT_LT(excess_ratio, 0.20f)
-      << "RhythmChord should mostly use ~3 pitch classes per bar; shared half-bar harmony can "
-         "make a small number of bars contain two root+5th pairs";
+  ASSERT_GT(bars_under_one_chord, 0);
+  EXPECT_EQ(bars_with_excess, 0)
+      << "RhythmChord used more than root, 5th and octave over a single chord";
 
   // RhythmChord should have simultaneous notes (root + 5th pairs)
   int simultaneous = 0;
