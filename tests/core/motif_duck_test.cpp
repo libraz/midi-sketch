@@ -29,7 +29,8 @@ TEST(DuckMotifUnderLeadTest, RoleNotLoudnessDecidesWhichNotesCompete) {
   vocal.addNote(NoteEventBuilder::create(0, 2 * TICKS_PER_BAR, 72, 40));
 
   MidiTrack motif = barOf(0, 69, 127);
-  for (const auto& note : barOf(TICKS_PER_BAR, 71, 20).notes()) motif.addNote(note);
+  const MidiTrack soft = barOf(TICKS_PER_BAR, 71, 20);
+  for (const auto& note : soft.notes()) motif.addNote(note);
 
   duckMotifUnderLead(motif, vocal, harmony);
 
