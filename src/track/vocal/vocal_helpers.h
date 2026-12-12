@@ -343,28 +343,6 @@ void capNonChorusBelowChorusPeak(std::vector<NoteEvent>& notes, const IHarmonyCo
                                  const std::vector<PhraseStart>& phrase_starts, uint8_t vocal_low);
 
 /**
- * @brief Merge same-pitch notes with short gaps (tie/legato).
- *
- * In pop vocals, same-pitch notes with tiny gaps should be connected
- * as a single sustained note (tie) for natural singing.
- *
- * Music theory: When the same pitch appears consecutively with a gap
- * shorter than a 16th note, it's typically notated as a tie and sung
- * as one continuous tone.
- *
- * The vocal pipeline no longer calls this. A repeated pitch in a sung line is
- * usually a second syllable rather than a seam, and tying them held the
- * generated vocal below the density of every reference category; see the note
- * where postProcessVocalNotes used to do it. Anything that reinstates a tie
- * has to distinguish a repeat the melody wrote from two notes a later pass
- * resolved onto one pitch, which this function cannot see.
- *
- * @param notes Notes to modify (in-place), will be sorted by start_tick
- * @param max_gap Maximum gap in ticks to merge (default: 16th note = 120 ticks)
- */
-void mergeSamePitchNotes(std::vector<NoteEvent>& notes, Tick max_gap = 120);
-
-/**
  * @brief Extend the last note of each section for "utaiage" (vocal sustain) effect.
  *
  * Pop vocal practice: section-ending notes are held longer for emotional impact.

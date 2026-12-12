@@ -1292,61 +1292,6 @@ void capNonChorusBelowChorusPeak(std::vector<NoteEvent>& notes, const IHarmonyCo
   }
 }
 
-void mergeSamePitchNotes(std::vector<NoteEvent>& notes, Tick max_gap) {
-  if (notes.size() < 2) return;
-
-  // Sort by start tick
-  NoteTimeline::sortByStartTick(notes);
-
-  // Merge same-pitch notes with short gaps
-  std::vector<NoteEvent> merged;
-  merged.reserve(notes.size());
-
-  size_t i = 0;
-  while (i < notes.size()) {
-    NoteEvent current = notes[i];
-
-    // Look ahead for same-pitch notes to merge
-    while (i + 1 < notes.size()) {
-      const NoteEvent& next = notes[i + 1];
-      Tick current_end = current.start_tick + current.duration;
-      Tick gap = (next.start_tick > current_end) ? (next.start_tick - current_end) : 0;
-
-      // Same pitch and gap is small enough: merge (tie)
-      if (next.note == current.note && gap <= max_gap) {
-        // Never merge syllabic subdivision notes -- they represent
-        // intentional same-pitch rearticulation for lyric syllables.
-        if (current.is_syllabic_subdivision || next.is_syllabic_subdivision) {
-          break;
-        }
-        // Extend current note to include next note
-        Tick next_end = next.start_tick + next.duration;
-        current.duration = next_end - current.start_tick;
-        if (next.phrase_close != PhraseClose::None) current.phrase_close = next.phrase_close;
-        i++;
-      } else {
-        break;
-      }
-    }
-
-    merged.push_back(current);
-    i++;
-  }
-
-  // After merging, ensure no overlaps (merged notes may extend past next different-pitch note)
-  for (size_t j = 0; j + 1 < merged.size(); ++j) {
-    Tick end_tick = merged[j].start_tick + merged[j].duration;
-    if (end_tick > merged[j + 1].start_tick) {
-      // Truncate to avoid overlap
-      if (merged[j + 1].start_tick > merged[j].start_tick) {
-        merged[j].duration = merged[j + 1].start_tick - merged[j].start_tick;
-      }
-    }
-  }
-
-  notes = std::move(merged);
-}
-
 void applySectionEndSustain(std::vector<NoteEvent>& notes, const std::vector<Section>& sections,
                             IHarmonyContext& harmony) {
   if (notes.empty() || sections.empty()) return;
