@@ -2,7 +2,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/libraz/midi-sketch/ci.yml?branch=main&label=CI)](https://github.com/libraz/midi-sketch/actions)
 [![codecov](https://codecov.io/gh/libraz/midi-sketch/branch/main/graph/badge.svg)](https://codecov.io/gh/libraz/midi-sketch)
-[![Version](https://img.shields.io/badge/version-0.4.0-blue.svg)](https://github.com/libraz/midi-sketch)
+[![Version](https://img.shields.io/badge/version-0.5.0-blue.svg)](https://github.com/libraz/midi-sketch)
 [![License](https://img.shields.io/badge/license-AGPL--3.0%20%2F%20Commercial-green)](LICENSE)
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-blue?logo=c%2B%2B)](https://en.cppreference.com/w/cpp/17)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20WebAssembly-lightgrey)](https://github.com/libraz/midi-sketch)
@@ -20,7 +20,8 @@ A C++17 library for auto-generating pop music MIDI sketches. Designed for WebAss
 - **9 Track Output**: Vocal, Chord, Bass, Motif, Arpeggio, Aux, Guitar, Drums, SE
 - **Rich Presets**: Structure (18) × StylePreset (17) × Mood (24) × Chord Progression (22)
 - **Advanced Melody**: Phrase-based generation, HookIntensity, MelodicComplexity, VocalStyleProfile
-- **Music Theory**: Voice leading, non-chord tones, chord extensions, dynamic velocity
+- **Music Theory**: Voice leading, non-chord tones, chord extensions
+- **Plain Notes**: Every note starts on a 32nd-note or triplet grid line at one fixed velocity per track (per piece on drums), with no timing or velocity humanization; expression is left to the DAW
 - **Composition Styles**: MelodyLead, BackgroundMotif, SynthDriven
 - **Deterministic**: Seed-based reproducible generation
 

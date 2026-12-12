@@ -89,7 +89,7 @@ struct ArpeggioParams {
   uint8_t octave_range = 2;    ///< 1-3 octaves
   float gate = -1.0f;          ///< Gate length (0.0-1.0), -1 = style default
   bool sync_chord = true;      ///< Sync with chord changes
-  uint8_t base_velocity = 90;  ///< Base velocity for arpeggio notes
+  uint8_t base_velocity = 90;  ///< Accepted, has no effect (fixed track velocity)
 
   void writeTo(json::Writer& w) const {
     w.write("pattern", static_cast<int>(pattern))

@@ -156,7 +156,7 @@ export interface SongConfig {
   // Arpeggio sync settings
   /** Sync arpeggio with chord changes (default=true) */
   arpeggioSyncChord: boolean;
-  /** Base velocity for arpeggio notes (0-127, default=90) */
+  /** Accepted, has no effect: every arpeggio note is written at the track's fixed velocity */
   arpeggioBaseVelocity: number;
 
   // Motif settings (for BackgroundMotif style)
@@ -615,7 +615,7 @@ export interface EventData {
   }>;
   /** Chord timeline with secondary dominant info */
   chords?: ChordEvent[];
-  /** Tempo changes, including the initial tempo event when present. */
+  /** Always empty: a song is written at one tempo, given by `bpm`. */
   tempo_map: Array<{
     tick: number;
     bpm: number;

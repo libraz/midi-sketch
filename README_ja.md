@@ -2,7 +2,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/libraz/midi-sketch/ci.yml?branch=main&label=CI)](https://github.com/libraz/midi-sketch/actions)
 [![codecov](https://codecov.io/gh/libraz/midi-sketch/branch/main/graph/badge.svg)](https://codecov.io/gh/libraz/midi-sketch)
-[![Version](https://img.shields.io/badge/version-0.4.0-blue.svg)](https://github.com/libraz/midi-sketch)
+[![Version](https://img.shields.io/badge/version-0.5.0-blue.svg)](https://github.com/libraz/midi-sketch)
 [![License](https://img.shields.io/badge/license-AGPL--3.0%20%2F%20Commercial-green)](LICENSE)
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-blue?logo=c%2B%2B)](https://en.cppreference.com/w/cpp/17)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20WebAssembly-lightgrey)](https://github.com/libraz/midi-sketch)
@@ -21,7 +21,8 @@
 - **9トラック出力** — Vocal / Chord / Bass / Motif / Arpeggio / Aux / Guitar / Drums / SE
 - **豊富なプリセット** — 曲構成(18) × スタイル(17) × ムード(24) × コード進行(22)
 - **高度なメロディ** — フレーズベース生成、HookIntensity、MelodicComplexity、VocalStyleProfile
-- **音楽理論** — ボイスリーディング、非和声音、テンションコード、セクション別ダイナミクス
+- **音楽理論** — ボイスリーディング、非和声音、テンションコード
+- **素の音符** — 発音位置はすべて 32 分音符か三連符の格子上にあり、ベロシティはトラックごと（ドラムは楽器ごと）に一定。タイミングやベロシティの揺らしは付けず、表現は DAW 側に任せる
 - **作曲スタイル** — MelodyLead、BackgroundMotif、SynthDriven
 - **再現性** — シード値による再現可能な生成
 
