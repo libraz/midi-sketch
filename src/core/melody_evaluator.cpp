@@ -791,9 +791,10 @@ float MelodyEvaluator::calcGapRatio(const std::vector<NoteEvent>& notes, Tick ph
   // Calculate gaps between consecutive notes
   Tick total_gaps = 0;
   for (size_t i = 1; i < notes.size(); ++i) {
-    Tick gap = notes[i].start_tick - (notes[i - 1].start_tick + notes[i - 1].duration);
-    if (gap > 0) {
-      total_gaps += gap;
+    // An overlap is no gap; Tick is unsigned, so the difference is taken only when positive.
+    const Tick prev_end = notes[i - 1].start_tick + notes[i - 1].duration;
+    if (notes[i].start_tick > prev_end) {
+      total_gaps += notes[i].start_tick - prev_end;
     }
   }
 

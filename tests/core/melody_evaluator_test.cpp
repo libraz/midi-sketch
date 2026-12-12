@@ -194,6 +194,20 @@ TEST(MelodyEvaluatorTest, AaabShortMelody) {
 }
 
 // ============================================================================
+// Gap Ratio Tests
+// ============================================================================
+
+TEST(MelodyEvaluatorTest, AnOverlapIsNoGap) {
+  // The same four-beat line, once with the first note held 120 ticks into the second.
+  std::vector<NoteEvent> line = createTestMelody({60, 62, 64, 65});
+  std::vector<NoteEvent> overlapped = line;
+  overlapped[0].duration += 120;
+  const Tick phrase = 4 * TICKS_PER_BEAT;
+  EXPECT_LE(MelodyEvaluator::calcGapRatio(overlapped, phrase),
+            MelodyEvaluator::calcGapRatio(line, phrase));
+}
+
+// ============================================================================
 // Score Range Tests
 // ============================================================================
 
