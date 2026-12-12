@@ -680,9 +680,8 @@ void Generator::applyPostProcessingEffects() {
     // What those calls cover is dissonance, and that is narrower than what the
     // accompaniment was written to. The bass clears the vocal's pitch class by
     // two octaves, and an octave is consonant, so a vocal that moves onto a
-    // bass note's pitch class is not a pair anything below asks about. Such
-    // pairs reach the output: the test that sweeps for bass-vocal doublings
-    // generates default configs, and those never take this path.
+    // bass note's pitch class is not a pair the clash fixes ask about; the bass
+    // is asked that question again once the vocal is final.
     // A supplied vocal keeps the pitches it was handed; only the riff is shaped.
     if (!song_.vocalSupplied()) {
       stampRhythmSyncLeadVocal(song_.vocal(), song_.arrangement().sections(), params_,
@@ -709,6 +708,7 @@ void Generator::applyPostProcessingEffects() {
       // the accompaniment-side clash fixes below see the final vocal.
       harmony_context_->clearNotesForTrack(TrackRole::Vocal);
       harmony_context_->registerTrack(song_.vocal(), TrackRole::Vocal);
+      separateBassFromRewrittenVocal(song_.bass(), *harmony_context_);
     }
   }
 

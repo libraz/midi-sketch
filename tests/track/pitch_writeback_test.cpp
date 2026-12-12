@@ -24,6 +24,7 @@
 #include "core/note_creator.h"
 #include "core/preset_data.h"
 #include "core/production_blueprint.h"
+#include "core/rhythm_sync_lead.h"
 #include "core/timing_constants.h"
 #include "core/track_pitch_editor.h"
 #include "core/types.h"
@@ -425,10 +426,27 @@ struct CloseDoubling {
 /// jitter touching, not a doubling.
 constexpr Tick kAudibleOverlap = TICK_32ND;
 
-/// Every bass note is compared against every vocal note overlapping the span it
-/// sounds, not against a single sample at its onset: a vocal note entering
-/// halfway through the bass note doubles it just as audibly.
-///
+/// The vocal note that @p bass_pitch, held over @p bass_note's span, doubles
+/// within two octaves, or nullptr. Every vocal note overlapping the span is
+/// asked, not a single sample at the onset: a vocal note entering halfway
+/// through the bass note doubles it just as audibly.
+const NoteEvent* closeVocalDouble(const NoteEvent& bass_note, int bass_pitch,
+                                  const MidiTrack& vocal) {
+  Tick bass_end = bass_note.start_tick + bass_note.duration;
+  for (const auto& vocal_note : vocal.notes()) {
+    Tick vocal_end = vocal_note.start_tick + vocal_note.duration;
+    if (bass_note.start_tick >= vocal_end || vocal_note.start_tick >= bass_end) continue;
+    Tick overlap =
+        std::min(bass_end, vocal_end) - std::max(bass_note.start_tick, vocal_note.start_tick);
+    if (overlap < kAudibleOverlap) continue;
+    if ((bass_pitch % 12) != (vocal_note.note % 12)) continue;
+    if (std::abs(bass_pitch - static_cast<int>(vocal_note.note)) < kMinOctaveSeparation) {
+      return &vocal_note;
+    }
+  }
+  return nullptr;
+}
+
 /// @param population Which notes to scan; also selects the pitch asked of them.
 /// @param scanned Number of notes the population held, so a caller can tell a
 ///        clean scan from one that found nothing to scan.
@@ -445,19 +463,8 @@ std::vector<CloseDoubling> findCloseDoublings(const MidiTrack& bass, const MidiT
     int bass_pitch =
         (population == BassPopulation::Moved) ? bass_note.prov_original_pitch : bass_note.note;
     ++scanned;
-    Tick bass_end = bass_note.start_tick + bass_note.duration;
-    for (const auto& vocal_note : vocal.notes()) {
-      Tick vocal_end = vocal_note.start_tick + vocal_note.duration;
-      if (bass_note.start_tick >= vocal_end || vocal_note.start_tick >= bass_end) continue;
-      Tick overlap =
-          std::min(bass_end, vocal_end) - std::max(bass_note.start_tick, vocal_note.start_tick);
-      if (overlap < kAudibleOverlap) continue;
-      if ((bass_pitch % 12) != (vocal_note.note % 12)) continue;
-      int separation = std::abs(bass_pitch - static_cast<int>(vocal_note.note));
-      if (separation < kMinOctaveSeparation) {
-        out.push_back({bass_note.start_tick, bass_pitch, bass_note.note, vocal_note.note});
-        break;
-      }
+    if (const NoteEvent* vocal_note = closeVocalDouble(bass_note, bass_pitch, vocal)) {
+      out.push_back({bass_note.start_tick, bass_pitch, bass_note.note, vocal_note->note});
     }
   }
   return out;
@@ -618,6 +625,40 @@ TEST_F(PitchWritebackTest, BassDoesNotDoubleAVocalPitchClassWithinTwoOctaves) {
   EXPECT_GT(relocated_notes, 0u);
 }
 #endif  // MIDISKETCH_NOTE_PROVENANCE
+
+// The RhythmSync lead setting rewrites the vocal after every accompaniment
+// track is written, so the bass cleared the vocal before the vocal it now
+// sounds under existed. What has to hold is the sounding pair: no bass note
+// shares a pitch class with a vocal note it sounds under within two octaves.
+// The corpus test above generates default configs, which never take this path.
+TEST_F(PitchWritebackTest, BassClearsTheVocalTheLeadStampRewrote) {
+  constexpr uint32_t kSeeds[] = {777, 1018, 12345, 20260903, 31337};
+
+  size_t bass_notes = 0;
+  for (uint32_t seed : kSeeds) {
+    SongConfig config = createDefaultSongConfig(14);  // Anime Opening
+    config.seed = seed;
+    config.blueprint_id = 1;  // RhythmLock
+    config.mood = static_cast<uint8_t>(Mood::AnimeHighEnergy);
+    config.mood_explicit = true;
+    sketch_.generateFromConfig(config);
+    ASSERT_TRUE(isRhythmSyncLeadSetting(sketch_.getParams(), sketch_.resolvedBlueprintId()))
+        << "fixture must reach the RhythmSync lead setting, seed=" << seed;
+    const Song& song = sketch_.getSong();
+    ASSERT_FALSE(song.vocal().empty()) << "seed=" << seed;
+
+    std::vector<CloseDoubling> doublings;
+    for (const auto& bass_note : song.bass().notes()) {
+      ++bass_notes;
+      if (const NoteEvent* vocal_note = closeVocalDouble(bass_note, bass_note.note, song.vocal())) {
+        doublings.push_back(
+            {bass_note.start_tick, bass_note.note, bass_note.note, vocal_note->note});
+      }
+    }
+    EXPECT_TRUE(doublings.empty()) << "seed=" << seed << "\n" << describeCloseDoublings(doublings);
+  }
+  EXPECT_GT(bass_notes, 0u);
+}
 
 // Every pitched track picks its tones from the shared timeline, so a secondary
 // dominant registered at a tick is voiced with its own third rather than with

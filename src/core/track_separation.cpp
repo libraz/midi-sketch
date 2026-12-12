@@ -634,6 +634,22 @@ bool bassDoublesVocalWithinTwoOctaves(const IHarmonyContext& harmony, uint8_t pi
 
 }  // namespace
 
+void separateBassFromRewrittenVocal(MidiTrack& bass, IHarmonyContext& harmony) {
+  TrackPitchEditor editor(bass, harmony, TrackRole::Bass);
+  for (size_t i = 0; i < editor.size(); ++i) {
+    const NoteEvent& note = editor.at(i);
+    if (!doublesVocalWithinTwoOctaves(harmony, note.note, note.start_tick, note.duration)) {
+      continue;
+    }
+    const int lowered = static_cast<int>(note.note) - 12;
+    if (lowered < BASS_LOW || doublesVocalWithinTwoOctaves(harmony, static_cast<uint8_t>(lowered),
+                                                           note.start_tick, note.duration)) {
+      continue;
+    }
+    editor.moveTo(i, static_cast<uint8_t>(lowered), TransformStepType::OctaveAdjust);
+  }
+}
+
 void anchorBassStrongBeats(MidiTrack& bass, const std::vector<Section>& sections,
                            IHarmonyContext& harmony) {
   TrackPitchEditor editor(bass, harmony, TrackRole::Bass);

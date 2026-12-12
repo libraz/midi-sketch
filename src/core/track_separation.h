@@ -71,6 +71,15 @@ void strengthenRhythmLockBassDrive(MidiTrack& bass, const std::vector<Section>& 
 void anchorBassStrongBeats(MidiTrack& bass, const std::vector<Section>& sections,
                            IHarmonyContext& harmony);
 
+/// @brief Ask every bass note the vocal-doubling question again, against the final vocal.
+///
+/// The bass clears the vocal's pitch class by two octaves when it is written. A
+/// pass that rewrites the vocal afterwards can land it on a bass note's pitch
+/// class, and the clash fixes do not ask about that pair because an octave is
+/// consonant. A note that now doubles is answered the way note creation answers
+/// it: an octave down, when that clears the vocal and stays in the bass range.
+void separateBassFromRewrittenVocal(MidiTrack& bass, IHarmonyContext& harmony);
+
 /// @brief Break runs of one repeated pitch longer than @p max_run.
 ///
 /// A repeated pitch is a rhythmic device up to a point and a stuck line past
