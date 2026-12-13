@@ -517,9 +517,9 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
   // Vary only the statements the threshold fell on. The statements before it
   // are the repetition the variation is heard against; changing them too would
   // leave nothing for the change to be a change from. In a chorus the threshold
-  // usually falls on a statement at the midpoint, which returnChorusHead later
-  // overwrites with the head, so the variation heard between choruses is the
-  // one replayHookOccurrence writes on a restated chorus's head.
+  // usually falls on the midpoint the head returns to: a pitch variation survives
+  // where the midpoint's onsets differ from the head's, and a rest or extension
+  // variation is taken back by the head return.
   for (const auto& statement : betrayed) {
     std::vector<int8_t> pitches;
     std::vector<Tick> durations;
