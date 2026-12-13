@@ -2593,6 +2593,68 @@ TEST(HookRepetitionTest, AReplayedHeadNoteTheWalkRefusesIsReplacedByOneItKeeps) 
   EXPECT_GT(replays, 0) << "the head was never replayed, so nothing was exercised";
 }
 
+// Eight head notes and the note after them; every note abuts its successor except where
+// `rest_after` leaves a rest of `rest` ticks.
+std::vector<NoteEvent> makeAbuttingHead(int rest_after, Tick rest = TICK_EIGHTH) {
+  const uint8_t line[] = {60, 64, 67, 72, 67, 64, 60, 64, 67};
+  std::vector<NoteEvent> notes;
+  Tick start = 0;
+  for (int i = 0; i < 9; ++i) {
+    notes.push_back(NoteEventTestHelper::create(start, TICK_EIGHTH, line[i], 90));
+    start += TICK_EIGHTH + (i == rest_after ? rest : 0);
+  }
+  return notes;
+}
+
+// Replays the head across seeds; counts head notes made longer and shorter, and expects no head
+// note to run into its successor.
+std::pair<int, int> replayDurationChanges(const std::vector<NoteEvent>& original) {
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 4, 7});
+  const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::RunUpTarget);
+  int longer = 0, shorter = 0;
+  for (uint32_t seed = 1; seed <= 60; ++seed) {
+    MelodyDesigner designer;
+    std::mt19937 rng(seed);
+    for (int occurrence = 0; occurrence < 3; ++occurrence) {
+      std::vector<NoteEvent> replayed = original;
+      designer.replayHookOccurrence(tmpl, replayed, harmony, rng, 55, 79);
+      for (size_t i = 0; i + 1 < replayed.size(); ++i) {
+        longer += replayed[i].duration > original[i].duration;
+        shorter += replayed[i].duration < original[i].duration;
+        EXPECT_LE(replayed[i].start_tick + replayed[i].duration, replayed[i + 1].start_tick)
+            << "seed " << seed << " note " << i;
+      }
+    }
+  }
+  return {longer, shorter};
+}
+
+TEST(HookRepetitionTest, AReplayedExtensionTakesTheLatestHeadNoteWithRoom) {
+  // The last head note abuts the note after it, so lengthening it is clipped back
+  // before it sounds. The extension goes to the latest note with a rest after it.
+  const auto [longer, shorter] = replayDurationChanges(makeAbuttingHead(5));
+  EXPECT_GT(longer, 0) << "no extension was written, so nothing was exercised";
+}
+
+TEST(HookRepetitionTest, AReplayedExtensionLeavesTheHeadsOnlyBreath) {
+  // The head's one rest is a 16th, exactly the room the note before it has: lengthening
+  // that note would sing through the breath, so the replay rests instead.
+  const auto [longer, shorter] = replayDurationChanges(makeAbuttingHead(5, TICK_SIXTEENTH));
+  EXPECT_EQ(longer, 0);
+  EXPECT_GT(shorter, 0) << "no rest was written, so nothing was exercised";
+}
+
+TEST(HookRepetitionTest, AReplayedExtensionWithNoRoomRestsInstead) {
+  // No head note has a rest after it: the replay rests before the last note rather
+  // than writing an extension nothing can keep.
+  const auto [longer, shorter] = replayDurationChanges(makeAbuttingHead(-1));
+  EXPECT_EQ(longer, 0);
+  EXPECT_GT(shorter, 0) << "no rest was written, so nothing was exercised";
+}
+
 MelodyDesigner::SectionContext pickupContext(const SectionTransition& transition) {
   MelodyDesigner::SectionContext ctx;
   ctx.section_type = SectionType::B;

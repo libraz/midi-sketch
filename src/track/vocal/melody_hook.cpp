@@ -30,6 +30,49 @@ using melody::getHookRhythmPatterns;
 using melody::HookRhythmPattern;
 using melody::selectHookRhythmPatternIndex;
 
+namespace {
+
+// ExtendOne lengthens the head's last note, which the note after the head
+// usually clips before it sounds. The extension goes instead to the latest head
+// note with room before its successor: half the note, capped at that onset and
+// ending on the 16th grid, and never onto a note whose extension would close the
+// head's only rest. With no such note the head rests before its last note,
+// ending on the grid.
+void placeHeadExtension(const std::vector<NoteEvent>& notes, size_t head,
+                        std::vector<Tick>& durations) {
+  constexpr Tick kGrid = TICK_SIXTEENTH;
+  auto room = [&](size_t i) -> Tick {
+    if (i + 1 >= notes.size()) return 0;
+    const Tick end = notes[i].start_tick + notes[i].duration;
+    Tick want = std::min(notes[i].start_tick + notes[i].duration * 3 / 2, notes[i + 1].start_tick);
+    want -= want % kGrid;
+    return want > end ? want - end : 0;
+  };
+  auto gap = [&](size_t i) -> Tick {
+    const Tick end = notes[i].start_tick + notes[i].duration;
+    return notes[i + 1].start_tick > end ? notes[i + 1].start_tick - end : 0;
+  };
+  int rests = 0;
+  for (size_t i = 0; i + 1 < head; ++i) rests += gap(i) >= kGrid;
+  auto closes_only_rest = [&](size_t i) {
+    return i + 1 < head && rests == 1 && gap(i) >= kGrid && gap(i) == room(i);
+  };
+
+  durations[head - 1] = notes[head - 1].duration;
+  for (size_t i = head; i-- > 0;) {
+    if (notes[i].is_syllabic_subdivision || room(i) == 0 || closes_only_rest(i)) continue;
+    durations[i] = notes[i].duration + room(i);
+    return;
+  }
+  if (head < 2) return;
+  const Tick start = notes[head - 2].start_tick;
+  Tick end = start + notes[head - 2].duration * 2 / 3;
+  end -= end % kGrid;
+  if (end > start) durations[head - 2] = end - start;
+}
+
+}  // namespace
+
 bool MelodyDesigner::replayHookOccurrence(const MelodyTemplate& tmpl, std::vector<NoteEvent>& notes,
                                           const IHarmonyContext& harmony, std::mt19937& rng,
                                           uint8_t vocal_low, uint8_t vocal_high) {
@@ -80,6 +123,7 @@ bool MelodyDesigner::replayHookOccurrence(const MelodyTemplate& tmpl, std::vecto
   }
 
   applyBetrayal(pitches, durations, betrayal, rng);
+  if (betrayal == HookBetrayal::ExtendOne) placeHeadExtension(notes, head, durations);
 
   for (size_t i = 0; i < head; ++i) {
     // A chant run the cached head carries is the hook itself; the betrayal
