@@ -823,9 +823,23 @@ TEST_F(ChordTrackTest, RegisterAddDoublesChorusVoicingsAndLeavesLayerAddAlone) {
 
       // A voice-limit frozen bar is re-voiced from the bar it copies, so it follows
       // that bar's (doubled) voicing; only the notes the chord track wrote are compared.
+#ifdef MIDISKETCH_NOTE_PROVENANCE
       auto voiced = [](const NoteEvent& n) {
         return n.prov_source != static_cast<uint8_t>(NoteSource::PostProcess);
       };
+#else
+      // Not verified in the shipping build: what RegisterAdd does from the first
+      // chorus on, where a frozen copy is told apart only by its recorded source.
+      // A copy never carries a voicing backwards, so the bars before the first
+      // chorus are still compared note for note, and the doubling still adds notes.
+      const Section* chorus = findSection(reg.getSong(), SectionType::Chorus);
+      ASSERT_NE(chorus, nullptr);
+      ASSERT_EQ(findSection(layer.getSong(), SectionType::Chorus)->start_tick, chorus->start_tick);
+      const Tick first_chorus = chorus->start_tick;
+      auto voiced = [first_chorus](const NoteEvent& n) { return n.start_tick < first_chorus; };
+      EXPECT_GT(reg.getSong().chord().notes().size(), layer.getSong().chord().notes().size())
+          << "bp " << int(blueprint) << " seed " << seed << ": RegisterAdd added no notes";
+#endif
       using Key3 = std::tuple<Tick, Tick, uint8_t>;
       std::multiset<Key3> base;
       for (const auto& n : layer.getSong().chord().notes()) {
@@ -864,7 +878,11 @@ TEST_F(ChordTrackTest, RegisterAddDoublesChorusVoicingsAndLeavesLayerAddAlone) {
       }
     }
   }
+#ifdef MIDISKETCH_NOTE_PROVENANCE
   EXPECT_GT(added, 0u) << "RegisterAdd added no notes";
+#else
+  EXPECT_EQ(added, 0u) << "RegisterAdd changed a bar before the first chorus";
+#endif
 }
 
 TEST_F(ChordTrackTest, SusChordExtensionGeneratesValidNotes) {

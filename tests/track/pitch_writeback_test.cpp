@@ -380,14 +380,13 @@ TEST_F(PitchWritebackTest, TheFirstPassToMoveANoteIsTheOneThatRecordsWhereItCame
 // Bass / vocal pitch class doubling
 // ============================================================================
 
-// Everything below is read only by the guarded test at the end of this
-// section, which needs the recorded origin to say whose note it is.
-#ifdef MIDISKETCH_NOTE_PROVENANCE
-
 /// Two octaves: closer than this, a shared pitch class reads as the bass
 /// doubling the vocal instead of supporting it, and the low end goes hollow.
 constexpr int kMinOctaveSeparation = 24;
 
+// Which note is whose is read from the recorded origin, so the population
+// split exists only where that record does; the doubling itself does not need it.
+#ifdef MIDISKETCH_NOTE_PROVENANCE
 /// Which bass notes a scan covers, and with it the pitch the rule is asked of.
 ///
 /// The bass writer clears the doubling on the pitch it hands to the note
@@ -415,6 +414,7 @@ enum class BassPopulation {
 bool writerChoseTheOrigin(const NoteEvent& note) {
   return static_cast<NoteSource>(note.prov_source) == NoteSource::BassPattern;
 }
+#endif  // MIDISKETCH_NOTE_PROVENANCE
 
 struct CloseDoubling {
   Tick tick;
@@ -450,6 +450,7 @@ const NoteEvent* closeVocalDouble(const NoteEvent& bass_note, int bass_pitch,
   return nullptr;
 }
 
+#ifdef MIDISKETCH_NOTE_PROVENANCE
 /// @param population Which notes to scan; also selects the pitch asked of them.
 /// @param scanned Number of notes the population held, so a caller can tell a
 ///        clean scan from one that found nothing to scan.
@@ -472,6 +473,7 @@ std::vector<CloseDoubling> findCloseDoublings(const MidiTrack& bass, const MidiT
   }
   return out;
 }
+#endif  // MIDISKETCH_NOTE_PROVENANCE
 
 std::string describeCloseDoublings(const std::vector<CloseDoubling>& doublings) {
   std::string out;
@@ -485,7 +487,6 @@ std::string describeCloseDoublings(const std::vector<CloseDoubling>& doublings) 
   }
   return out;
 }
-#endif  // MIDISKETCH_NOTE_PROVENANCE
 
 // ============================================================================
 // Secondary dominant voicing
