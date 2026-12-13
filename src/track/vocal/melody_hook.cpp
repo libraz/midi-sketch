@@ -584,14 +584,12 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
         result.notes[i].duration = durations[offset];
       }
 
-      // Re-check chord boundary after betrayal pitch/duration changes
-      auto boundary_info = harmony.analyzeChordBoundary(
-          result.notes[i].note, result.notes[i].start_tick, result.notes[i].duration);
-      if (boundary_info.boundary_tick > 0 && boundary_info.overlap_ticks >= TICK_EIGHTH &&
-          (boundary_info.safety == CrossBoundarySafety::NonChordTone ||
-           boundary_info.safety == CrossBoundarySafety::AvoidNote) &&
-          boundary_info.safe_duration >= TICK_SIXTEENTH) {
-        result.notes[i].duration = boundary_info.safe_duration;
+      // The varied note ends at a chord change it would not belong to, by the
+      // rule the final vocal clip applies.
+      if (auto clipped =
+              vocalChordBoundaryClip(harmony, result.notes[i].note, result.notes[i].start_tick,
+                                     result.notes[i].duration)) {
+        result.notes[i].duration = *clipped;
       }
     }
   }
