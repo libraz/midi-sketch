@@ -168,15 +168,22 @@ export interface SongConfig {
   // Melodic complexity and hook control
   /** Melodic complexity: 0=Simple, 1=Standard, 2=Complex */
   melodicComplexity: number;
-  /** Hook intensity: 0=Off, 1=Light, 2=Normal, 3=Strong, 4=Maximum */
+  /**
+   * Hook intensity: 0=Off, 1=Light, 2=Normal, 3=Strong, 4=Maximum. Off writes no hook phrase,
+   * chant or chorus head return. The other tiers place the hook in the same spots and only weight
+   * its contour and chant more strongly, so neighbouring tiers (Normal and Strong most of all)
+   * often write the same notes.
+   */
   hookIntensity: number;
   /** True if hookIntensity was explicitly set by user (blueprint and mode defaults keep it) */
   hookIntensityExplicit: boolean;
   /**
    * Vocal rhythm feel: 0=Straight, 1=OffBeat, 2=Swing, 3=Syncopated, 4=Driving16th, 5=Bouncy8th.
-   * Syncopated and Driving16th write longer anticipation rests before phrases. The other values
-   * weight syncopation only when it is enabled on a vocal style that is not mora-timed, and
-   * otherwise write the same notes as Straight. Onsets stay on the grid for every value.
+   * Syncopated and Driving16th write longer anticipation rests before phrases. OffBeat, Swing and
+   * Bouncy8th only weight syncopation, so they need enableSyncopation and a vocal that is not
+   * mora-timed (moraRhythmMode 0, or 2=Auto with vocalStyle 3, 6, 7 or 12). Otherwise, and on
+   * rhythm-locked RhythmSync blueprints (1, 5, 7, 9), they write the same notes as Straight.
+   * Onsets stay on the grid for every value.
    */
   vocalGroove: number;
   /** True if vocalGroove was explicitly set by user (blueprint defaults keep it) */
