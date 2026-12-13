@@ -89,6 +89,19 @@ jobs:
         cd build
         make -j$(nproc)
 
+    # The WASM module ships without note provenance. Compile-only: the suite runs in the build above.
+    - name: Build tests in the shipping configuration
+      env:
+        CC: ccache gcc
+        CXX: ccache g++
+      run: |
+        cmake -B build-noprov \
+              -DCMAKE_BUILD_TYPE=Debug \
+              -DBUILD_TESTING=ON \
+              -DMIDISKETCH_NO_PROVENANCE=ON \
+              -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=$PWD/build/_deps/googletest-src
+        cmake --build build-noprov --target midisketch_tests -j$(nproc)
+
     - name: Show ccache statistics
       run: ccache --show-stats
 
