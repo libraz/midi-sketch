@@ -15,6 +15,7 @@
 #include "core/note_source.h"
 #include "core/pitch_utils.h"
 #include "core/timing_constants.h"
+#include "core/track_clash_gates.h"
 #include "core/track_velocity.h"
 #include "track/melody/constraint_pipeline.h"
 #include "track/melody/hook_rhythm_patterns.h"
@@ -54,15 +55,23 @@ void placeHeadRest(const std::vector<NoteEvent>& notes, size_t head, std::vector
 // usually clips before it sounds. The extension goes instead to the latest head
 // note with room before its successor: half the note, capped at that onset and
 // ending on the 16th grid, and never onto a note whose extension would close the
-// head's only rest. With no such note the head rests instead.
+// head's only rest. Room stops at a chord change the final vocal clip would end
+// the extended note on. With no such note the head rests instead.
 void placeHeadExtension(const std::vector<NoteEvent>& notes, size_t head,
-                        std::vector<Tick>& durations) {
+                        std::vector<Tick>& durations, const IHarmonyContext& harmony) {
   constexpr Tick kGrid = TICK_SIXTEENTH;
   auto room = [&](size_t i) -> Tick {
     if (i + 1 >= notes.size()) return 0;
-    const Tick end = notes[i].start_tick + notes[i].duration;
-    Tick want = std::min(notes[i].start_tick + notes[i].duration * 3 / 2, notes[i + 1].start_tick);
+    const Tick start = notes[i].start_tick;
+    const Tick end = start + notes[i].duration;
+    Tick want = std::min(start + notes[i].duration * 3 / 2, notes[i + 1].start_tick);
     want -= want % kGrid;
+    if (want > end) {
+      if (auto clipped = vocalChordBoundaryClip(harmony, notes[i].note, start, want - start)) {
+        want = std::min(want, start + *clipped);
+        want -= want % kGrid;
+      }
+    }
     return want > end ? want - end : 0;
   };
   auto gap = [&](size_t i) -> Tick {
@@ -136,7 +145,7 @@ bool MelodyDesigner::replayHookOccurrence(const MelodyTemplate& tmpl, std::vecto
   }
 
   applyBetrayal(pitches, durations, betrayal, rng);
-  if (betrayal == HookBetrayal::ExtendOne) placeHeadExtension(notes, head, durations);
+  if (betrayal == HookBetrayal::ExtendOne) placeHeadExtension(notes, head, durations, harmony);
   if (betrayal == HookBetrayal::SingleRest) placeHeadRest(notes, head, durations);
 
   for (size_t i = 0; i < head; ++i) {

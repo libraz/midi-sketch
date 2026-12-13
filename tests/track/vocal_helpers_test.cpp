@@ -2606,12 +2606,34 @@ std::vector<NoteEvent> makeAbuttingHead(int rest_after, Tick rest = TICK_EIGHTH)
   return notes;
 }
 
+// A stub whose one chord change, at `change` (none when 0), hears every note held over it as a
+// non-chord tone.
+class OneChordChangeHarmony : public test::StubHarmonyContext {
+ public:
+  explicit OneChordChangeHarmony(Tick change) : change_(change) {}
+  ChordBoundaryInfo analyzeChordBoundary(uint8_t /*pitch*/, Tick start,
+                                         Tick duration) const override {
+    ChordBoundaryInfo info;
+    info.safe_duration = duration;
+    if (change_ == 0 || start >= change_ || start + duration <= change_) return info;
+    info.boundary_tick = change_;
+    info.overlap_ticks = start + duration - change_;
+    info.safety = CrossBoundarySafety::NonChordTone;
+    info.safe_duration = change_ - start;
+    return info;
+  }
+
+ private:
+  Tick change_;
+};
+
 // Replays the head across seeds; counts head notes made longer and shorter, and expects no head
 // note to run into its successor. `off_grid_shorter` counts shortened notes ending off the 16th
-// grid.
+// grid; `crossing` counts lengthened notes held over `change`.
 std::pair<int, int> replayDurationChanges(const std::vector<NoteEvent>& original,
-                                          int* off_grid_shorter = nullptr) {
-  test::StubHarmonyContext harmony;
+                                          int* off_grid_shorter = nullptr, Tick change = 0,
+                                          int* crossing = nullptr) {
+  OneChordChangeHarmony harmony(change);
   harmony.setAllPitchesSafe(true);
   harmony.setChordDegree(0);
   harmony.setChordTones({0, 4, 7});
@@ -2629,6 +2651,10 @@ std::pair<int, int> replayDurationChanges(const std::vector<NoteEvent>& original
         if (off_grid_shorter && replayed[i].duration < original[i].duration) {
           *off_grid_shorter +=
               (replayed[i].start_tick + replayed[i].duration) % TICK_SIXTEENTH != 0;
+        }
+        if (crossing && replayed[i].duration > original[i].duration) {
+          *crossing += replayed[i].start_tick < change &&
+                       replayed[i].start_tick + replayed[i].duration > change;
         }
         EXPECT_LE(replayed[i].start_tick + replayed[i].duration, replayed[i + 1].start_tick)
             << "seed " << seed << " note " << i;
@@ -2657,6 +2683,18 @@ TEST(HookRepetitionTest, AReplayedExtensionWithNoRoomRestsInstead) {
   // No head note has a rest after it: the replay rests before the last note rather
   // than writing an extension nothing can keep.
   const auto [longer, shorter] = replayDurationChanges(makeAbuttingHead(-1));
+  EXPECT_EQ(longer, 0);
+  EXPECT_GT(shorter, 0) << "no rest was written, so nothing was exercised";
+}
+
+TEST(HookRepetitionTest, AReplayedExtensionTakesNoRoomTheChordChangeWouldCutBack) {
+  // The only note with room is held into a chord change as a non-chord tone if extended, and the
+  // final vocal clip would end it on the change again: the replay rests instead.
+  const std::vector<NoteEvent> head = makeAbuttingHead(5);
+  const Tick change = head[5].start_tick + head[5].duration;
+  int crossing = 0;
+  const auto [longer, shorter] = replayDurationChanges(head, nullptr, change, &crossing);
+  EXPECT_EQ(crossing, 0);
   EXPECT_EQ(longer, 0);
   EXPECT_GT(shorter, 0) << "no rest was written, so nothing was exercised";
 }
