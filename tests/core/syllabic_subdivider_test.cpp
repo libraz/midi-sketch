@@ -176,20 +176,47 @@ TEST(SyllabicSubdivideTest, SplitPartsKeepTheVelocity) {
 
 TEST(SyllabicSubdivideTest, GridQuantization) {
   std::mt19937 rng(42);
+  // Nine sixteenths: half of it or a quarter of it is off the grid unless floored.
   std::vector<NoteEvent> notes = {
-      makeNote(0, TICK_QUARTER * 2, 72, 80),
-      makeNote(TICK_QUARTER * 2, TICK_QUARTER, 74, 80),
+      makeNote(0, TICK_SIXTEENTH * 9, 72, 80),
+      makeNote(TICK_SIXTEENTH * 9, TICK_QUARTER, 74, 80),
   };
   auto result = subdivideSyllabic(notes, 1.0f, 120, 120.0f, rng);
 
-  // All subdivided note durations should be multiples of TICK_SIXTEENTH
+  // A note on the 16th grid is cut into pieces that start and end on it.
+  size_t pieces = 0;
   for (const auto& note : result) {
-    if (note.note == 72) {
-      // Only non-final segments are grid-quantized
-      // Final segment gets remainder, but should still be positive
-      EXPECT_GT(note.duration, 0u);
+    if (note.note != 72) continue;
+    ++pieces;
+    EXPECT_EQ(note.start_tick % TICK_SIXTEENTH, 0u) << "piece at " << note.start_tick;
+    EXPECT_EQ(note.duration % TICK_SIXTEENTH, 0u) << "piece at " << note.start_tick;
+  }
+  EXPECT_GE(pieces, 2u);
+}
+
+TEST(SyllabicSubdivideTest, AnOffGridNoteKeepsItsOwnGrid) {
+  std::mt19937 rng(42);
+  // A 32nd-grid note, as a style that writes 32nds produces.
+  std::vector<NoteEvent> notes = {
+      makeNote(TICK_32ND, TICK_SIXTEENTH * 9, 72, 80),
+      makeNote(TICK_32ND + TICK_SIXTEENTH * 9, TICK_QUARTER, 74, 80),
+  };
+  auto result = subdivideSyllabic(notes, 1.0f, 120, 120.0f, rng);
+
+  // The pieces step by 16th multiples from the note's own onset, and the last
+  // one ends where the note ended.
+  std::vector<NoteEvent> pieces;
+  for (const auto& note : result) {
+    if (note.note == 72) pieces.push_back(note);
+  }
+  ASSERT_GE(pieces.size(), 2u);
+  for (size_t i = 0; i < pieces.size(); ++i) {
+    EXPECT_EQ(pieces[i].start_tick % TICK_SIXTEENTH, TICK_32ND) << "piece " << i;
+    if (i + 1 < pieces.size()) {
+      EXPECT_EQ(pieces[i].duration % TICK_SIXTEENTH, 0u) << "piece " << i;
     }
   }
+  EXPECT_EQ(pieces.back().start_tick + pieces.back().duration, TICK_32ND + TICK_SIXTEENTH * 9);
 }
 
 #ifdef MIDISKETCH_NOTE_PROVENANCE
