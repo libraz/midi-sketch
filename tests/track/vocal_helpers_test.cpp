@@ -2514,6 +2514,85 @@ TEST(HookRepetitionTest, AReplayedPitchVariationIsOneTheVocalWalkKeeps) {
   EXPECT_GT(varied, 0) << "no pitch variation was written, so nothing was exercised";
 }
 
+// A head of eighth notes the restated chorus replays, closed by a half note on
+// the next downbeat. Only the last note (LastPitch) and the middle one
+// (SingleLeap) are ever asked to change pitch.
+std::vector<NoteEvent> makeReplayHead(const std::vector<uint8_t>& pitches) {
+  std::vector<NoteEvent> head;
+  for (size_t i = 0; i + 1 < pitches.size(); ++i) {
+    head.push_back(NoteEventTestHelper::create(static_cast<Tick>(i) * TICK_EIGHTH, TICK_EIGHTH,
+                                               pitches[i], 90));
+  }
+  head.push_back(NoteEventTestHelper::create(TICKS_PER_BAR, TICK_HALF, pitches.back(), 90));
+  return head;
+}
+
+bool isAskedToChangePitch(size_t index, size_t head_size) {
+  return index == head_size - 1 || index == head_size / 2;
+}
+
+TEST(HookRepetitionTest, AReplayedHeadNoteNobodyAskedToChangeReturnsAsCached) {
+  // A restated chorus head is the hook. A note the variation leaves alone and
+  // the vocal walk keeps comes back at its cached pitch, however short it is.
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 4, 7});
+  const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::RunUpTarget);
+  // Every pitch is a chord tone, so the walk keeps each one where it stands.
+  const std::vector<NoteEvent> original = makeReplayHead({60, 64, 67, 72, 67, 64, 67, 64});
+
+  int replays = 0;
+  for (uint32_t seed = 1; seed <= 40; ++seed) {
+    MelodyDesigner designer;
+    std::mt19937 rng(seed);
+    for (int occurrence = 0; occurrence < 3; ++occurrence) {
+      std::vector<NoteEvent> replayed = original;
+      if (!designer.replayHookOccurrence(tmpl, replayed, harmony, rng, 55, 79)) continue;
+      ++replays;
+      for (size_t i = 0; i < replayed.size(); ++i) {
+        if (isAskedToChangePitch(i, replayed.size())) continue;
+        EXPECT_EQ(replayed[i].note, original[i].note) << "seed " << seed << " note " << i;
+      }
+    }
+  }
+  EXPECT_GT(replays, 0) << "the head was never replayed, so nothing was exercised";
+}
+
+TEST(HookRepetitionTest, AReplayedHeadNoteTheWalkRefusesIsReplacedByOneItKeeps) {
+  // A cached pitch the walk would snap away is not written back as it was: the
+  // replay picks again among the pitches the walk keeps, so what it writes is
+  // what is heard.
+  test::StubHarmonyContext harmony;
+  harmony.setAllPitchesSafe(true);
+  harmony.setChordDegree(0);
+  harmony.setChordTones({0, 4, 7});
+  const MelodyTemplate& tmpl = getTemplate(MelodyTemplateId::RunUpTarget);
+  // The D is leapt into and leapt out of: no figure licenses it.
+  constexpr size_t kRefused = 2;
+  const std::vector<NoteEvent> original = makeReplayHead({72, 67, 62, 72, 67, 64, 67, 64});
+  ASSERT_EQ(melody::classifyVocalTone(harmony, original[kRefused].note,
+                                      melody::adjacentNeighborhood(original, kRefused, original)),
+            melody::ToneLegality::Illegal);
+
+  int replays = 0;
+  for (uint32_t seed = 1; seed <= 40; ++seed) {
+    MelodyDesigner designer;
+    std::mt19937 rng(seed);
+    for (int occurrence = 0; occurrence < 3; ++occurrence) {
+      std::vector<NoteEvent> replayed = original;
+      if (!designer.replayHookOccurrence(tmpl, replayed, harmony, rng, 55, 79)) continue;
+      ++replays;
+      EXPECT_NE(
+          melody::classifyVocalTone(harmony, replayed[kRefused].note,
+                                    melody::adjacentNeighborhood(replayed, kRefused, replayed)),
+          melody::ToneLegality::Illegal)
+          << "seed " << seed << " pitch " << int(replayed[kRefused].note);
+    }
+  }
+  EXPECT_GT(replays, 0) << "the head was never replayed, so nothing was exercised";
+}
+
 MelodyDesigner::SectionContext pickupContext(const SectionTransition& transition) {
   MelodyDesigner::SectionContext ctx;
   ctx.section_type = SectionType::B;

@@ -97,23 +97,31 @@ bool MelodyDesigner::replayHookOccurrence(const MelodyTemplate& tmpl, std::vecto
       // every clash that has ever reached the output came from one of those.
       continue;
     }
-    if (new_pitch != old_pitch) {
-      // The walk that resolves the restated chorus snaps an illegal pitch back
-      // onto a chord tone, so a varied pitch is taken only where that walk,
-      // reading the same neighbourhood, would keep it.
-      std::vector<NoteEvent> line = notes;
-      line[i].duration = durations[i];
-      candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
-                                      [&](const PitchCandidate& c) {
-                                        line[i].note = c.pitch;
-                                        return melody::classifyVocalTone(
-                                                   harmony, c.pitch,
-                                                   melody::adjacentNeighborhood(line, i, line)) ==
-                                               melody::ToneLegality::Illegal;
-                                      }),
-                       candidates.end());
+    // The walk that resolves the restated chorus snaps an illegal pitch back
+    // onto a chord tone, so a pitch is written only where that walk, reading
+    // the same neighbourhood, would keep it.
+    std::vector<NoteEvent> line = notes;
+    line[i].duration = durations[i];
+    auto walk_keeps = [&](int pitch) {
+      line[i].note = static_cast<uint8_t>(pitch);
+      return melody::classifyVocalTone(harmony, pitch,
+                                       melody::adjacentNeighborhood(line, i, line)) !=
+             melody::ToneLegality::Illegal;
+    };
+    // A note the variation leaves alone is the hook: it returns as cached
+    // wherever the walk keeps it, and is picked again only when it would not.
+    const bool cached_stays =
+        new_pitch == old_pitch &&
+        std::any_of(candidates.begin(), candidates.end(),
+                    [&](const PitchCandidate& c) { return c.pitch == old_pitch; }) &&
+        walk_keeps(old_pitch);
+    if (!cached_stays) {
+      candidates.erase(
+          std::remove_if(candidates.begin(), candidates.end(),
+                         [&](const PitchCandidate& c) { return !walk_keeps(c.pitch); }),
+          candidates.end());
     }
-    if (!candidates.empty()) {
+    if (!cached_stays && !candidates.empty()) {
       PitchSelectionHints hints;
       if (i > 0) {
         hints.prev_pitch = static_cast<int8_t>(notes[i - 1].note);
