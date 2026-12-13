@@ -531,6 +531,11 @@ MelodyDesigner::PhraseResult MelodyDesigner::generateHook(const MelodyTemplate& 
     }
 
     applyBetrayal(pitches, durations, statement.kind, rng);
+    if (statement.kind == HookBetrayal::SingleRest) {
+      const std::vector<NoteEvent> statement_notes(result.notes.begin() + statement.begin,
+                                                   result.notes.begin() + statement.end);
+      placeHeadRest(statement_notes, statement_notes.size(), durations);
+    }
 
     // Apply modifications back to notes (clamped to vocal range)
     // Also add pitch safety check and record original pitch in provenance

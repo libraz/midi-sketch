@@ -969,6 +969,29 @@ TEST(MelodyDesignerTest, GenerateHookRepeatsPattern) {
   EXPECT_GE(result.notes.size(), 8u);
 }
 
+TEST(MelodyDesignerTest, AVariedHookStatementRestsOnTheSixteenthGrid) {
+  // Every statement is varied, so some take a rest before their last note. The rest ends the
+  // note before it at two thirds of its length floored to the 16th grid, as a restated head does.
+  MelodyTemplate tmpl = getTemplate(MelodyTemplateId::HookRepeat);
+  tmpl.betrayal_threshold = 1;
+  int notes = 0;
+  int off_grid = 0;
+  for (uint32_t seed = 1; seed <= 40; ++seed) {
+    auto ctx = createTestContext();
+    ctx.section_type = SectionType::Chorus;
+    MelodyDesigner designer;
+    HarmonyContext harmony;
+    std::mt19937 rng(seed);
+    const auto result = designer.generateHook(tmpl, 0, ctx.section_end, ctx, -1, harmony, rng);
+    for (const auto& note : result.notes) {
+      ++notes;
+      off_grid += (note.start_tick + note.duration) % TICK_SIXTEENTH != 0;
+    }
+  }
+  ASSERT_GT(notes, 0);
+  EXPECT_EQ(off_grid, 0);
+}
+
 TEST(MelodyDesignerTest, GenerateHookStatesTheHookAsOftenAsTheTemplateDeclares) {
   MelodyTemplate five = getTemplate(MelodyTemplateId::HookRepeat);
   ASSERT_EQ(five.hook_repeat_count, 5);
