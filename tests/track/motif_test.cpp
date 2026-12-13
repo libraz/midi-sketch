@@ -1156,7 +1156,6 @@ TEST_F(MotifRhythmLockTest, LockedPitchChorusReplaysTheFirstStatementPitches) {
   params_.blueprint_id = 9;                       // BehavioralLoop: RhythmSync + LockedPitch
   params_.structure = StructurePattern::FullPop;  // two choruses
   int compared = 0;
-  int moved_without_record = 0;
 
   for (uint32_t seed : {12345u, 777u, 20260903u}) {
     params_.seed = seed;
@@ -1164,8 +1163,9 @@ TEST_F(MotifRhythmLockTest, LockedPitchChorusReplaysTheFirstStatementPitches) {
     gen.generate(params_);
     ASSERT_EQ(gen.getParams().riff_policy, RiffPolicy::LockedPitch);
 
-    // A replayed pitch may be reseated onto the chord now sounding, so a move
-    // only counts when the chord under it is the one the riff was stated over.
+    // A replayed pitch may be reseated onto the chord now sounding, so the
+    // pitch is held to the statement only where the chord under it is the one
+    // the riff was stated over.
     const IHarmonyContext& harmony = gen.getHarmonyContext();
     auto soundingTones = [&harmony](Tick tick) {
       const ChordTones tones = harmony.getChordTonesAt(tick);
@@ -1188,11 +1188,18 @@ TEST_F(MotifRhythmLockTest, LockedPitchChorusReplaysTheFirstStatementPitches) {
         }
         auto found = first_statement.find(rel);
         if (found == first_statement.end()) continue;
-        ++compared;
+        const bool held = found->second.count(note.note) > 0;
+        if (first_chord[rel] == soundingTones(note.start_tick)) {
+          ++compared;
+          EXPECT_TRUE(held) << "seed " << seed << ": chorus at " << section.start_tick << " sounds "
+                            << static_cast<int>(note.note) << " at +" << rel
+                            << ", which the first statement never held there";
+        }
 #ifdef MIDISKETCH_NOTE_PROVENANCE
-        if (found->second.count(note.note) == 0 && !note.hasTransformHistory() &&
-            first_chord[rel] == soundingTones(note.start_tick)) {
-          ++moved_without_record;
+        // Where the chord has changed, a reseated pitch says so in its record.
+        if (!held) {
+          EXPECT_TRUE(note.hasTransformHistory()) << "seed " << seed << ": replayed note at "
+                                                  << note.start_tick << " moved with no record";
         }
 #endif
       }
@@ -1200,10 +1207,7 @@ TEST_F(MotifRhythmLockTest, LockedPitchChorusReplaysTheFirstStatementPitches) {
     ASSERT_NE(first_chorus, nullptr);
   }
 
-  ASSERT_GT(compared, 0) << "no later chorus onset lined up with the first statement";
-  // Not verified in the shipping build: without the transform record a collision
-  // move cannot be told apart from a pitch that was never held.
-  EXPECT_EQ(moved_without_record, 0);
+  ASSERT_GT(compared, 0) << "no later chorus onset sounded over the chord of the first statement";
 }
 
 TEST_F(MotifRhythmLockTest, InstrumentalBridgeAnswersTheRiffOnTheSameSubdivision) {
@@ -1228,7 +1232,9 @@ TEST_F(MotifRhythmLockTest, InstrumentalBridgeAnswersTheRiffOnTheSameSubdivision
     // after the staggered entry has finished.
     OnsetVoices statement;
     OnsetVoices answer;
+#ifdef MIDISKETCH_NOTE_PROVENANCE
     size_t sequence_steps = 0;
+#endif
     for (const NoteEvent& note : song.motif().notes()) {
       if (note.start_tick < bridge->start_tick || note.start_tick >= bridge->endTick()) continue;
       const Tick relative = note.start_tick - bridge->start_tick;
@@ -1276,11 +1282,9 @@ TEST_F(MotifRhythmLockTest, InstrumentalBridgeAnswersTheRiffOnTheSameSubdivision
     // leave the harmony it states, so the bridge restates it unanswered.
     const bool stabs =
         sketch.getParams().motif.rhythm_template == MotifRhythmTemplate::ChordPulseStabs;
-    if (stabs) {
-      ++stab_songs;
-      EXPECT_EQ(sequence_steps, 0u);
-    }
+    if (stabs) ++stab_songs;
 #ifdef MIDISKETCH_NOTE_PROVENANCE
+    if (stabs) EXPECT_EQ(sequence_steps, 0u);
     // The step is the writer saying it answered; the lift is the answer heard.
     if (sequence_steps > 0) {
       ++answered_songs;
