@@ -2607,8 +2607,10 @@ std::vector<NoteEvent> makeAbuttingHead(int rest_after, Tick rest = TICK_EIGHTH)
 }
 
 // Replays the head across seeds; counts head notes made longer and shorter, and expects no head
-// note to run into its successor.
-std::pair<int, int> replayDurationChanges(const std::vector<NoteEvent>& original) {
+// note to run into its successor. `off_grid_shorter` counts shortened notes ending off the 16th
+// grid.
+std::pair<int, int> replayDurationChanges(const std::vector<NoteEvent>& original,
+                                          int* off_grid_shorter = nullptr) {
   test::StubHarmonyContext harmony;
   harmony.setAllPitchesSafe(true);
   harmony.setChordDegree(0);
@@ -2624,6 +2626,10 @@ std::pair<int, int> replayDurationChanges(const std::vector<NoteEvent>& original
       for (size_t i = 0; i + 1 < replayed.size(); ++i) {
         longer += replayed[i].duration > original[i].duration;
         shorter += replayed[i].duration < original[i].duration;
+        if (off_grid_shorter && replayed[i].duration < original[i].duration) {
+          *off_grid_shorter +=
+              (replayed[i].start_tick + replayed[i].duration) % TICK_SIXTEENTH != 0;
+        }
         EXPECT_LE(replayed[i].start_tick + replayed[i].duration, replayed[i + 1].start_tick)
             << "seed " << seed << " note " << i;
       }
@@ -2652,6 +2658,26 @@ TEST(HookRepetitionTest, AReplayedExtensionWithNoRoomRestsInstead) {
   // than writing an extension nothing can keep.
   const auto [longer, shorter] = replayDurationChanges(makeAbuttingHead(-1));
   EXPECT_EQ(longer, 0);
+  EXPECT_GT(shorter, 0) << "no rest was written, so nothing was exercised";
+}
+
+TEST(HookRepetitionTest, AReplayedRestEndsOnTheSixteenthGrid) {
+  // Two thirds of an eighth ends a third of the way into a 16th: the rest the replay writes
+  // before the head's last note ends the note before it on the grid instead.
+  int off_grid = 0;
+  const auto [longer, shorter] = replayDurationChanges(makeAbuttingHead(2), &off_grid);
+  EXPECT_EQ(off_grid, 0);
+  EXPECT_GT(shorter, 0) << "no rest was written, so nothing was exercised";
+}
+
+TEST(HookRepetitionTest, AReplayedRestTheNoteBeforeTheLastCannotHoldGoesEarlier) {
+  // Two thirds of a 16th floors to nothing on the grid, so the rest goes to the latest earlier
+  // head note that can end on the grid after its start.
+  std::vector<NoteEvent> head = makeAbuttingHead(2);
+  head[6].duration = TICK_SIXTEENTH;
+  int off_grid = 0;
+  const auto [longer, shorter] = replayDurationChanges(head, &off_grid);
+  EXPECT_EQ(off_grid, 0);
   EXPECT_GT(shorter, 0) << "no rest was written, so nothing was exercised";
 }
 

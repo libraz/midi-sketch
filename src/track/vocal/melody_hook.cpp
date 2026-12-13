@@ -32,12 +32,29 @@ using melody::selectHookRhythmPatternIndex;
 
 namespace {
 
+// The head rests before its last note: the latest note before it that can end
+// at two thirds of its length, floored to the 16th grid, after its start. Chant
+// notes keep their length, and with no such note no rest is written.
+void placeHeadRest(const std::vector<NoteEvent>& notes, size_t head, std::vector<Tick>& durations) {
+  if (head < 2) return;
+  for (size_t i = head - 1; i-- > 0;) {
+    durations[i] = notes[i].duration;
+    if (notes[i].is_syllabic_subdivision) continue;
+    const Tick start = notes[i].start_tick;
+    Tick end = start + notes[i].duration * 2 / 3;
+    end -= end % TICK_SIXTEENTH;
+    if (end > start) {
+      durations[i] = end - start;
+      return;
+    }
+  }
+}
+
 // ExtendOne lengthens the head's last note, which the note after the head
 // usually clips before it sounds. The extension goes instead to the latest head
 // note with room before its successor: half the note, capped at that onset and
 // ending on the 16th grid, and never onto a note whose extension would close the
-// head's only rest. With no such note the head rests before its last note,
-// ending on the grid.
+// head's only rest. With no such note the head rests instead.
 void placeHeadExtension(const std::vector<NoteEvent>& notes, size_t head,
                         std::vector<Tick>& durations) {
   constexpr Tick kGrid = TICK_SIXTEENTH;
@@ -64,11 +81,7 @@ void placeHeadExtension(const std::vector<NoteEvent>& notes, size_t head,
     durations[i] = notes[i].duration + room(i);
     return;
   }
-  if (head < 2) return;
-  const Tick start = notes[head - 2].start_tick;
-  Tick end = start + notes[head - 2].duration * 2 / 3;
-  end -= end % kGrid;
-  if (end > start) durations[head - 2] = end - start;
+  placeHeadRest(notes, head, durations);
 }
 
 }  // namespace
@@ -124,6 +137,7 @@ bool MelodyDesigner::replayHookOccurrence(const MelodyTemplate& tmpl, std::vecto
 
   applyBetrayal(pitches, durations, betrayal, rng);
   if (betrayal == HookBetrayal::ExtendOne) placeHeadExtension(notes, head, durations);
+  if (betrayal == HookBetrayal::SingleRest) placeHeadRest(notes, head, durations);
 
   for (size_t i = 0; i < head; ++i) {
     // A chant run the cached head carries is the hook itself; the betrayal
