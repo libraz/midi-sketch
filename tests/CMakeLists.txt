@@ -103,6 +103,7 @@ set(TEST_SOURCES
   core/chord_boundary_test.cpp
   core/clash_gate_test.cpp
   core/vocal_sustain_gate_test.cpp
+  core/vocal_chord_boundary_clip_test.cpp
   core/select_best_candidate_test.cpp
   core/velocity_helper_test.cpp
   core/rng_util_test.cpp

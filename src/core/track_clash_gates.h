@@ -22,6 +22,9 @@
 #ifndef MIDISKETCH_CORE_TRACK_CLASH_GATES_H
 #define MIDISKETCH_CORE_TRACK_CLASH_GATES_H
 
+#include <cstdint>
+#include <optional>
+
 #include "core/basic_types.h"
 #include "core/timing_constants.h"
 
@@ -125,6 +128,21 @@ void trimClashingNoteTails(Song& song, IHarmonyContext& harmony);
 /// @param vocal The vocal track
 /// @param harmony Harmony context, read for the chord after each boundary
 void trimVocalSustainsAtUnsafeChordChanges(MidiTrack& vocal, const IHarmonyContext& harmony);
+
+/// @brief The length a vocal note is cut to where it carries a non-chord or
+///        avoid tone across a chord change.
+///
+/// Holds every condition of the clip: a chord boundary inside the note, at
+/// least 20 ticks of the note past it, the pitch a non-chord tone or an avoid
+/// note there, and at least a 16th left before the boundary.
+///
+/// @param harmony Harmony context, read for the chord boundary
+/// @param pitch The vocal pitch
+/// @param start The note's onset
+/// @param duration The note's length
+/// @return The clipped length, or nullopt when the note is left alone
+std::optional<Tick> vocalChordBoundaryClip(const IHarmonyContext& harmony, uint8_t pitch,
+                                           Tick start, Tick duration);
 
 }  // namespace midisketch
 

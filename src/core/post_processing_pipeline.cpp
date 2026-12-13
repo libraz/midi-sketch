@@ -19,6 +19,7 @@
 #include "core/production_blueprint.h"
 #include "core/rng_util.h"
 #include "core/timing_constants.h"
+#include "core/track_clash_gates.h"
 
 namespace midisketch {
 
@@ -118,18 +119,9 @@ void PostProcessingPipeline::applyFinalAdjustments(const Context& ctx) {
   // (applyExitSustain, etc.). A supplied vocal is held as the caller wrote it.
   if (!ctx.song.vocalSupplied()) {
     for (auto& note : ctx.song.vocal().notes()) {
-      auto boundary_info =
-          ctx.harmony.analyzeChordBoundary(note.note, note.start_tick, note.duration);
-      constexpr Tick kMinOverlap = 20;
-      if (boundary_info.boundary_tick > 0 && boundary_info.overlap_ticks >= kMinOverlap &&
-          (boundary_info.safety == CrossBoundarySafety::NonChordTone ||
-           boundary_info.safety == CrossBoundarySafety::AvoidNote)) {
-        // Clip to end on the chord boundary
-        const Tick clipped = boundary_info.safe_duration;
-        if (clipped >= TICK_SIXTEENTH) {
-          note.duration = clipped;
-        }
-        // If clipped < TICK_SIXTEENTH, note starts too close to boundary -- keep as-is
+      if (auto clipped =
+              vocalChordBoundaryClip(ctx.harmony, note.note, note.start_tick, note.duration)) {
+        note.duration = *clipped;
       }
     }
   }

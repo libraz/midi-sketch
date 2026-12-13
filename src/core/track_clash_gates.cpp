@@ -387,4 +387,18 @@ void trimVocalSustainsAtUnsafeChordChanges(MidiTrack& vocal, const IHarmonyConte
   }
 }
 
+std::optional<Tick> vocalChordBoundaryClip(const IHarmonyContext& harmony, uint8_t pitch,
+                                           Tick start, Tick duration) {
+  constexpr Tick kMinOverlap = 20;
+  const ChordBoundaryInfo info = harmony.analyzeChordBoundary(pitch, start, duration);
+  if (info.boundary_tick == 0 || info.overlap_ticks < kMinOverlap) return std::nullopt;
+  if (info.safety != CrossBoundarySafety::NonChordTone &&
+      info.safety != CrossBoundarySafety::AvoidNote) {
+    return std::nullopt;
+  }
+  // Too close to the boundary to leave a note worth singing.
+  if (info.safe_duration < TICK_SIXTEENTH) return std::nullopt;
+  return info.safe_duration;
+}
+
 }  // namespace midisketch
